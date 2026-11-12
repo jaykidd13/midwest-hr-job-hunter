@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Narrow GitHub-issue relay for approved, read-only Termux project tasks.
+"""Narrow GitHub-issue relay for approved Termux project tasks.
 
-This is deliberately not a remote shell. It accepts only structured requests
-from the repository owner and executes a small fixed allowlist.
+This is deliberately not a remote shell. It accepts structured requests from
+the repository owner and executes a small fixed allowlist. Code changes must
+pass the project's guarded patch runner.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -20,6 +22,12 @@ ISSUE_NUMBER = 2
 REQUEST_MARKER = "<!-- termux-bridge-request -->"
 RESULT_MARKER = "<!-- termux-bridge-result -->"
 MAX_OUTPUT = 14_000
+MAX_PATCH_BYTES = 40_000
+PATCHABLE_ROOTS = {
+    "app.py", "qualification.py", "discovery.py", "employer_research.py",
+    "career_discovery.py", "resume_analysis.py", "resume_job_match.py",
+}
+PATCHABLE_DIRS = {"templates", "static"}
 STATE_FILE = Path.home() / ".cache" / "midwest_hr_job_hunter_bridge" / "processed.json"
 OWNER_LOGIN = "jaykidd13"
 
@@ -83,6 +91,8 @@ def validate_request(request: dict) -> tuple[str, dict]:
             raise ValueError(f"{action} does not accept arguments")
         return action, args
     if action == "inspect":
+        if set(args) - {"path", "start_line", "end_line"}:
+            raise ValueError("inspect received unsupported arguments")
         path = args.get("path")
         if not isinstance(path, str) or not path or path.startswith(("/", "\\")):
             raise ValueError("inspect requires a relative project file path")
@@ -94,7 +104,35 @@ def validate_request(request: dict) -> tuple[str, dict]:
         resolved = (ROOT / candidate).resolve()
         if ROOT not in resolved.parents or not resolved.is_file():
             raise ValueError("Requested file does not exist inside the project")
-        return action, {"path": candidate.as_posix()}
+        start, end = args.get("start_line"), args.get("end_line")
+        if (start is None) != (end is None):
+            raise ValueError("Provide both start_line and end_line")
+        if start is not None:
+            if type(start) is not int or type(end) is not int:
+                raise ValueError("Line bounds must be integers")
+            if start < 1 or end < start or end - start > 499:
+                raise ValueError("Line range must be 1-500 lines")
+        result = {"path": candidate.as_posix()}
+        if start is not None:
+            result.update({"start_line": start, "end_line": end})
+        return action, result
+    if action == "apply_patch":
+        if set(args) != {"patch"} or not isinstance(args.get("patch"), dict):
+            raise ValueError("apply_patch requires only a patch object")
+        patch = args["patch"]
+        encoded = json.dumps(patch, ensure_ascii=False).encode("utf-8")
+        if len(encoded) > MAX_PATCH_BYTES:
+            raise ValueError(f"Patch exceeds {MAX_PATCH_BYTES} bytes")
+        from patch_runner import validate_patch
+        validate_patch(patch)
+        for item in patch["files"]:
+            path = Path(item["path"])
+            if not (
+                path.as_posix() in PATCHABLE_ROOTS
+                or path.parts[0] in PATCHABLE_DIRS
+            ):
+                raise ValueError(f"Patch target is outside the bridge allowlist: {path}")
+        return action, {"patch": patch}
     raise ValueError("Action is not allowlisted")
 
 
@@ -116,9 +154,48 @@ def execute_request(request: dict) -> dict:
             content = target.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as exc:
             return {"exit_code": 1, "output": f"Inspection failed: {type(exc).__name__}: {exc}"}
-        return {"exit_code": 0, "output": content[:MAX_OUTPUT] + (
-            "\n[TRUNCATED]" if len(content) > MAX_OUTPUT else ""
+        if "start_line" in args:
+            lines = content.splitlines()
+            start, end = args["start_line"], args["end_line"]
+            selected = [
+                f"{number}: {line}"
+                for number, line in enumerate(lines, 1)
+                if start <= number <= end
+            ]
+            output = f"LINE RANGE: {start}-{min(end, len(lines))} of {len(lines)}\n"
+            output += "\n".join(selected)
+        else:
+            output = content
+        return {"exit_code": 0, "output": output[:MAX_OUTPUT] + (
+            "\n[TRUNCATED]" if len(output) > MAX_OUTPUT else ""
         )}
+    if action == "apply_patch":
+        patch = args["patch"]
+        patch_dir = ROOT / "tools" / "patches"
+        if patch_dir.is_symlink():
+            raise ValueError("Patch directory cannot be a symlink")
+        patch_dir.mkdir(parents=True, exist_ok=True)
+        if not patch_dir.resolve().is_relative_to((ROOT / "tools").resolve()):
+            raise ValueError("Patch directory escaped the project tools directory")
+        patch_path = patch_dir / f"bridge_{patch['id']}.json"
+        encoded = json.dumps(patch, ensure_ascii=False).encode("utf-8")
+        digest = hashlib.sha256(encoded).hexdigest()
+        created = False
+        try:
+            with patch_path.open("xb") as stream:
+                created = True
+                stream.write(encoded)
+                stream.flush()
+            relative = patch_path.relative_to(ROOT).as_posix()
+            code, output = run_process(
+                [sys.executable, "tools/patch_runner.py", "apply",
+                 relative, "--sha256", digest],
+                timeout=900,
+            )
+            return {"exit_code": code, "output": output}
+        finally:
+            if created:
+                patch_path.unlink(missing_ok=True)
     raise AssertionError("Validated action was not implemented")
 
 
