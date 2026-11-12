@@ -107,7 +107,7 @@ class TermuxBridgeValidationTests(unittest.TestCase):
             root = Path(directory)
             asset = root / "static" / "css" / "app.css"
             asset.parent.mkdir(parents=True)
-            asset.write_text("body { margin: 0; }\\n", encoding="utf-8")
+            asset.write_text("body { margin: 0; }\n", encoding="utf-8")
             with patch.object(termux_bridge, "ROOT", root):
                 result = termux_bridge.execute_request({
                     "id": "x14", "action": "inspect",
