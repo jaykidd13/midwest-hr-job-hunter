@@ -83,5 +83,149 @@ class TermuxBridgeValidationTests(unittest.TestCase):
         self.assertIn("AssertionError: expected value", summary)
 
 
+    def test_inspect_accepts_bounded_line_ranges(self):
+        action, args = termux_bridge.validate_request({
+            "id": "x6", "action": "inspect",
+            "args": {"path": "app.py", "start_line": 10, "end_line": 40},
+        })
+        self.assertEqual(action, "inspect")
+        self.assertEqual(args["start_line"], 10)
+        self.assertEqual(args["end_line"], 40)
+
+    def test_inspect_rejects_oversized_line_ranges(self):
+        with self.assertRaisesRegex(ValueError, "1-500 lines"):
+            termux_bridge.validate_request({
+                "id": "x7", "action": "inspect",
+                "args": {"path": "app.py", "start_line": 1, "end_line": 501},
+            })
+
+    def test_inspect_returns_exact_numbered_line_range(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "app.py").write_text("one\ntwo\nthree\nfour\nfive\n")
+            with patch.object(termux_bridge, "ROOT", root):
+                result = termux_bridge.execute_request({
+                    "id": "x11", "action": "inspect",
+                    "args": {"path": "app.py", "start_line": 2, "end_line": 4},
+                })
+        self.assertEqual(
+            result["output"],
+            "LINE RANGE: 2-4 of 5\n2: two\n3: three\n4: four",
+        )
+
+    def test_apply_patch_accepts_only_allowlisted_source_targets(self):
+        patch_data = {
+            "version": 1,
+            "id": "safe_patch_001",
+            "files": [{
+                "path": "app.py",
+                "expected_sha256": "0" * 64,
+                "replacements": [{"old": "old", "new": "new"}],
+            }],
+            "tests": [{
+                "path": "tools/test_bridge_patch_probe.py",
+                "content": "import unittest\nclass Probe(unittest.TestCase):\n    def test_probe(self): self.assertTrue(True)\n",
+            }],
+            "regression_markers": ["expected marker"],
+        }
+        action, args = termux_bridge.validate_request({
+            "id": "x8", "action": "apply_patch", "args": {"patch": patch_data},
+        })
+        self.assertEqual(action, "apply_patch")
+        self.assertEqual(args["patch"]["id"], "safe_patch_001")
+
+    def test_apply_patch_rejects_bridge_or_runner_targets(self):
+        patch_data = {
+            "version": 1,
+            "id": "unsafe_patch_001",
+            "files": [{
+                "path": "tools/termux_bridge.py",
+                "expected_sha256": "0" * 64,
+                "replacements": [{"old": "old", "new": "new"}],
+            }],
+            "tests": [{
+                "path": "tools/test_bridge_patch_probe.py",
+                "content": "import unittest\n",
+            }],
+            "regression_markers": ["expected marker"],
+        }
+        with self.assertRaisesRegex(ValueError, "outside the bridge allowlist"):
+            termux_bridge.validate_request({
+                "id": "x9", "action": "apply_patch", "args": {"patch": patch_data},
+            })
+
+    def test_apply_patch_rejects_payload_over_limit(self):
+        with self.assertRaisesRegex(ValueError, "exceeds 40000 bytes"):
+            termux_bridge.validate_request({
+                "id": "x12", "action": "apply_patch",
+                "args": {"patch": {"padding": "x" * 40000}},
+            })
+
+    def test_apply_patch_invokes_runner_and_removes_temporary_patch(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        patch_data = {
+            "version": 1,
+            "id": "safe_patch_002",
+            "files": [{
+                "path": "app.py",
+                "expected_sha256": "0" * 64,
+                "replacements": [{"old": "old", "new": "new"}],
+            }],
+            "tests": [{
+                "path": "tools/test_bridge_patch_probe.py",
+                "content": "import unittest\nclass Probe(unittest.TestCase):\n    def test_probe(self): self.assertTrue(True)\n",
+            }],
+            "regression_markers": ["expected marker"],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(termux_bridge, "ROOT", root), patch.object(
+                termux_bridge, "run_process", return_value=(0, "PATCH APPLIED")
+            ) as runner:
+                result = termux_bridge.execute_request({
+                    "id": "x10", "action": "apply_patch", "args": {"patch": patch_data},
+                })
+            self.assertEqual(result["exit_code"], 0)
+            self.assertIn("PATCH APPLIED", result["output"])
+            self.assertEqual(runner.call_count, 1)
+            self.assertFalse((root / "tools/patches/bridge_safe_patch_002.json").exists())
+
+    def test_apply_patch_does_not_delete_preexisting_patch_file(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        patch_data = {
+            "version": 1,
+            "id": "safe_patch_003",
+            "files": [{
+                "path": "app.py",
+                "expected_sha256": "0" * 64,
+                "replacements": [{"old": "old", "new": "new"}],
+            }],
+            "tests": [{
+                "path": "tools/test_bridge_patch_probe.py",
+                "content": "import unittest\n",
+            }],
+            "regression_markers": ["expected marker"],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            patch_file = root / "tools/patches/bridge_safe_patch_003.json"
+            patch_file.parent.mkdir(parents=True)
+            patch_file.write_text("preserve this file")
+            with patch.object(termux_bridge, "ROOT", root):
+                with self.assertRaises(FileExistsError):
+                    termux_bridge.execute_request({
+                        "id": "x13", "action": "apply_patch",
+                        "args": {"patch": patch_data},
+                    })
+            self.assertEqual(patch_file.read_text(), "preserve this file")
+
+
 if __name__ == "__main__":
     unittest.main()
