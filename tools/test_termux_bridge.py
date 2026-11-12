@@ -66,7 +66,7 @@ class TermuxBridgeValidationTests(unittest.TestCase):
         output = "test_one ... ok\n\nRan 154 tests in 1.23s\n\nOK\n"
         self.assertEqual(
             termux_bridge.summarize_test_output(0, output),
-            "Full suite: PASS\nTests run: 154\n",
+            "Full suite: PASS\nTests run: 154\nDuration: 1.23s\n",
         )
 
     def test_failure_summary_preserves_failure_names_and_details(self):
