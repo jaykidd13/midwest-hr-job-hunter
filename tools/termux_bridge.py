@@ -122,8 +122,8 @@ def save_processed(processed: set[int]) -> None:
     temp.replace(STATE_FILE)
 
 
-def gh_api(endpoint: str, *extra: str, timeout: int = 60) -> str:
-    code, output = run_process(["gh", "api", endpoint, *extra], timeout=timeout)
+def gh_api(*argv: str, timeout: int = 60) -> str:
+    code, output = run_process(["gh", "api", *argv], timeout=timeout)
     if code:
         raise RuntimeError(output[-2000:])
     return output
@@ -131,7 +131,8 @@ def gh_api(endpoint: str, *extra: str, timeout: int = 60) -> str:
 
 def fetch_comments() -> list[dict]:
     raw = gh_api(
-        f"--paginate --slurp repos/{REPOSITORY}/issues/{ISSUE_NUMBER}/comments?per_page=100"
+        "--paginate", "--slurp",
+        f"repos/{REPOSITORY}/issues/{ISSUE_NUMBER}/comments?per_page=100",
     )
     parsed = json.loads(raw)
     if parsed and isinstance(parsed[0], list):
