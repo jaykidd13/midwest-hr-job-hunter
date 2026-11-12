@@ -114,7 +114,7 @@ class TermuxBridgeValidationTests(unittest.TestCase):
                     "args": {"path": "static/css/app.css"},
                 })
         self.assertEqual(result["exit_code"], 0)
-        self.assertEqual(result["output"], "1: body { margin: 0; }")
+        self.assertEqual(result["output"], "body { margin: 0; }\\n")
 
     def test_inspect_returns_exact_numbered_line_range(self):
         import tempfile
