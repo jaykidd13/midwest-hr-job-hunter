@@ -42,6 +42,22 @@ def run_process(argv: list[str], timeout: int = 180) -> tuple[int, str]:
     return completed.returncode, completed.stdout
 
 
+def summarize_test_output(exit_code: int, output: str) -> str:
+    """Return a compact pass summary or useful failure diagnostics."""
+    count = re.search(r"^Ran (\d+) tests? in ([^\n]+)$", output, re.M)
+    lines = [f"Full suite: {'PASS' if exit_code == 0 else 'FAIL'}"]
+    if count:
+        lines.append(f"Tests run: {count.group(1)}")
+        lines.append(f"Duration: {count.group(2)}")
+    warnings = output.count("ResourceWarning:")
+    if warnings:
+        lines.append(f"Resource warnings: {warnings}")
+    if exit_code == 0:
+        return "\n".join(lines) + "\n"
+    lines.append("Failure output follows:")
+    return "\n".join(lines) + "\n" + output
+
+
 def extract_request(body: str) -> dict | None:
     if REQUEST_MARKER not in body:
         return None
@@ -90,10 +106,10 @@ def execute_request(request: dict) -> dict:
         return {"exit_code": max(code, code2), "output": output + "\n" + output2}
     if action == "tests":
         code, output = run_process(
-            [sys.executable, "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py", "-v"],
+            [sys.executable, "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"],
             timeout=600,
         )
-        return {"exit_code": code, "output": output}
+        return {"exit_code": code, "output": summarize_test_output(code, output)}
     if action == "inspect":
         target = ROOT / args["path"]
         try:
@@ -143,7 +159,13 @@ def fetch_comments() -> list[dict]:
 def post_result(request_id: str, action: str, result: dict) -> None:
     output = str(result.get("output", ""))
     if len(output) > MAX_OUTPUT:
-        output = output[:MAX_OUTPUT] + "\n[TRUNCATED]"
+        head_size = 3_000
+        tail_size = MAX_OUTPUT - head_size - 40
+        output = (
+            output[:head_size]
+            + "\n[...middle output truncated...]\n"
+            + output[-tail_size:]
+        )
     payload = {
         "id": request_id,
         "action": action,
