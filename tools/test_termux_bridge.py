@@ -62,5 +62,26 @@ class TermuxBridgeValidationTests(unittest.TestCase):
             )
 
 
+    def test_summarizes_successful_suite_compactly(self):
+        output = "test_one ... ok\\n\\nRan 154 tests in 1.23s\\n\\nOK\\n"
+        self.assertEqual(
+            termux_bridge.summarize_test_output(0, output),
+            "Full suite: PASS\\nTests run: 154\\n",
+        )
+
+    def test_failure_summary_preserves_failure_names_and_details(self):
+        output = (
+            "FAIL: test_example (test_sample.SampleTests.test_example)\\n"
+            "AssertionError: expected value\\n"
+            "Ran 2 tests in 0.01s\\n"
+            "FAILED (failures=1)\\n"
+        )
+        summary = termux_bridge.summarize_test_output(1, output)
+        self.assertIn("Full suite: FAIL", summary)
+        self.assertIn("Tests run: 2", summary)
+        self.assertIn("test_example", summary)
+        self.assertIn("AssertionError: expected value", summary)
+
+
 if __name__ == "__main__":
     unittest.main()
