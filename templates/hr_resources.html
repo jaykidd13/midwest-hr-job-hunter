@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HR Professional Resources | Midwest HR Job Hunter</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+<style>
+body{font:16px Arial,sans-serif;max-width:1150px;margin:22px auto;padding:0 14px;color:#222}
+.panel,.resource-card{border:1px solid #ddd;border-radius:10px;padding:16px;margin:14px 0;background:#fff}
+.grid,.resource-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label{display:block;margin:10px 0 5px;font-weight:bold}
+input,select,textarea,button{box-sizing:border-box;width:100%;max-width:100%;padding:10px;font:inherit}
+textarea{min-height:80px}button{cursor:pointer}
+a{color:#145da0}.muted{color:#666;font-size:14px}
+.flash{padding:10px;border-radius:7px;background:#f1f1f1;margin:10px 0}
+.stats,.actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.stat{border:1px solid #ddd;border-radius:8px;padding:10px 14px}
+.stat strong{display:block;font-size:22px}
+.filters{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:8px;align-items:end}
+.resource-card{margin:0;overflow-wrap:anywhere}.resource-card h3{margin-top:0}
+.status{display:inline-block;padding:4px 8px;border-radius:5px;background:#eee;font-size:13px}
+.verified{background:#e7f4e9;color:#176b37}
+.actions a{padding:8px 10px;border:1px solid #bbb;border-radius:6px;text-decoration:none}
+@media(max-width:760px){.grid,.resource-list{grid-template-columns:1fr}.filters{grid-template-columns:1fr 1fr}.filters .wide{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<nav class="app-nav" aria-label="Main navigation">
+<div class="app-nav-inner">
+<a class="app-brand" href="/">Midwest HR Job Hunter</a>
+<div class="app-nav-links">
+<a href="/">Dashboard</a>
+<a href="/regional-employers">Employer research</a>
+<a href="/hr-resources" class="active">HR resources</a>
+<a href="/resumes">Resume library</a>
+</div></div></nav>
+
+<h1>HR Professional Resources</h1>
+<p class="muted">Professional associations, certifications, Michigan HR networks, and career resources. Separate from employer targets and job discovery feeds.</p>
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% for category, message in messages %}<div class="flash" role="status">{{ message }}</div>{% endfor %}
+{% endwith %}
+
+<div class="stats">
+<div class="stat"><strong>{{ stats.total }}</strong><span class="muted">Resources</span></div>
+<div class="stat"><strong>{{ stats.verified }}</strong><span class="muted">Verified</span></div>
+<div class="stat"><strong>{{ stats.needs_review }}</strong><span class="muted">Needs review</span></div>
+</div>
+
+<section class="panel" id="resource-form">
+<h2>{{ 'Edit resource' if edit_resource else 'Add a resource' }}</h2>
+<form method="post">
+<input type="hidden" name="resource_id" value="{{ edit_resource.id if edit_resource else '' }}">
+<div class="grid">
+<div><label for="name">Resource name</label><input id="name" name="name" maxlength="160" required value="{{ edit_resource.name if edit_resource else '' }}"></div>
+<div><label for="resource_type">Resource type</label><select id="resource_type" name="resource_type" required>{% for item in resource_types %}<option value="{{ item }}" {% if edit_resource and edit_resource.resource_type == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></div>
+<div><label for="region">Geographic scope</label><input id="region" name="region" maxlength="120" value="{{ edit_resource.region if edit_resource else '' }}" placeholder="National, Michigan, Southeast Michigan"></div>
+<div><label for="url">Official website</label><input id="url" name="url" type="url" maxlength="500" required value="{{ edit_resource.url if edit_resource else '' }}" placeholder="https://example.org"></div>
+<div><label for="verification_status">Verification status</label><select id="verification_status" name="verification_status">{% for item in verification_statuses %}<option value="{{ item }}" {% if edit_resource and edit_resource.verification_status == item %}selected{% elif not edit_resource and item == 'unverified' %}selected{% endif %}>{{ item|replace('_',' ')|title }}</option>{% endfor %}</select></div>
+<div><label for="verification_evidence">Verification evidence</label><input id="verification_evidence" name="verification_evidence" maxlength="2000" value="{{ edit_resource.verification_evidence if edit_resource else '' }}" placeholder="Official page checked, source URL, or notes"></div>
+</div>
+<label for="description">Description</label>
+<textarea id="description" name="description" maxlength="2000">{{ edit_resource.description if edit_resource else '' }}</textarea>
+<p class="muted">Verified resources require evidence. Only HTTPS website addresses are accepted.</p>
+<div class="actions"><button type="submit">{{ 'Save changes' if edit_resource else 'Add resource' }}</button>{% if edit_resource %}<a href="{{ url_for('hr_resources') }}">Cancel</a>{% endif %}</div>
+</form></section>
+
+<section class="panel">
+<h2>Find resources</h2>
+<form method="get" class="filters">
+<div class="wide"><label for="q">Search</label><input id="q" name="q" value="{{ filters.q }}" placeholder="Name, description, region"></div>
+<div><label for="type-filter">Type</label><select id="type-filter" name="type"><option value="">All types</option>{% for item in resource_types %}<option value="{{ item }}" {% if filters.type == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></div>
+<div><label for="region-filter">Region</label><select id="region-filter" name="region"><option value="">All regions</option>{% for item in regions %}<option value="{{ item }}" {% if filters.region == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></div>
+<div><label for="status-filter">Status</label><select id="status-filter" name="status"><option value="">All statuses</option>{% for item in verification_statuses %}<option value="{{ item }}" {% if filters.status == item %}selected{% endif %}>{{ item|replace('_',' ')|title }}</option>{% endfor %}</select></div>
+<div><button type="submit">Filter</button></div>
+</form></section>
+
+<h2>Directory ({{ resources|length }})</h2>
+<div class="resource-list">
+{% for item in resources %}
+<article class="resource-card">
+<h3>{{ item.name }}</h3>
+<p><span class="status {{ 'verified' if item.verification_status == 'verified' else '' }}">{{ item.verification_status|replace('_',' ')|title }}</span></p>
+<p class="muted">{{ item.resource_type }}{% if item.region %} · {{ item.region }}{% endif %}</p>
+<p>{{ item.description or 'No description added.' }}</p>
+<p><a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">Visit official website</a></p>
+{% if item.verification_evidence %}<p class="muted">Evidence: {{ item.verification_evidence }}</p>{% endif %}
+{% if item.verified_at %}<p class="muted">Verified: {{ item.verified_at }}</p>{% endif %}
+<div class="actions"><a href="{{ url_for('hr_resources', edit=item.id) }}#resource-form">Edit resource</a></div>
+</article>
+{% else %}<p>No resources match these filters.</p>{% endfor %}
+</div>
+</body></html>

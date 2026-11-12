@@ -1,0 +1,52 @@
+# Local databases and backups
+jobs.db*
+backups/
+
+# Private resume documents and extracted personal information
+private_resumes/
+
+# Python runtime files
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local credentials and runtime data
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+instance/
+uploads/
+user_uploads/
+private_resumes/
+*.db*
+*.sqlite
+*.sqlite3
+
+# Local backups and historical source snapshots
+*.bak*
+*.backup*
+*.before_*
+backups/
+
+# Private handoffs, audit bundles, and generated reports
+*.zip
+handoff/
+handoff_*.txt
+LLM_HANDOFF*.txt
+*_audit*.txt
+*_report.txt
+diagnose*.txt
+next_fix_audit.txt
+details_fix_run.log
+contract_test.csv
+
+
+# Historical audit snapshots and patch recovery archives
+claude_qualification_audit/
+tools/patch_journal/
+tools/patches/
+*.audit-backup

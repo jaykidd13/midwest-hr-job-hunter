@@ -1,0 +1,128 @@
+[
+  {
+    "company": "Disher",
+    "platform": "lever",
+    "token": "disher",
+    "active": true
+  },
+  {
+    "company": "HexArmor",
+    "platform": "greenhouse",
+    "token": "hexarmor",
+    "active": true
+  },
+  {
+    "company": "Shinola",
+    "platform": "greenhouse",
+    "token": "shinola",
+    "active": true
+  },
+  {
+    "company": "Atomic Object",
+    "platform": "greenhouse",
+    "token": "atomicobject",
+    "active": true
+  },
+  {
+    "company": "Re:Build Manufacturing",
+    "platform": "greenhouse",
+    "token": "rebuildmanufacturing",
+    "active": true
+  },
+  {
+    "company": "Atomic Industries",
+    "platform": "greenhouse",
+    "token": "atomicindustriesinc",
+    "active": true
+  },
+  {
+    "company": "fairlife",
+    "platform": "greenhouse",
+    "token": "fairlife",
+    "active": true
+  },
+  {
+    "company": "Chicago Trading Company",
+    "platform": "greenhouse",
+    "token": "chicagotrading",
+    "active": true
+  },
+  {
+    "company": "AbelsonTaylor",
+    "platform": "greenhouse",
+    "token": "abelsontaylor",
+    "active": true
+  },
+  {
+    "company": "Belvedere Trading",
+    "platform": "lever",
+    "token": "belvederetrading",
+    "active": true
+  },
+  {
+    "company": "Filevine",
+    "platform": "lever",
+    "token": "filevine",
+    "active": true
+  },
+  {
+    "company": "Chinese American Service League",
+    "platform": "lever",
+    "token": "caslservice",
+    "active": true
+  },
+  {
+    "company": "Grounded",
+    "platform": "ashby",
+    "token": "grounded",
+    "active": true
+  },
+  {
+    "company": "Munson Healthcare",
+    "platform": "smartrecruiters",
+    "token": "MunsonHealthcare1",
+    "active": true
+  },
+  {
+    "company": "Lumbermen's",
+    "platform": "greenhouse",
+    "token": "lumbermens",
+    "active": true
+  },
+  {
+    "company": "Wolverine Construction",
+    "platform": "lever",
+    "token": "wolverineconstruction",
+    "active": true
+  },
+  {
+    "company": "Nox Metals",
+    "platform": "ashby",
+    "token": "nox-metals",
+    "active": true
+  },
+  {
+    "company": "ProMedica",
+    "platform": "smartrecruiters",
+    "token": "ProMedica1",
+    "active": true
+  },
+  {
+    "company": "Mercy Health",
+    "platform": "phenom",
+    "token": "mercy",
+    "active": true
+  },
+  {
+    "company": "Planned Parenthood of Michigan",
+    "platform": "lever",
+    "token": "ppmi",
+    "active": true
+  },
+  {
+    "company": "Steelcase",
+    "platform": "smartrecruiters",
+    "token": "SteelcaseInc",
+    "active": true
+  }
+]

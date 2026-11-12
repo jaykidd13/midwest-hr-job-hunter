@@ -1,0 +1,119 @@
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import employer_research
+
+
+class WorkdayDetectionTests(unittest.TestCase):
+    def test_myworkdayjobs_url_extracts_tenant_data_center_and_site(self):
+        result = employer_research.identify_ats(
+            "https://acme.wd5.myworkdayjobs.com/en-US/External"
+        )
+        self.assertEqual(result["platform"], "Workday")
+        self.assertEqual(result["token"], "acme")
+        self.assertEqual(result["tenant"], "acme")
+        self.assertEqual(result["data_center"], "wd5")
+        self.assertEqual(result["site"], "External")
+        self.assertEqual(result["locale"], "en-US")
+
+    def test_myworkdaysite_recruiting_url_extracts_identifiers(self):
+        result = employer_research.identify_ats(
+            "https://wd3.myworkdaysite.com/recruiting/Example/External"
+        )
+        self.assertEqual(result["platform"], "Workday")
+        self.assertEqual(result["tenant"], "Example")
+        self.assertEqual(result["data_center"], "wd3")
+        self.assertEqual(result["site"], "External")
+
+    def test_workday_root_without_site_is_not_verified_as_detected(self):
+        self.assertIsNone(
+            employer_research.identify_ats(
+                "https://acme.wd5.myworkdayjobs.com/"
+            )
+        )
+
+    def test_lookalike_domain_is_not_identified_as_workday(self):
+        self.assertIsNone(
+            employer_research.identify_ats(
+                "https://acme.wd5.myworkdayjobs.com.attacker.example/en-US/External"
+            )
+        )
+
+    def test_career_page_research_preserves_workday_identifiers(self):
+        class FakeHeaders:
+            def get(self, key, default=""):
+                return "text/html" if key == "Content-Type" else default
+
+        class FakeResponse:
+            headers = FakeHeaders()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def geturl(self):
+                return "https://employer.example/careers"
+
+            def read(self, limit):
+                return (
+                    b'<a href="https://acme.wd5.myworkdayjobs.com/'
+                    b'en-US/External">Careers</a>'
+                )
+
+        with patch.object(employer_research, "urlopen", return_value=FakeResponse()):
+            result = employer_research.research_career_page(
+                "https://employer.example/careers"
+            )
+
+        self.assertTrue(result["success"])
+        self.assertTrue(result["ats_found"])
+        self.assertEqual(result["platform"], "Workday")
+        self.assertEqual(result["tenant"], "acme")
+        self.assertEqual(result["data_center"], "wd5")
+        self.assertEqual(result["site"], "External")
+        self.assertEqual(result["locale"], "en-US")
+
+
+    def test_career_page_research_detects_workday_url_embedded_in_script(self):
+        class FakeHeaders:
+            def get(self, key, default=""):
+                return "text/html" if key == "Content-Type" else default
+
+        class FakeResponse:
+            headers = FakeHeaders()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def geturl(self):
+                return "https://employer.example/careers"
+
+            def read(self, limit):
+                return (
+                    b'<script>window.jobs = '
+                    b'"https://acme.wd5.myworkdayjobs.com/en-US/External";</script>'
+                )
+
+        with patch.object(employer_research, "urlopen", return_value=FakeResponse()):
+            result = employer_research.research_career_page(
+                "https://employer.example/careers"
+            )
+
+        self.assertTrue(result["ats_found"])
+        self.assertEqual(result["platform"], "Workday")
+        self.assertEqual(result["tenant"], "acme")
+        self.assertEqual(result["data_center"], "wd5")
+        self.assertEqual(result["site"], "External")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

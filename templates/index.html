@@ -1,0 +1,515 @@
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Midwest HR Job Hunter</title>
+<style>
+body{font:16px Arial,sans-serif;max-width:1100px;margin:20px auto;padding:0 14px;color:#222}
+h1{margin-bottom:4px}
+.muted{color:#666}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+.stat{border:1px solid #ddd;border-radius:9px;padding:12px;min-width:105px}
+.stat b{font-size:22px;display:block}
+.filters a{display:inline-block;margin:4px 8px 4px 0}
+.job,.source{border:1px solid #ddd;border-radius:10px;padding:14px;margin:12px 0}
+.top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.tag{display:inline-block;background:#eee;border-radius:20px;padding:4px 9px;font-size:13px;margin:2px}
+.good{background:#e3f4e8}
+.warn{background:#fff0cf}
+.bad{background:#f8dddd}
+input,button{padding:10px;margin:5px 0}
+button{cursor:pointer}
+a{color:#145da0}
+.source-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
+.source{margin:0;padding:10px}
+.source small{display:block;color:#666;margin-top:4px}
+.followup-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:12px 0 22px}
+.followup-column{border:1px solid #ddd;border-radius:10px;padding:12px}
+.followup-item{border-top:1px solid #eee;padding:10px 0}
+.followup-item:first-of-type{border-top:0}
+.search-form{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.search-form input{flex:1;min-width:180px}
+.pagination{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:18px 0}
+.pagination a{padding:8px 12px;border:1px solid #ddd;border-radius:7px;text-decoration:none}
+</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+</head>
+<body id="top">
+
+<nav class="app-nav" aria-label="Main navigation">
+  <div class="app-nav-inner">
+    <a class="app-brand" href="/">Midwest HR Job Hunter</a>
+    <div class="app-nav-links">
+      <a href="/" class="{% if request.path == '/' or request.path.startswith('/job/') %}active{% endif %}">Dashboard</a>
+      <a href="/regional-employers" class="{% if request.path.startswith('/regional-employers') %}active{% endif %}">Employer research</a>
+      <a href="/hr-resources" class="{% if request.path.startswith('/hr-resources') %}active{% endif %}">HR resources</a>
+      <a href="/resumes" class="{% if request.path.startswith('/resumes') %}active{% endif %}">Resume library</a>
+    </div>
+  </div>
+</nav>
+
+<h1>Midwest HR Job Hunter</h1>
+<p><a href="/export.csv">↓ Export all jobs to CSV</a></p>
+<p><a href="/regional-employers">Regional Employer Research Queue</a></p>
+
+<div class="muted">Qualification-first job tracking · $70,000 compensation threshold · No applications submitted automatically</div>
+
+<nav class="dashboard-quick-nav" aria-label="Dashboard sections">
+  <a href="#job-shortlist" data-tab-link="shortlist">Job shortlist</a>
+  <a href="#follow-up" data-tab-link="follow-up">Follow-ups</a>
+  <a href="#employer-discovery" data-tab-link="employer-discovery">Employer discovery</a>
+  <a href="#import-jobs" data-tab-link="import">Import jobs</a>
+</nav>
+<section id="shortlist-panel" data-dashboard-tab="shortlist">
+<div class="stats">
+<div class="stat"><b>{{ total_jobs }}</b>Tracked</div>
+<div class="stat"><b>{{ counts.get('strong_match',0) }}</b>Strong Match</div>
+<div class="stat"><b>{{ counts.get('review',0) }}</b>Fit Review</div>
+<div class="stat"><b>{{ counts.get('reject',0) }}</b>Rejected</div>
+</div>
+<div class="muted">{{ salary_counts.get('verify',0) }} salary verification · {{ salary_counts.get('overlap',0) }} salary overlap · {{ lifecycle_counts.stale }} stale · {{ lifecycle_counts.active }} active</div>
+<div class="filters" id="saved-job-shortcut"><b>Saved jobs:</b>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle) }}">All jobs</a>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved='1') }}">Saved (<span data-saved-count>{{ saved_count }}</span>)</a>
+</div>
+<div class="dashboard-search-area"><form class="search-form" method="get" action="/">
+  {% if selected %}<input type="hidden" name="decision" value="{{selected}}">{% endif %}
+  {% if selected_application %}<input type="hidden" name="application" value="{{selected_application}}">{% endif %}
+  <input type="hidden" name="lifecycle" value="{{selected_lifecycle}}">
+  {% if saved_filter %}<input type="hidden" name="saved" value="{{saved_filter}}">{% endif %}
+  <input type="search" name="q" value="{{search_query}}" placeholder="Search title, company, location, source, or description">
+  <button type="submit">Search</button>
+  {% if search_query %}
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, lifecycle=selected_lifecycle)}}">Clear search</a>
+  {% endif %}
+
+  <label class="page-size-control">Jobs per page
+    <select name="page_size" onchange="this.form.submit()">
+      {% for n in [10, 20, 25, 50] %}
+      <option value="{{n}}" {% if page_size == n %}selected{% endif %}>{{n}}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="sort-control">Sort by
+    <select name="sort" onchange="this.form.submit()">
+      <option value="recommended" {% if sort_order == 'recommended' %}selected{% endif %}>Recommended</option>
+      <option value="newest" {% if sort_order == 'newest' %}selected{% endif %}>Newest</option>
+      <option value="salary" {% if sort_order == 'salary' %}selected{% endif %}>Highest salary</option>
+      <option value="score" {% if sort_order == 'score' %}selected{% endif %}>Match score</option>
+      <option value="location" {% if sort_order == 'location' %}selected{% endif %}>Location priority</option>
+    </select>
+  </label>
+
+<a class="clear-dashboard-filters" href="/" aria-label="Clear all search filters">Clear filters</a>
+</form></div>
+
+
+
+
+<p class="muted">Qualification counts show each job's fit decision. Salary Overlap and Verify Salary are separate checks, so they can include jobs also counted as rejected, qualified, or under review.</p>
+
+<div class="filters">
+<b>Qualification filter:</b>
+<a href="{{ url_for('index', sort=sort_order,  application=selected_application or None, q=search_query or None) }}">All</a>
+<a href="{{ url_for('index', sort=sort_order,  decision='strong_match', application=selected_application or None, q=search_query or None) }}">Strong Match</a>
+<a href="{{ url_for('index', sort=sort_order,  decision='qualified', application=selected_application or None, q=search_query or None) }}">Qualified</a>
+<a href="{{ url_for('index', sort=sort_order,  decision='review', application=selected_application or None, q=search_query or None) }}">Fit Review</a>
+<a href="{{ url_for('index', sort=sort_order,  decision='salary_overlap_review', application=selected_application or None, q=search_query or None) }}">Salary Overlap</a>
+<a href="{{ url_for('index', sort=sort_order,  decision='salary_verification', application=selected_application or None, q=search_query or None) }}">Salary Verification</a>
+<a href="{{ url_for('index', sort=sort_order,  decision='reject', application=selected_application or None, q=search_query or None) }}">Reject</a>
+</div>
+
+<div class="filters">
+<b>Application stage:</b>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, q=search_query or None) }}">All stages</a>
+{% for stage in ['Interested', 'Preparing Application', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] %}
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=stage, q=search_query or None) }}">{{stage}} ({{application_counts.get(stage, 0)}})</a>
+{% endfor %}
+</div>
+
+<div class="filters">
+<b>Listing status:</b>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='active') }}">Active ({{lifecycle_counts.active}})</a>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='missing') }}">Missing one scan ({{lifecycle_counts.missing}})</a>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='stale') }}">Stale listings ({{lifecycle_counts.stale}})</a>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='inactive') }}">Inactive ({{lifecycle_counts.inactive}})</a>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='all') }}">All listings</a>
+</div>
+
+
+
+<h2 id="job-shortlist">Job shortlist</h2>
+<p class="muted">Ranked by eligibility, location preference, posting recency, then qualification score. Unverified information is flagged for review.</p>
+
+
+
+<p class="muted">Showing {{ ((page - 1) * page_size) + (1 if total_jobs else 0) }} to {{ [page * page_size, total_jobs]|min }} of {{total_jobs}} matching jobs.</p>
+
+{% if total_pages > 1 %}
+<div class="pagination">
+  {% if page > 1 %}
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page=page - 1, page_size=page_size)}}">← Previous</a>
+  {% endif %}
+  <span class="page-indicator">Page {{page}} of {{total_pages}}</span>
+ {% for p in range([1, page - 2]|max, [total_pages, page + 2]|min + 1) %}
+   {% if p == page %}<span class="page-current">{{p}}</span>
+   {% else %}<a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page=p, page_size=page_size)}}">{{p}}</a>{% endif %}
+ {% endfor %}
+  {% if page < total_pages %}
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page=page + 1, page_size=page_size)}}">Next →</a>
+  {% endif %}
+</div>
+{% endif %}
+
+
+<div class="shortlist-visibility-control">
+  <label>
+    <input type="checkbox" id="hide-ineligible-control">
+    Hide ineligible jobs on this page
+  </label>
+</div>
+
+<div class="status-filter-control">
+  <label for="application-status-filter">Application status</label>
+  <select id="application-status-filter">
+    <option value="all">All statuses</option>
+    <option value="Interested">Interested</option>
+    <option value="Preparing Application">Preparing Application</option>
+    <option value="Applied">Applied</option>
+    <option value="Interviewing">Interviewing</option>
+    <option value="Offer">Offer</option>
+    <option value="Rejected">Rejected</option>
+    <option value="Withdrawn">Withdrawn</option>
+  </select>
+  <span id="status-filter-count" aria-live="polite"></span>
+</div>
+{% for j in jobs %}
+<div class="job">
+<div class="top">
+<div>
+<b><a href="/job/{{j.id}}">{{j.title}}</a></b>
+<div>{{j.company}} · {{j.location}}</div>
+<div class="muted">Location priority: {{ j.location_label }} · Tier {{ j.location_rank + 1 }}</div>
+<div class="muted"><b>Freshness:</b> {{ j.posting_recency_label }}</div>
+{% if j.posting_age_warning %}
+<div class="muted"><b>{{ j.posting_age_warning }}</b></div>
+{% endif %}
+</div>
+<div>
+<span class="tag">Score {{j.score}}/100</span>
+<span class="tag {% if j.decision in ['strong_match','qualified'] %}good{% elif j.decision in ['review','salary_verification'] %}warn{% else %}bad{% endif %}">{{j.decision.replace('_',' ')}}</span>
+<form class="inline-status-form" method="post" action="/job/{{j.id}}/application">
+<select name="application_status" aria-label="Application status">
+{% for status in ['Interested', 'Preparing Application', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] %}
+<option value="{{status}}" {% if (j.application_status or 'Interested') == status %}selected{% endif %}>{{status}}</option>
+{% endfor %}
+</select><span class="status-save-indicator" aria-live="polite"></span></form>
+{% if j.salary_status == 'overlap' %}<span class="tag warn">Salary overlap</span>{% endif %}
+{% if j.salary_status == 'verify' %}<span class="tag warn">Verify salary</span>{% endif %}
+</div>
+</div>
+<p>{{j.salary or 'Salary undisclosed'}} · {{j.employment_type or 'Employment type unspecified'}}</p>
+<details class="job-secondary-details"><summary>Listing activity</summary>
+{% if j.discovery_platform %}
+<div class="muted"><b>Employer board status:</b>
+{% if not j.is_active %}Inactive after {{j.missing_scan_count}} missed successful scans
+{% elif j.missing_scan_count == 1 %}Missing from one successful scan
+{% else %}Active{% endif %}
+</div>
+{% else %}
+<div class="muted"><b>Listing status:</b> Not linked to an employer board scan</div>
+{% endif %}
+</details>
+{% if j.decision == 'reject' or j.eligibility_rank == 2 %}
+<p class="tag bad">Fails a target eligibility requirement</p>
+{% if j.gaps_parsed %}<ul class="muted" style="margin:4px 0 0 16px;padding:0;font-size:12px;">{% for gap in j.gaps_parsed %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
+{% elif j.eligibility_rank == 1 %}
+<p class="tag warn">Eligibility needs verification</p>
+{% else %}
+<p class="tag good">Meets current eligibility checks</p>
+{% endif %}
+<details class="job-secondary-details"><summary>Posting details</summary>
+<p><b>Date posted:</b> {{j.posted_date or 'Not provided'}} · <b>Origin:</b> {{j.source or 'Not recorded'}}{% if j.source_type %} ({{j.source_type}}){% endif %}</p>
+{% if j.added_at %}<p class="muted">Added to tracker: {{j.added_at}}</p>{% endif %}
+{% if j.url %}<a href="{{j.url}}" target="_blank" rel="noopener">Original posting</a>{% endif %}</details>
+ <form method="post" action="/job/{{j.id}}/save" style="display:inline-block;margin:10px 8px 0 0">
+   <input type="hidden" name="saved" value="{{ 0 if j.is_saved else 1 }}">
+   <button type="submit">{{ 'Remove from saved' if j.is_saved else 'Save job' }}</button>
+ </form>
+</div>
+{% else %}
+<p>No jobs match this filter. Import a CSV to build your shortlist.</p>
+{% endfor %}
+
+{% if total_pages > 1 %}
+<div class="pagination">
+  {% if page > 1 %}
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page=page - 1, page_size=page_size)}}">← Previous</a>
+  {% endif %}
+  <span class="page-indicator">Page {{page}} of {{total_pages}}</span>
+ {% for p in range([1, page - 2]|max, [total_pages, page + 2]|min + 1) %}
+   {% if p == page %}<span class="page-current">{{p}}</span>
+   {% else %}<a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page=p, page_size=page_size)}}">{{p}}</a>{% endif %}
+ {% endfor %}
+  {% if page < total_pages %}
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page=page + 1, page_size=page_size)}}">Next →</a>
+  {% endif %}
+</div>
+{% endif %}
+
+
+
+</section>
+
+<section id="follow-up" data-dashboard-tab="follow-up" hidden>
+<details class="followup-panel" open>
+<summary>
+  <strong>Follow-up queue</strong>
+  <span class="followup-counts">
+    <span>Overdue: {{ follow_up_groups.overdue|length }}</span>
+    <span>Today: {{ follow_up_groups.today|length }}</span>
+    <span>Upcoming: {{ follow_up_groups.upcoming|length }}</span>
+  </span>
+</summary>
+
+<p class="muted">Scheduled follow-ups across your entire tracker. Rejected and withdrawn applications are excluded.</p>
+<div class="followup-grid">
+  <div class="followup-column">
+    <h3>Overdue ({{follow_up_groups.overdue|length}})</h3>
+    {% for item in follow_up_groups.overdue %}
+    <div class="followup-item">
+      <b><a href="/job/{{item.id}}">{{item.title}}</a></b>
+      <div>{{item.company}}</div>
+      <div class="muted">Due {{item.follow_up_label}} · {{item.application_status or 'Interested'}}</div>
+    </div>
+    {% else %}
+    <p class="muted">Nothing overdue.</p>
+    {% endfor %}
+  </div>
+  <div class="followup-column">
+    <h3>Due today ({{follow_up_groups.today|length}})</h3>
+    {% for item in follow_up_groups.today %}
+    <div class="followup-item">
+      <b><a href="/job/{{item.id}}">{{item.title}}</a></b>
+      <div>{{item.company}}</div>
+      <div class="muted">{{item.application_status or 'Interested'}}</div>
+    </div>
+    {% else %}
+    <p class="muted">Nothing due today.</p>
+    {% endfor %}
+  </div>
+  <div class="followup-column">
+    <h3>Upcoming ({{follow_up_groups.upcoming|length}})</h3>
+    {% for item in follow_up_groups.upcoming %}
+    <div class="followup-item">
+      <b><a href="/job/{{item.id}}">{{item.title}}</a></b>
+      <div>{{item.company}}</div>
+      <div class="muted">Due {{item.follow_up_label}} · {{item.application_status or 'Interested'}}</div>
+    </div>
+    {% else %}
+    <p class="muted">No upcoming follow-ups scheduled.</p>
+    {% endfor %}
+  </div>
+</div>
+</details>
+
+</section>
+
+<section id="employer-discovery-panel" data-dashboard-tab="employer-discovery" hidden>
+<h2 id="employer-discovery">Live employer discovery</h2>
+<p class="muted">
+Add public employer career boards from Greenhouse, Lever, Ashby, SmartRecruiters, or Phenom. Scans import listings
+into your existing qualification system. No applications are submitted.
+</p>
+
+<form action="/discover/boards" method="post">
+<label>Employer name</label>
+<input type="text" name="company" placeholder="Example: Acme Manufacturing" required>
+<label>Supported employer careers-page URL</label>
+<input type="url" name="board_url"
+placeholder="https://jobs.lever.co/company, https://boards.greenhouse.io/company, https://jobs.ashbyhq.com/company, or https://careers.smartrecruiters.com/company"
+required>
+<button type="submit">Add employer board</button>
+</form>
+
+{% if employer_boards %}
+<div class="source">
+<b>Scan diagnostics</b>
+<p class="muted">
+Configured: {{scan_diagnostics.configured}} ·
+Successful: {{scan_diagnostics.successful}} ·
+With listings: {{scan_diagnostics.with_listings}} ·
+Zero listings: {{scan_diagnostics.empty}} ·
+Major declines: {{scan_diagnostics.declines}} ·
+Failed: {{scan_diagnostics.failed}} ·
+Timeouts: {{scan_diagnostics.timeouts}} ·
+Never scanned: {{scan_diagnostics.never}}
+</p>
+{% if scan_diagnostics.failed or scan_diagnostics.empty or scan_diagnostics.never or scan_diagnostics.declines %}
+<p class="muted">Attention needed: review failed boards, empty feeds, major listing declines, and boards that have never completed a scan.</p>
+{% else %}
+<p class="muted">All configured boards have completed successful scans and returned listings, with no major declines detected.</p>
+{% endif %}
+</div>
+<h3>Configured employer boards ({{employer_boards|length}})</h3>
+<div class="source-list">
+{% for board in employer_boards %}
+<div class="source">
+<b>{{board.company}}</b>
+<small>{{board.platform|capitalize}} · {{board.token}}</small>
+{% if board.last_checked %}
+<small>Last checked: {{board.last_checked}}</small>
+{% if board.scan_issue_type == 'drop' %}
+<small><span class="tag bad">Major decline</span> {{board.scan_diagnostic}}</small>
+{% elif board.scan_status == 'success' and board.listings_found == 0 %}
+<small><span class="tag bad">Zero listings</span> {{board.scan_diagnostic}}</small>
+{% elif board.scan_status == 'success' %}
+<small><span class="tag good">Successful</span> Listings returned: {{board.listings_found}}</small>
+{% elif board.scan_issue_type == 'timeout' %}
+<small><span class="tag bad">Timed out</span> {{board.scan_error}}</small>
+{% else %}
+<small><span class="tag bad">Failed</span> {{board.scan_error}}</small>
+{% endif %}
+{% else %}
+<small class="muted">Not scanned yet</small>
+{% endif %}
+<form action="/discover/boards/remove" method="post">
+<input type="hidden" name="platform" value="{{board.platform}}">
+<input type="hidden" name="token" value="{{board.token}}">
+<button type="submit">Remove</button>
+</form>
+</div>
+{% endfor %}
+</div>
+<form action="/discover/scan" method="post">
+<button type="submit">Scan all configured employer boards</button>
+</form>
+{% else %}
+<p class="muted">No employer boards configured yet.</p>
+{% endif %}
+
+
+
+<h2>Role Search Launchpad</h2>
+<p class="muted">
+  Prebuilt searches covering conventional HR roles, recruiting, People functions,
+  employee experience and HR-focused office management. Searches exclude seasonal
+  and internship listings. Review each posting's actual duties and compensation.
+</p>
+<div class="source-list">
+{% for r in role_searches %}
+  <div class="source">
+    <b>{{r[0]}}</b>
+    <small>{{r[1]}}</small>
+    <a href="{{r[3]}}" target="_blank" rel="noopener">Search these roles</a>
+  </div>
+{% endfor %}
+</div>
+
+<h2>Discovery source directory</h2>
+<p class="muted">Direct employer and official government sources are preferred. These are discovery starting points, not proof that a source has been automatically searched.</p>
+<div class="source-list">
+{% for s in sources %}
+<div class="source">
+<b>{{s[0]}}</b>
+<small>{{s[1]}} · {{s[3]}}</small>
+<a href="{{s[2]}}" target="_blank" rel="noopener">Open source</a>
+</div>
+{% endfor %}
+</div>
+
+</section>
+
+<section id="import-jobs-panel" data-dashboard-tab="import" hidden>
+<h2 id="import-jobs">Import job listings</h2>
+<p class="muted">CSV columns required: title, company, location, salary, description, url. Optional: employment_type, source, posted_date, source_type, relocation_status, relocation_evidence, visa_sponsorship_status, visa_evidence, work_location.</p>
+<form action="/import" method="post" enctype="multipart/form-data">
+<input type="file" name="file" accept=".csv" required>
+<button>Import CSV</button>
+</form>
+
+{% with messages=get_flashed_messages() %}
+{% for m in messages %}<p>{{m}}</p>{% endfor %}
+{% endwith %}
+
+
+</section>
+
+<script>
+(function () {
+  const links = Array.from(document.querySelectorAll('[data-tab-link]'));
+  const panels = Array.from(document.querySelectorAll('[data-dashboard-tab]'));
+  const valid = ['shortlist', 'follow-up', 'employer-discovery', 'import'];
+
+  function activate(name, updateHash) {
+    if (!valid.includes(name)) name = 'shortlist';
+
+    panels.forEach(panel => {
+      panel.hidden = panel.dataset.dashboardTab !== name;
+    });
+
+    links.forEach(link => {
+      const active = link.dataset.tabLink === name;
+      link.classList.toggle('active', active);
+      link.setAttribute('aria-current', active ? 'page' : 'false');
+    });
+
+    try {
+      sessionStorage.setItem('midwestDashboardTab', name);
+    } catch (_) {}
+
+    if (updateHash) {
+      const hashes = {
+        shortlist: 'job-shortlist',
+        'follow-up': 'follow-up',
+        'employer-discovery': 'employer-discovery',
+        import: 'import-jobs'
+      };
+      history.replaceState(null, '', '#' + hashes[name]);
+    }
+  }
+
+  const hashTabs = {
+    'job-shortlist': 'shortlist',
+    'follow-up': 'follow-up',
+    'employer-discovery': 'employer-discovery',
+    'import-jobs': 'import'
+  };
+
+  let saved = 'shortlist';
+  try {
+    saved = sessionStorage.getItem('midwestDashboardTab') || 'shortlist';
+  } catch (_) {}
+
+  activate(hashTabs[location.hash.slice(1)] || saved, false);
+
+  links.forEach(link => {
+    link.addEventListener('click', event => {
+      event.preventDefault();
+      activate(link.dataset.tabLink, true);
+    });
+  });
+
+  document.addEventListener('submit', () => {
+    try {
+      const active = panels.find(panel => !panel.hidden);
+      if (active) sessionStorage.setItem('midwestDashboardTab', active.dataset.dashboardTab);
+    } catch (_) {}
+  }, true);
+
+  document.addEventListener('click', event => {
+    const link = event.target.closest('a');
+    if (!link || link.closest('.dashboard-quick-nav')) return;
+    try {
+      const active = panels.find(panel => !panel.hidden);
+      if (active) sessionStorage.setItem('midwestDashboardTab', active.dataset.dashboardTab);
+    } catch (_) {}
+  }, true);
+})();
+</script>
+
+<script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
+<a class="back-to-top" href="#top" aria-label="Back to top">↑ Top</a>
+</body>
+</html>

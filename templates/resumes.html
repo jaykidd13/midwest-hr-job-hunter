@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resume Library | Midwest HR Job Hunter</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+<style>
+body{font:16px Arial,sans-serif;max-width:1050px;margin:22px auto;padding:0 14px;color:#222}
+.panel,.resume-card{border:1px solid #ddd;border-radius:10px;padding:16px;margin:14px 0;background:#fff}
+.layout{display:grid;grid-template-columns:minmax(250px,.8fr) minmax(300px,1.2fr);gap:16px}
+label{display:block;margin:10px 0 5px;font-weight:bold}
+input,button{padding:10px;max-width:100%}
+button{cursor:pointer}
+a{color:#145da0}
+.muted{color:#666;font-size:14px}
+.flash{padding:10px;border-radius:7px;background:#f1f1f1;margin:10px 0}
+.resume-text{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f7f8;padding:14px;border-radius:8px;max-height:65vh;overflow:auto;font:14px/1.5 monospace}
+.master{font-weight:bold;color:#176b37}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+@media(max-width:700px){.layout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<nav class="app-nav" aria-label="Main navigation">
+<div class="app-nav-inner">
+<a class="app-brand" href="/">Midwest HR Job Hunter</a>
+<div class="app-nav-links">
+<a href="/">Dashboard</a>
+<a href="/regional-employers">Employer research</a>
+<a href="/hr-resources">HR resources</a>
+<a href="/resumes" class="active">Resume library</a>
+</div>
+</div>
+</nav>
+
+<h1>Resume Library</h1>
+<p class="muted">Resumes are stored locally in a private folder. They are not sent to an external service.</p>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% for category, message in messages %}
+<div class="flash" role="status">{{ message }}</div>
+{% endfor %}
+{% endwith %}
+
+<section class="panel">
+<h2>Upload a resume</h2>
+<form method="post" enctype="multipart/form-data">
+<label for="resume">PDF or Word document (.docx), maximum 10 MB</label>
+<input id="resume" name="resume" type="file" accept=".pdf,.docx" required>
+<label for="display_name">Version name (optional)</label>
+<input id="display_name" name="display_name" type="text" placeholder="Master resume, HR Generalist">
+<button type="submit">Upload resume</button>
+</form>
+</section>
+
+<div class="layout">
+<section>
+<h2>Saved resumes ({{ resumes|length }})</h2>
+{% for item in resumes %}
+<article class="resume-card">
+<a href="{{ url_for('resume_manager', id=item.id) }}"><strong>{{ item.display_name or item.original_filename }}</strong></a>
+{% if item.is_master %}<p class="master">Master resume</p>{% endif %}
+<p class="muted">{{ item.original_filename }}</p>
+<p class="muted">{{ '%.1f'|format((item.file_size_bytes or 0) / 1024) }} KB · {{ item.parse_status }}</p>
+<div class="actions">
+{% if not item.is_master %}
+<form method="post" action="{{ url_for('set_master_resume', resume_id=item.id) }}">
+<button type="submit">Set as master</button>
+</form>
+{% endif %}
+<form method="post" action="{{ url_for('delete_resume', resume_id=item.id) }}"
+onsubmit="return confirm('Permanently delete this resume and its private file?');">
+<button type="submit">Delete</button>
+</form>
+</div>
+</article>
+{% else %}
+<p>No resumes uploaded yet.</p>
+{% endfor %}
+</section>
+
+<section>
+<h2>Extracted text</h2>
+{% if analysis %}
+<div class="panel">
+  <h2>Resume audit</h2>
+  <p><strong>Status:</strong> {{ analysis.status|replace('_', ' ')|title }}</p>
+  <p class="muted">
+    {{ analysis.metrics.word_count }} words |
+    {{ analysis.metrics.bullet_count }} detected bullets |
+    {{ analysis.metrics.quantified_bullets }} quantified bullets |
+    {{ analysis.metrics.keyword_groups_present }}/{{ analysis.metrics.keyword_groups_total }} HR keyword groups detected
+  </p>
+
+  <h3>Findings</h3>
+  {% for finding in analysis.findings %}
+    <article class="resume-card">
+      <strong>{{ finding.title }}</strong>
+      <p>{{ finding.detail }}</p>
+      <span class="muted">{{ finding.severity|title }}</span>
+    </article>
+  {% endfor %}
+
+  <h3>HR keyword coverage</h3>
+  <ul>
+    {% for group, item in analysis.keyword_coverage.items() %}
+      <li>
+        <strong>{{ group }}:</strong>
+        {{ 'Detected' if item.present else 'Not detected' }}
+        {% if item.matched_terms %}
+          <span class="muted">({{ item.matched_terms|join(', ') }})</span>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+
+  <h3>Audit limitations</h3>
+  <ul>
+    {% for limitation in analysis.limitations %}
+      <li class="muted">{{ limitation }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% if selected %}
+<div class="panel">
+<strong>{{ selected.display_name or selected.original_filename }}</strong>
+{% if selected.is_master %}<span class="master"> · Master</span>{% endif %}
+{% if selected.extracted_text %}
+<pre class="resume-text">{{ selected.extracted_text }}</pre>
+{% else %}
+<p>No selectable text was extracted from this document.</p>
+{% endif %}
+</div>
+{% else %}
+<p>Upload a resume to view its extracted text here.</p>
+{% endif %}
+</section>
+</div>
+<p><a href="/">Return to dashboard</a></p>
+</body>
+</html>

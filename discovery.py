@@ -1,0 +1,878 @@
+"""Read-only discovery from public Greenhouse, Lever, Ashby, and SmartRecruiters job boards."""
+
+import json
+import re
+import html
+from pathlib import Path
+from datetime import datetime, timezone
+from urllib.request import Request, urlopen
+from urllib.error import URLError, HTTPError
+
+BASE = Path(__file__).resolve().parent
+CONFIG = BASE / "job_boards.json"
+
+MAX_BOARDS_PER_SCAN = 25
+MAX_RESPONSE_BYTES = 5 * 1024 * 1024
+TIMEOUT_SECONDS = 15
+
+
+def load_boards():
+    with CONFIG.open("r", encoding="utf-8") as f:
+        boards = json.load(f)
+
+    if not isinstance(boards, list):
+        raise ValueError("job_boards.json must contain a list.")
+
+    return [
+        b for b in boards
+        if isinstance(b, dict) and b.get("active", True)
+    ][:MAX_BOARDS_PER_SCAN]
+
+
+def clean_html(value):
+    value = html.unescape(str(value or ""))
+    value = re.sub(r"(?is)<(script|style).*?>.*?</\1>", " ", value)
+    value = re.sub(r"(?s)<[^>]+>", " ", value)
+    return re.sub(r"\s+", " ", value).strip()
+
+
+def normalize_date(value, milliseconds=False):
+    if not value:
+        return ""
+
+    try:
+        if milliseconds:
+            dt = datetime.fromtimestamp(
+                float(value) / 1000,
+                tz=timezone.utc
+            )
+        else:
+            dt = datetime.fromisoformat(
+                str(value).replace("Z", "+00:00")
+            )
+
+        return dt.date().isoformat()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return ""
+
+
+def fetch_json(url):
+    """Fetch JSON with bounded retries and response-size protection."""
+    import time
+    from datetime import datetime, timezone
+    from email.utils import parsedate_to_datetime
+    from urllib.error import HTTPError, URLError
+
+    max_attempts = 3
+    retryable_statuses = {408, 425, 429, 500, 502, 503, 504}
+
+    for attempt in range(max_attempts):
+        request = Request(
+            url,
+            headers={
+                "User-Agent": "Midwest-HR-Job-Hunter/1.0",
+                "Accept": "application/json",
+            },
+        )
+
+        try:
+            with urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+                length = response.info().get("Content-Length")
+                if length:
+                    try:
+                        if int(length) > MAX_RESPONSE_BYTES:
+                            raise ValueError(
+                                "Response exceeded the 5 MB safety limit."
+                            )
+                    except (TypeError, ValueError) as exc:
+                        if isinstance(exc, ValueError) and str(exc).startswith("Response"):
+                            raise
+
+                data = response.read(MAX_RESPONSE_BYTES + 1)
+
+                if len(data) > MAX_RESPONSE_BYTES:
+                    raise ValueError(
+                        "Response exceeded the 5 MB safety limit."
+                    )
+
+                charset = response.info().get_content_charset("utf-8")
+                return json.loads(data.decode(charset))
+
+        except HTTPError as exc:
+            if exc.code not in retryable_statuses or attempt == max_attempts - 1:
+                raise
+
+            delay = min(0.75 * (2 ** attempt), 8.0)
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+
+            if retry_after:
+                try:
+                    delay = max(0.0, float(retry_after))
+                except (TypeError, ValueError):
+                    try:
+                        retry_date = parsedate_to_datetime(retry_after)
+                        if retry_date.tzinfo is None:
+                            retry_date = retry_date.replace(tzinfo=timezone.utc)
+                        delay = max(
+                            0.0,
+                            (retry_date - datetime.now(timezone.utc)).total_seconds(),
+                        )
+                    except (TypeError, ValueError, OverflowError):
+                        pass
+
+            exc.close()
+            time.sleep(min(delay, 15.0))
+
+        except (URLError, TimeoutError, ConnectionError, OSError):
+            if attempt == max_attempts - 1:
+                raise
+            time.sleep(min(0.75 * (2 ** attempt), 8.0))
+
+    raise RuntimeError("JSON request exhausted its retry attempts.")
+
+
+
+def fetch_greenhouse(board):
+    token = str(board.get("token", "")).strip()
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", token):
+        raise ValueError("Invalid Greenhouse board token.")
+
+    url = (
+        "https://boards-api.greenhouse.io/v1/boards/"
+        + token + "/jobs?content=true"
+    )
+
+    data = fetch_json(url)
+    jobs = []
+
+    for item in data.get("jobs", []):
+        location = item.get("location") or {}
+
+        jobs.append({
+            "title": item.get("title", ""),
+            "company": board["company"],
+            "location": location.get("name", ""),
+            "salary": "",
+            "employment_type": "",
+            "source": "Greenhouse: " + board["company"],
+            "source_type": "Direct employer API",
+            "url": item.get("absolute_url", ""),
+            "description": clean_html(item.get("content", "")),
+            "posted_date": ""
+        })
+
+    return jobs
+
+
+def fetch_lever(board):
+    token = str(board.get("token", "")).strip()
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", token):
+        raise ValueError("Invalid Lever site identifier.")
+
+    url = (
+        "https://api.lever.co/v0/postings/"
+        + token + "?mode=json"
+    )
+
+    data = fetch_json(url)
+    jobs = []
+
+    for item in data if isinstance(data, list) else []:
+        categories = item.get("categories") or {}
+
+        description_parts = []
+
+        # Prefer plain-text fields, falling back to their HTML equivalents.
+        for plain_key, html_key in (
+            ("descriptionPlain", "description"),
+            ("openingPlain", "opening"),
+            ("descriptionBodyPlain", "descriptionBody"),
+            ("additionalPlain", "additional"),
+        ):
+            value = str(item.get(plain_key) or "").strip()
+            if not value:
+                value = clean_html(item.get(html_key, ""))
+
+            if value and value not in description_parts:
+                description_parts.append(value)
+
+        # Lever stores responsibilities and qualifications in separate lists.
+        for section in item.get("lists") or []:
+            heading = str(section.get("text") or "").strip()
+            content = clean_html(section.get("content", ""))
+
+            if heading and heading not in description_parts:
+                description_parts.append(heading)
+
+            if content and content not in description_parts:
+                description_parts.append(content)
+
+        description = "\n\n".join(description_parts)
+
+        location = categories.get("location", "")
+
+        workplace = item.get("workplaceType", "")
+        if workplace:
+            location = (location + " " + workplace).strip()
+
+        jobs.append({
+            "title": item.get("text", ""),
+            "company": board["company"],
+            "location": location,
+            "salary": "",
+            "employment_type": categories.get("commitment", ""),
+            "source": "Lever: " + board["company"],
+            "source_type": "Direct employer API",
+            "url": item.get("hostedUrl", ""),
+            "description": clean_html(description),
+            "posted_date": normalize_date(
+                item.get("createdAt"),
+                milliseconds=True
+            )
+        })
+
+    return jobs
+
+
+
+
+def fetch_ashby(board):
+    token = str(board.get("token", "")).strip()
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", token):
+        raise ValueError("Invalid Ashby job-board name.")
+
+    url = (
+        "https://api.ashbyhq.com/posting-api/job-board/"
+        + token + "?includeCompensation=true"
+    )
+    data = fetch_json(url)
+    jobs = []
+
+    for item in data.get("jobs", []):
+        if item.get("isListed") is False:
+            continue
+
+        compensation = item.get("compensation") or {}
+        salary = (
+            compensation.get("scrapeableCompensationSalarySummary")
+            or compensation.get("compensationTierSummary")
+            or ""
+        )
+
+        location_parts = [str(item.get("location") or "").strip()]
+        for secondary in item.get("secondaryLocations") or []:
+            value = str(secondary.get("location") or "").strip()
+            if value and value not in location_parts:
+                location_parts.append(value)
+
+        workplace = str(item.get("workplaceType") or "").strip()
+        location = "; ".join(x for x in location_parts if x)
+        if workplace:
+            location = (location + " " + workplace).strip()
+
+        jobs.append({
+            "title": item.get("title", ""),
+            "company": board["company"],
+            "location": location,
+            "salary": salary,
+            "employment_type": item.get("employmentType", ""),
+            "source": "Ashby: " + board["company"],
+            "source_type": "Direct employer API",
+            "url": item.get("jobUrl") or item.get("applyUrl", ""),
+            "description": (
+                item.get("descriptionPlain")
+                or clean_html(item.get("descriptionHtml", ""))
+            ),
+            "posted_date": normalize_date(item.get("publishedAt"))
+        })
+
+    return jobs
+
+
+def fetch_smartrecruiters(board):
+    token = str(board.get("token", "")).strip()
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", token):
+        raise ValueError("Invalid SmartRecruiters company identifier.")
+
+    base = "https://api.smartrecruiters.com/v1/companies/" + token
+
+    # Retrieve all available posting pages, with a safety ceiling.
+    page_size = 100
+    max_pages = 20
+    postings = []
+    seen_ids = set()
+
+    for page in range(max_pages):
+        offset = page * page_size
+        list_url = (
+            base + "/postings?limit=" + str(page_size)
+            + "&offset=" + str(offset)
+        )
+        data = fetch_json(list_url)
+        page_items = data.get("content", [])
+
+        if not isinstance(page_items, list):
+            raise ValueError(
+                "SmartRecruiters returned an invalid postings collection."
+            )
+
+        if not page_items:
+            break
+
+        for item in page_items:
+            posting_id = str(item.get("id") or "").strip()
+            if posting_id and posting_id not in seen_ids:
+                seen_ids.add(posting_id)
+                postings.append(item)
+
+        total_found = data.get("totalFound")
+        if total_found is not None:
+            try:
+                if len(postings) >= int(total_found):
+                    break
+            except (TypeError, ValueError):
+                pass
+
+        if len(page_items) < page_size:
+            break
+
+    # Fetch full descriptions only for likely HR, recruiting, and people roles.
+    likely_hr = re.compile(
+        r"\b(hr|human resources|human capital|talent acquisition|"
+        r"recruit|people operations|people partner|employee relations|"
+        r"labor relations|benefits|compensation|payroll|hris|"
+        r"learning and development|organizational development)\b",
+        re.IGNORECASE
+    )
+
+    jobs = []
+    detail_requests = 0
+    max_detail_requests = 30
+
+    for item in postings:
+        title = str(item.get("name") or "").strip()
+        department = item.get("department") or {}
+        function = item.get("function") or {}
+        department_text = str(department.get("label") or "")
+        function_text = str(function.get("label") or "")
+
+        if not likely_hr.search(
+            title + " " + department_text + " " + function_text
+        ):
+            continue
+
+        posting_id = str(item.get("id") or "").strip()
+        if not posting_id or not re.fullmatch(r"[A-Za-z0-9_-]+", posting_id):
+            continue
+
+        if detail_requests >= max_detail_requests:
+            break
+
+        detail_requests += 1
+        details = {}
+
+        try:
+            details = fetch_json(base + "/postings/" + posting_id)
+        except (HTTPError, URLError, TimeoutError, ValueError,
+                KeyError, OSError, json.JSONDecodeError):
+            details = {}
+
+        job_ad = details.get("jobAd") or {}
+        sections = job_ad.get("sections") or {}
+        description_parts = []
+
+        for section in sections.values():
+            if isinstance(section, dict):
+                heading = str(section.get("title") or "").strip()
+                content = str(section.get("text") or "").strip()
+                if heading:
+                    description_parts.append(heading)
+                if content:
+                    description_parts.append(content)
+
+        location_data = item.get("location") or {}
+        location_parts = [
+            location_data.get("city", ""),
+            location_data.get("region", ""),
+            location_data.get("country", "")
+        ]
+        location = ", ".join(
+            str(part).strip() for part in location_parts if part
+        )
+
+        if location_data.get("remote"):
+            location = (location + " Remote").strip()
+
+        employment = item.get("typeOfEmployment") or {}
+        apply_url = details.get("applyUrl") or (
+            "https://careers.smartrecruiters.com/"
+            + token + "/" + posting_id
+        )
+
+        jobs.append({
+            "title": title or details.get("name", ""),
+            "company": board["company"],
+            "location": location,
+            "salary": "",
+            "employment_type": employment.get("label", ""),
+            "source": "SmartRecruiters: " + board["company"],
+            "source_type": "Direct employer API",
+            "url": apply_url,
+            "description": clean_html("\n\n".join(description_parts)),
+            "posted_date": normalize_date(item.get("releasedDate"))
+        })
+
+    return jobs
+
+
+
+
+def fetch_phenom(board):
+    """Retrieve Mercy Health jobs through its public Phenom search endpoint."""
+    endpoint = "https://careers.mercy.com/widgets"
+    page_size = 100
+    max_pages = 50
+    jobs = []
+    total_hits = None
+
+    for page in range(max_pages):
+        offset = page * page_size
+
+        payload = {
+            "ddoKey": "refineSearch",
+            "jobs": True,
+            "from": offset,
+            "size": page_size,
+            "sort": {
+                "order": "desc",
+                "field": "dateCreated"
+            }
+        }
+
+        request = Request(
+            endpoint,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "User-Agent": "Mozilla/5.0",
+                "Accept": "application/json",
+                "Content-Type": "application/json"
+            },
+            method="POST"
+        )
+
+        with urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+            raw = response.read(MAX_RESPONSE_BYTES + 1)
+
+        if len(raw) > MAX_RESPONSE_BYTES:
+            raise ValueError("Mercy Phenom response exceeded the 5 MB safety limit.")
+
+        data = json.loads(raw.decode("utf-8"))
+        results = data.get("refineSearch") or {}
+        page_jobs = results.get("data", {}).get("jobs") or []
+
+        if total_hits is None:
+            total_hits = int(results.get("totalHits", 0))
+
+        if not page_jobs:
+            break
+
+        for item in page_jobs:
+            parser = item.get("ml_job_parser") or {}
+
+            description_parts = []
+            for value in (
+                item.get("descriptionTeaser"),
+                parser.get("descriptionTeaser_ats"),
+                parser.get("descriptionTeaser")
+            ):
+                cleaned = clean_html(value)
+                if cleaned and cleaned not in description_parts:
+                    description_parts.append(cleaned)
+
+            city_state = (
+                item.get("cityStateCountry")
+                or item.get("cityState")
+                or ""
+            )
+
+            location = (
+                city_state
+                or item.get("location")
+                or item.get("address")
+                or ""
+            )
+
+            apply_url = item.get("applyUrl", "") or ""
+            remote_value = str(item.get("remote") or "").strip()
+            remote_flag = (
+                bool(remote_value)
+                and remote_value.lower() not in (
+                    "on-site", "onsite", "false", "none", "no"
+                )
+            )
+
+            # Some Phenom feeds identify remote work in the application URL.
+            any_state_url = "work-at-home---any-state" in apply_url.lower()
+            work_location = ""
+
+            if remote_flag or any_state_url:
+                if remote_value:
+                    location = (
+                        str(location) + " | " + remote_value
+                    ).strip(" |")
+
+                country_text = str(city_state or location).lower()
+                if any_state_url and "united states" in country_text:
+                    work_location = "Remote - Any State, United States"
+                elif remote_value:
+                    work_location = (
+                        remote_value if "remote" in remote_value.lower()
+                        or "work from home" in remote_value.lower()
+                        else "Remote"
+                    )
+                else:
+                    work_location = "Remote"
+
+            schedule = item.get("schedule") or ""
+            employment_type = item.get("type") or ""
+            if schedule and employment_type:
+                employment_type = str(schedule) + " | " + str(employment_type)
+            elif schedule:
+                employment_type = str(schedule)
+
+            jobs.append({
+                "title": item.get("title", ""),
+                "company": board["company"],
+                "location": location,
+                "salary": "",
+                "employment_type": employment_type,
+                "source": "Phenom: " + board["company"],
+                "source_type": "Direct employer API",
+                "url": apply_url,
+                "work_location": work_location,
+                "description": clean_html("\n\n".join(description_parts)),
+                "posted_date": normalize_date(item.get("postedDate"))
+            })
+
+        if len(jobs) >= total_hits:
+            break
+
+    if total_hits is not None and len(jobs) < total_hits and len(jobs) < page_size * max_pages:
+        raise ValueError(
+            "Mercy feed pagination incomplete: retrieved "
+            + str(len(jobs)) + " of " + str(total_hits) + " listings."
+        )
+
+    return jobs
+
+
+def is_relevant_job(job):
+    """Keep plausible HR, recruiting, and people-function opportunities."""
+    title = str(job.get("title", "")).lower().strip()
+    description = str(job.get("description", "")).lower()
+
+
+    # Exclude physician/provider contracting and payment roles.
+    # These are not employee compensation or HR benefits positions.
+    provider_admin_terms = (
+        "physician/provider compensation arrangements",
+        "physician compensation arrangements",
+        "provider compensation arrangements",
+        "physician network administration",
+        "physician contracting process",
+        "provider contracting",
+        "payments to physicians",
+        "physician payment controls",
+    )
+    provider_admin_title = (
+        any(term in title for term in ("physician", "provider", "medical staff"))
+        and any(term in title for term in (
+            "compensation", "contract", "contracting", "payment"
+        ))
+    )
+    provider_admin_description = (
+        any(term in description for term in provider_admin_terms)
+        and any(term in title for term in (
+            "compensation", "contract", "contracting", "payment"
+        ))
+    )
+    if provider_admin_title or provider_admin_description:
+        return False
+
+    excluded_title_patterns = [
+        r"\binventory\b",
+        r"\bstoreroom\b",
+        r"\bmaintenance\b",
+        r"\bwarehouse\b",
+        r"\bproduction\b",
+        r"\blogistics\b",
+        r"\bsupply chain\b",
+        r"\bbusiness development\b",
+        r"\bsales\b",
+    ]
+
+
+    direct_title_patterns = [
+        r"\bhr\b",
+        r"human resources",
+        r"human capital",
+        r"talent acquisition",
+        r"\brecruit(?:er|ing|ment)\b",
+        r"recruiting operations",
+        r"talent operations",
+        r"people operations",
+        r"people ops",
+        r"people and culture",
+        r"people & culture",
+        r"people partner",
+        r"employee relations",
+        r"labor relations",
+        r"labour relations",
+        r"benefits",
+        r"retirement plans?",
+        r"leave administrator",
+        r"leave specialist",
+        r"compensation",
+        r"payroll",
+        r"hris",
+        r"personnel",
+        r"organizational development",
+        r"learning and development",
+        r"talent management",
+        r"talent development",
+        r"workforce development",
+    ]
+
+    if any(re.search(pattern, title) for pattern in direct_title_patterns):
+        return True
+
+    if any(re.search(pattern, title) for pattern in excluded_title_patterns):
+        return False
+
+    broad_title = any(term in title for term in (
+        "office manager",
+        "administrative manager",
+        "business partner",
+        "coordinator",
+        "administrator",
+    ))
+
+    if not broad_title:
+        return False
+
+    hr_signals = [
+        "employee relations",
+        "labor relations",
+        "labour relations",
+        "talent acquisition",
+        "recruiting",
+        "recruitment",
+        "benefits administration",
+        "leave administration",
+        "fmla",
+        "ada accommodation",
+        "hris",
+        "personnel records",
+        "employee records",
+        "performance management",
+        "corrective action",
+        "payroll administration",
+        "employment law",
+        "employee engagement",
+        "workforce planning",
+        "hr department",
+        "hr team",
+    ]
+
+    return sum(signal in description for signal in hr_signals) >= 2
+
+
+def verify_board_feed(board):
+    """
+    Perform a lightweight public-feed verification without downloading
+    individual job descriptions or changing the active board configuration.
+
+    A valid feed with zero listings is still verified.
+    """
+    if not isinstance(board, dict):
+        return {
+            "verified": False,
+            "message": "Invalid board record."
+        }
+
+    platform = str(board.get("platform", "")).strip().lower()
+    token = str(board.get("token", "")).strip()
+
+    supported = {
+        "greenhouse": (
+            "https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=false",
+            "jobs"
+        ),
+        "lever": (
+            "https://api.lever.co/v0/postings/{token}?mode=json",
+            "list"
+        ),
+        "ashby": (
+            "https://api.ashbyhq.com/posting-api/job-board/{token}",
+            "jobs"
+        ),
+        "smartrecruiters": (
+            "https://api.smartrecruiters.com/v1/companies/{token}/postings?limit=1&offset=0",
+            "content"
+        )
+    }
+
+    if platform not in supported:
+        return {
+            "verified": False,
+            "platform": platform,
+            "token": token,
+            "message": "Platform requires a separate verification method."
+        }
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", token):
+        return {
+            "verified": False,
+            "platform": platform,
+            "token": token,
+            "message": "Invalid or missing ATS identifier."
+        }
+
+    endpoint_template, expected_key = supported[platform]
+    endpoint = endpoint_template.format(token=token)
+
+    try:
+        payload = fetch_json(endpoint)
+
+        if expected_key == "list":
+            if not isinstance(payload, list):
+                raise ValueError("Expected a JSON list of postings.")
+            listings = payload
+            total_found = len(listings)
+        else:
+            if not isinstance(payload, dict):
+                raise ValueError("Expected a JSON object response.")
+
+            listings = payload.get(expected_key)
+            if not isinstance(listings, list):
+                raise ValueError(
+                    "Response did not contain the expected '" +
+                    expected_key + "' list."
+                )
+
+            total_found = len(listings)
+
+            if platform == "smartrecruiters":
+                reported_total = payload.get("totalFound")
+                if reported_total is not None:
+                    try:
+                        total_found = int(reported_total)
+                    except (TypeError, ValueError):
+                        pass
+
+        return {
+            "verified": True,
+            "platform": platform,
+            "token": token,
+            "endpoint": endpoint,
+            "listing_count": total_found,
+            "sample_count": len(listings),
+            "message": (
+                "Public feed verified."
+                if total_found else
+                "Public feed verified, but currently reports zero listings."
+            )
+        }
+
+    except Exception as exc:
+        return {
+            "verified": False,
+            "platform": platform,
+            "token": token,
+            "endpoint": endpoint,
+            "message": str(exc)[:300]
+        }
+
+
+def fetch_board(board):
+    platform = str(board.get("platform", "")).strip().lower()
+
+    if not board.get("company") or not board.get("token"):
+        raise ValueError("Employer name and board identifier are required.")
+
+    if platform == "greenhouse":
+        return fetch_greenhouse(board)
+
+    if platform == "lever":
+        return fetch_lever(board)
+
+    if platform == "ashby":
+        return fetch_ashby(board)
+
+    if platform == "smartrecruiters":
+        return fetch_smartrecruiters(board)
+
+    if platform == "phenom":
+        return fetch_phenom(board)
+
+    raise ValueError(
+        "Platform must be greenhouse, lever, ashby, smartrecruiters, or phenom."
+    )
+
+
+def scan_boards():
+    boards = load_boards()
+
+    result = {
+        "boards_checked": 0,
+        "listings_found": 0,
+        "jobs": [],
+        "errors": [],
+        "board_results": []
+    }
+
+    for board in boards:
+        name = str(board.get("company", "Unknown employer"))
+        platform = str(board.get("platform", "")).lower()
+        token = str(board.get("token", ""))
+
+        result["boards_checked"] += 1
+
+        try:
+            jobs = fetch_board(board)
+
+            for listing in jobs:
+                listing["_discovery_platform"] = platform
+                listing["_discovery_token"] = token
+
+            result["listings_found"] += len(jobs)
+            result["jobs"].extend(jobs)
+
+            result["board_results"].append({
+                "company": name,
+                "platform": platform,
+                "token": token,
+                "status": "success",
+                "listings_found": len(jobs),
+                "error": ""
+            })
+
+        except (HTTPError, URLError, TimeoutError, ValueError,
+                KeyError, OSError, json.JSONDecodeError) as exc:
+            error = str(exc)[:200]
+            result["errors"].append(name + ": " + error)
+
+            result["board_results"].append({
+                "company": name,
+                "platform": platform,
+                "token": token,
+                "status": "error",
+                "listings_found": 0,
+                "error": error
+            })
+
+    return result

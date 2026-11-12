@@ -1,0 +1,178 @@
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Job evaluation</title>
+<style>
+body{font:16px Arial;max-width:850px;margin:24px auto;padding:0 14px;color:#222}
+pre{white-space:pre-wrap;background:#f4f4f4;padding:12px;border-radius:8px}
+a{color:#145da0}
+.contract{background:#f2f6fa;padding:14px;border-radius:10px;margin:18px 0}
+.contract p{margin:8px 0}
+
+.detail-hero{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:20px 0 14px;padding:22px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow)}
+.detail-heading{min-width:0}
+.detail-eyebrow{margin:0 0 7px;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.1em}
+.detail-hero h1{margin:0 0 7px;overflow-wrap:anywhere}
+.detail-company{margin:0;color:var(--muted)}
+.detail-score{flex:0 0 142px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft);text-align:center}
+.detail-score-label{color:var(--muted);font-size:12px;font-weight:600}
+.detail-score strong{font-size:34px;line-height:1.15;letter-spacing:-.04em}
+.detail-score strong span{font-size:15px;color:var(--muted);letter-spacing:0}
+.detail-decision{font-size:12px;font-weight:700;color:var(--ink)}
+.detail-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 20px}
+.detail-fact{min-width:0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.detail-fact span{display:block;margin-bottom:4px;color:var(--muted);font-size:12px;font-weight:600}
+.detail-fact strong{display:block;overflow-wrap:anywhere;font-size:15px}
+@media(max-width:560px){
+.detail-hero{align-items:stretch;gap:12px;padding:16px}
+.detail-score{flex-basis:112px;padding:10px 7px}
+.detail-score strong{font-size:29px}
+.detail-facts{grid-template-columns:1fr}
+}
+
+.description-details{border:1px solid #d7e0e8;border-radius:8px;background:#fff;margin:10px 0}
+.description-details summary{cursor:pointer;padding:12px;font-weight:600;color:#174b73;list-style-position:inside}
+.description-details[open] summary{border-bottom:1px solid #d7e0e8}
+.description-details pre{margin:0;border-radius:0 0 8px 8px;max-height:65vh;overflow:auto}
+</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+
+<nav class="app-nav" aria-label="Main navigation">
+  <div class="app-nav-inner">
+    <a class="app-brand" href="/">Midwest HR Job Hunter</a>
+    <div class="app-nav-links">
+      <a href="/" class="{% if request.path == '/' or request.path.startswith('/job/') %}active{% endif %}">Dashboard</a>
+      <a href="/regional-employers" class="{% if request.path.startswith('/regional-employers') %}active{% endif %}">Employer research</a>
+      <a href="/hr-resources" class="{% if request.path.startswith('/hr-resources') %}active{% endif %}">HR resources</a>
+    </div>
+  </div>
+</nav>
+
+<a href="/">← Back to jobs</a>
+<header class="detail-hero">
+  <div class="detail-heading">
+    <p class="detail-eyebrow">JOB EVALUATION</p>
+    <h1>{{job.title}}</h1>
+    <p class="detail-company">{{job.company}} · {{job.location}}</p>
+  </div>
+  <div class="detail-score" aria-label="Match score">
+    <span class="detail-score-label">Match score</span>
+    <strong>{{job.score}}<span>/100</span></strong>
+    <span class="detail-decision">{{job.decision|replace('_', ' ')|title}}</span>
+  </div>
+</header>
+<div class="detail-facts">
+  <div class="detail-fact">
+    <span>Compensation</span>
+    <strong>{{job.salary or 'Salary undisclosed'}}</strong>
+  </div>
+  <div class="detail-fact">
+    <span>Employment type</span>
+    <strong>{{job.employment_type or 'Employment type unspecified'}}</strong>
+  </div>
+</div>
+
+<section class="contract">
+<h2>Listing history</h2>
+{% if job.discovery_platform %}
+<p><b>Discovery source:</b> {{job.discovery_platform|capitalize}}</p>
+<p><b>Employer board:</b> {{job.discovery_token}}</p>
+{% if not job.is_active %}
+<p><b>Current status:</b> Inactive. Missing from {{job.missing_scan_count}} consecutive successful employer scans.</p>
+{% elif job.missing_scan_count == 1 %}
+<p><b>Current status:</b> Missing from one successful employer scan. Awaiting confirmation.</p>
+{% else %}
+<p><b>Current status:</b> Active on the employer board's last successful scan.</p>
+{% endif %}
+<p><b>Last seen:</b> {{job.last_seen_at or 'Not recorded'}}</p>
+{% else %}
+<p>This listing is not associated with an automatically monitored employer board.</p>
+{% endif %}
+</section>
+
+{% if job.annualized_min is not none %}
+<section class="contract">
+<h2>Contract compensation estimate</h2>
+<p><b>Contract duration:</b>
+{% if job.contract_duration_weeks is not none %}
+{{'%.1f'|format(job.contract_duration_weeks)}} weeks
+{% else %}
+Not specified
+{% endif %}
+</p>
+{% if job.weekly_hours is not none %}
+<p><b>Scheduled hours:</b> {{'%.1f'|format(job.weekly_hours)}} per week</p>
+{% endif %}
+<p><b>Annualized compensation:</b>
+${{'{:,.0f}'.format(job.annualized_min)}} to ${{'{:,.0f}'.format(job.annualized_max)}}
+</p>
+{% if job.contract_total_min is not none %}
+<p><b>Estimated total gross contract earnings:</b>
+${{'{:,.0f}'.format(job.contract_total_min)}} to ${{'{:,.0f}'.format(job.contract_total_max)}}
+</p>
+{% else %}
+<p><b>Total contract earnings:</b> Cannot be estimated until the contract duration is known.</p>
+{% endif %}
+<p><small>Estimates are based on the listed pay, duration, and scheduled hours. They are not guaranteed earnings.</small></p>
+</section>
+{% endif %}
+
+<section class="application-tracking">
+<h2>Application progress</h2>
+<form method="post" action="/job/{{job.id}}/application">
+<p><label for="application_status">Status</label><br>
+<select id="application_status" name="application_status">
+{% for status in ['Interested', 'Preparing Application', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] %}
+<option value="{{status}}" {% if (job.application_status or 'Interested') == status %}selected{% endif %}>{{status}}</option>
+{% endfor %}
+</select></p>
+<p><label for="application_date">Application date</label><br>
+<input type="date" id="application_date" name="application_date" value="{{job.application_date or ''}}"></p>
+<p><label for="follow_up_date">Follow-up date</label><br>
+<input type="date" id="follow_up_date" name="follow_up_date" value="{{job.follow_up_date or ''}}"></p>
+<p><label for="application_notes">Application and interview notes</label><br>
+<textarea id="application_notes" name="application_notes" rows="5" style="width:100%">{{job.application_notes or ''}}</textarea></p>
+<button type="submit">Save application progress</button>
+</form>
+</section>
+
+<section class="contract">
+<h2>Why it matched</h2>
+{% if reasons %}
+<ul class="evaluation-list">
+{% for reason in reasons %}
+<li>{{reason}}</li>
+{% endfor %}
+</ul>
+{% else %}
+<p>No matching reasons recorded.</p>
+{% endif %}
+</section>
+
+{% if gaps %}
+<section class="contract">
+<h2>Gaps or items to verify</h2>
+<ul class="evaluation-list">
+{% for gap in gaps %}
+<li>{{gap}}</li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}
+<h2>Description excerpt</h2>
+{% if job.description %}
+<details class="description-details">
+<summary>Show full job description</summary>
+<pre>{{job.description}}</pre>
+</details>
+{% else %}
+<p>No description available.</p>
+{% endif %}
+{% if job.url %}
+<p><a href="{{job.url}}" target="_blank" rel="noopener">Open original posting</a></p>
+{% endif %}
+</body>
+</html>

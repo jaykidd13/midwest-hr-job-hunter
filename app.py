@@ -1,0 +1,2457 @@
+from flask import Response, request, redirect
+import io
+import hashlib
+import os
+import uuid
+import zipfile
+import csv
+import re
+from flask import Flask, render_template, request, redirect, url_for, flash
+import sqlite3, csv, io, json
+from contextlib import contextmanager
+from pathlib import Path
+from resume_analysis import analyze_resume_text
+from datetime import datetime, date
+from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
+from qualification import evaluate_job, extract_description_salary, is_internship_job
+from sources import SOURCE_CATALOG, BLOCKED_DOMAINS, ROLE_SEARCHES
+from discovery import load_boards, scan_boards, is_relevant_job
+from pypdf import PdfReader
+from docx import Document
+
+BASE = Path(__file__).resolve().parent
+DB = BASE / 'jobs.db'
+RESUME_STORAGE = BASE / 'private_resumes'
+app = Flask(__name__)
+app.secret_key = 'change-this-local-secret'
+MAX_RESUME_BYTES = 10 * 1024 * 1024
+app.config['MAX_CONTENT_LENGTH'] = MAX_RESUME_BYTES + 65536
+
+
+@contextmanager
+def db():
+    conn = sqlite3.connect(DB)
+    try:
+        conn.row_factory = sqlite3.Row
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def canonical_job_url(url):
+    """Remove tracking noise while preserving meaningful job identifiers."""
+    try:
+        parsed = urlparse(str(url or "").strip())
+        if not parsed.hostname:
+            return ""
+
+        host = parsed.hostname.lower()
+        if host.startswith("www."):
+            host = host[4:]
+
+        tracking_prefixes = ("utm_",)
+        tracking_names = {
+            "gh_src",
+            "gclid", "fbclid", "msclkid", "mc_cid",
+            "mc_eid", "referrer", "source_tracking"
+        }
+
+        query = [
+            (key, value)
+            for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+            if key.lower() not in tracking_names
+            and not key.lower().startswith(tracking_prefixes)
+        ]
+        query.sort()
+
+        path = parsed.path.rstrip("/") or "/"
+
+        return urlunparse((
+            "https",
+            host,
+            path,
+            "",
+            urlencode(query),
+            ""
+        ))
+    except (TypeError, ValueError):
+        return ""
+
+
+def init_db():
+    with db() as c:
+        c.execute('''CREATE TABLE IF NOT EXISTS jobs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT, company TEXT, location TEXT, salary TEXT,
+            employment_type TEXT, source TEXT, url TEXT, description TEXT,
+            score INTEGER, decision TEXT, salary_status TEXT,
+            reasons TEXT, gaps TEXT, added_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(company, title, location, url)
+        )''')
+
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS resumes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                original_filename TEXT NOT NULL,
+                stored_filename TEXT NOT NULL UNIQUE,
+                display_name TEXT,
+                content_type TEXT,
+                file_size_bytes INTEGER,
+                sha256 TEXT,
+                extracted_text TEXT,
+                parse_status TEXT NOT NULL DEFAULT 'pending',
+                is_master INTEGER NOT NULL DEFAULT 0
+                    CHECK (is_master IN (0, 1)),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        c.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_resumes_single_master
+            ON resumes(is_master) WHERE is_master = 1
+        """)
+
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS hr_resources (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                resource_type TEXT NOT NULL,
+                region TEXT,
+                description TEXT,
+                url TEXT NOT NULL UNIQUE,
+                verification_status TEXT NOT NULL DEFAULT 'unverified'
+                    CHECK (verification_status IN
+                        ('unverified', 'verified', 'needs_review')),
+                verification_evidence TEXT,
+                verified_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        seed_verified_at = datetime.now().isoformat(timespec="seconds")
+        starter_resources = [
+            (
+                "SHRM",
+                "Professional Association",
+                "National",
+                "Human resources membership, professional guidance, learning, and networking.",
+                "https://www.shrm.org/membership/hr-professional",
+                "Official SHRM HR professional membership page checked: https://www.shrm.org/membership/hr-professional",
+            ),
+            (
+                "HRCI",
+                "Certification",
+                "National",
+                "Human resources certification programs, including aPHR, PHR, SPHR, and GPHR.",
+                "https://www.hrci.org/certifications/",
+                "Official HRCI certifications page checked: https://www.hrci.org/certifications/",
+            ),
+            (
+                "American Society of Employers",
+                "Employer Association",
+                "Michigan",
+                "Michigan employer association offering HR resources, training, and compensation information.",
+                "https://www.aseonline.org/membership/become-an-ase-member",
+                "Official ASE membership page checked: https://www.aseonline.org/membership/become-an-ase-member",
+            ),
+            (
+                "Michigan Society for Human Resource Management (MISHRM)",
+                "State/Local Chapter",
+                "Michigan",
+                "State HR professional network connecting local SHRM chapters and members.",
+                "https://www.mishrm.org/",
+                "Official MISHRM website checked: https://www.mishrm.org/",
+            ),
+            (
+                "Human Resource Association of Southeast Michigan (HRASM)",
+                "Local/State Chapter",
+                "Southeast Michigan",
+                "Regional HR association providing professional education, events, and networking.",
+                "https://hrasm.com/",
+                "Official HRASM website checked: https://hrasm.com/",
+            ),
+            (
+                "SHRM Detroit",
+                "Local/State Chapter",
+                "Metro Detroit",
+                "Local HR professional association serving the Detroit area.",
+                "https://detroitshrm.org/",
+                "Official SHRM Detroit website checked: https://detroitshrm.org/",
+            ),
+        ]
+        c.executemany(
+            """INSERT OR IGNORE INTO hr_resources
+               (name, resource_type, region, description, url,
+                verification_status, verification_evidence, verified_at)
+               VALUES (?, ?, ?, ?, ?, 'verified', ?, ?)""",
+            [(*item, seed_verified_at) for item in starter_resources]
+        )
+
+        c.execute("""CREATE TABLE IF NOT EXISTS employer_scan_history (
+            platform TEXT NOT NULL,
+            token TEXT NOT NULL,
+            company TEXT,
+            last_checked TEXT,
+            status TEXT,
+            listings_found INTEGER NOT NULL DEFAULT 0,
+            error TEXT,
+            PRIMARY KEY (platform, token)
+        )""")
+
+        c.execute("""CREATE TABLE IF NOT EXISTS employer_scan_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            platform TEXT NOT NULL,
+            token TEXT NOT NULL,
+            company TEXT,
+            checked_at TEXT NOT NULL,
+            status TEXT,
+            listings_found INTEGER NOT NULL DEFAULT 0,
+            error TEXT
+        )""")
+
+        existing = {r['name'] for r in c.execute("PRAGMA table_info(jobs)")}
+        for name, definition in [
+            ('is_saved', 'INTEGER NOT NULL DEFAULT 0'),
+            ('application_status', "TEXT NOT NULL DEFAULT 'Interested'"),
+            ('application_date', 'TEXT'),
+            ('follow_up_date', 'TEXT'),
+            ('application_notes', 'TEXT'),
+
+            ('posted_date', 'TEXT'),
+            ('source_type', 'TEXT'),
+            ('relocation_status', 'TEXT'),
+            ('relocation_evidence', 'TEXT'),
+            ('visa_sponsorship_status', 'TEXT'),
+            ('visa_evidence', 'TEXT'),
+            ('work_location', 'TEXT'),
+            ('contract_duration_weeks', 'REAL'),
+            ('weekly_hours', 'REAL'),
+            ('annualized_min', 'REAL'),
+            ('annualized_max', 'REAL'),
+            ('contract_total_min', 'REAL'),
+            ('contract_total_max', 'REAL'),
+            ('canonical_url', 'TEXT'),
+            ('discovery_platform', 'TEXT'),
+            ('discovery_token', 'TEXT'),
+            ('missing_scan_count', 'INTEGER NOT NULL DEFAULT 0'),
+            ('is_active', 'INTEGER NOT NULL DEFAULT 1'),
+            ('last_seen_at', 'TEXT'),
+        ]:
+            if name not in existing:
+                c.execute(f'ALTER TABLE jobs ADD COLUMN {name} {definition}')
+
+        # Associate previously discovered listings with their employer boards.
+        histories = c.execute(
+            'SELECT platform, token, company FROM employer_scan_history'
+        ).fetchall()
+
+        history_lookup = {
+            (str(r['platform']).lower(), str(r['company']).strip().lower()): r['token']
+            for r in histories
+        }
+
+        existing_discovered = c.execute(
+            """SELECT id, source FROM jobs
+               WHERE discovery_platform IS NULL
+                 AND source_type='Direct employer API'"""
+        ).fetchall()
+
+        for row in existing_discovered:
+            source = str(row['source'] or '')
+            for platform in ('greenhouse', 'lever', 'ashby', 'smartrecruiters'):
+                prefix = {
+                    'greenhouse': 'Greenhouse: ',
+                    'lever': 'Lever: ',
+                    'ashby': 'Ashby: ',
+                    'smartrecruiters': 'SmartRecruiters: '
+                }[platform]
+
+                if source.startswith(prefix):
+                    company = source[len(prefix):].strip().lower()
+                    token = history_lookup.get((platform, company))
+                    if token:
+                        c.execute(
+                            """UPDATE jobs
+                               SET discovery_platform=?, discovery_token=?
+                               WHERE id=?""",
+                            (platform, token, row['id'])
+                        )
+                    break
+
+        # Backfill normalized URLs for existing listings.
+        existing_urls = c.execute(
+            'SELECT id, url FROM jobs WHERE url IS NOT NULL AND url != ""'
+        ).fetchall()
+
+        for existing_job in existing_urls:
+            normalized_url = canonical_job_url(existing_job['url'])
+            if normalized_url:
+                c.execute(
+                    'UPDATE jobs SET canonical_url=? WHERE id=?',
+                    (normalized_url, existing_job['id'])
+                )
+
+        # Re-score existing listings with the current rules.
+        rows = c.execute('SELECT * FROM jobs').fetchall()
+        for row in rows:
+            ev = evaluate_job(dict(row))
+            c.execute('''UPDATE jobs SET score=?, decision=?, salary_status=?,
+                         reasons=?, gaps=? WHERE id=?''', (
+                ev.score, ev.decision, ev.salary_status,
+                json.dumps(ev.reasons), json.dumps(ev.missing_or_unclear),
+                row['id']
+            ))
+
+
+def blocked_source(source, url):
+    host = (urlparse(url or '').hostname or '').lower()
+    source_text = (source or '').lower()
+    return any(
+        host == domain or host.endswith('.' + domain)
+        for domain in BLOCKED_DOMAINS
+    ) or 'craigslist' in source_text
+
+
+def support_confirmed(status, evidence):
+    affirmative = {
+        "yes", "confirmed", "offered", "available",
+        "explicit", "explicitly offered"
+    }
+    return (
+        str(status or "").strip().lower() in affirmative
+        and bool(str(evidence or "").strip())
+    )
+
+
+def location_priority(job):
+    """Rank locations using the user's preferred geographic hierarchy."""
+    loc = str(job.get("location") or "").lower()
+    work = str(job.get("work_location") or "").lower()
+    combined = loc + " " + work
+
+    # Explicit Any State / Work-at-Home roles take precedence over
+    # the nominal city shown by some employer feeds.
+    remote_any_state = (
+        ("any state" in combined or "any city" in combined)
+        and ("remote" in combined or "work from home" in combined)
+    )
+    if remote_any_state:
+        us_confirmed = any(term in combined for term in (
+            "united states", "usa", "u.s."
+        ))
+        if us_confirmed:
+            return 10, "U.S. remote: eligibility stated"
+        return 13, "Hold: confirm U.S. remote-work eligibility"
+
+    def has_state_abbreviation(states):
+        pattern = r",\s*(" + "|".join(states) + r")\b"
+        return bool(re.search(pattern, loc, re.IGNORECASE))
+
+    # 1. Michigan
+    # Michigan has four internal geographic priority levels.
+    grand_rapids = (
+        "grand rapids", "kentwood", "wyoming, mi",
+        "walker, mi", "grandville", "zeeland",
+        "coopersville", "hudsonville", "holland, mi",
+        "allendale", "jenison", "comstock park",
+        "ada, mi", "lowell, mi", "byron center"
+    )
+    if any(x in loc for x in grand_rapids):
+        return 0, "Michigan: Grand Rapids"
+
+    # Howell and west, including the Lansing and Jackson areas.
+    metro_lansing = ('lansing', 'east lansing', 'okemos', 'haslett', 'holt', 'dewitt, mi', 'howell', 'brighton', 'jackson', 'albion', 'marshall, mi', 'charlotte, mi', 'eaton rapids', 'grand ledge', 'portland, mi', 'ionia', 'st. johns, mi')
+    if any(x in loc for x in metro_lansing):
+        return 1, "Michigan: Metro Lansing"
+
+    # East of Brighton, including Ann Arbor and Metro Detroit.
+    metro_detroit = ('ann arbor', 'ypsilanti', 'detroit', 'dearborn', 'royal oak', 'novi', 'livonia', 'troy, mi', 'southfield', 'farmington hills', 'sterling heights', 'warren, mi', 'auburn hills', 'pontiac, mi', 'rochester hills', 'romulus', 'canton, mi', 'westland', 'shelby township', 'flint')
+    if any(x in loc for x in metro_detroit):
+        return 2, "Michigan: Metro Detroit"
+
+    michigan_names = (
+        "michigan", "muskegon", "saginaw", "midland",
+        "bay city", "traverse city", "marquette", "petoskey",
+        "cheboygan", "alpena", "cadillac"
+    )
+    if (
+        any(x in loc for x in michigan_names)
+        or has_state_abbreviation(("MI",))
+    ):
+        return 3, "Michigan: Other"
+
+    # 2. Chicago and surrounding Chicagoland communities
+    chicago = (
+        "chicago", "evanston", "naperville", "schaumburg",
+        "oak brook", "aurora, il", "elgin, il", "wheaton",
+        "downers grove", "arlington heights", "des plaines",
+        "tinley park", "rosemont", "joliet", "bolingbrook",
+        "orland park", "oak lawn", "palatine", "skokie"
+    )
+    if any(x in loc for x in chicago):
+        return 4, "Chicagoland"
+
+    # 3. Indiana and Ohio
+    indiana_ohio = (
+        "indiana", "ohio", "indianapolis", "fort wayne",
+        "south bend", "evansville", "bloomington, in",
+        "columbus", "cleveland", "cincinnati", "dayton",
+        "toledo", "akron", "youngstown"
+    )
+    if (
+        any(x in loc for x in indiana_ohio)
+        or has_state_abbreviation(("IN", "OH"))
+    ):
+        return 5, "Indiana and Ohio"
+
+    # 4. Wisconsin
+    wisconsin = (
+        "wisconsin", "milwaukee", "madison", "green bay",
+        "kenosha", "racine", "appleton", "waukesha"
+    )
+    if any(x in loc for x in wisconsin) or has_state_abbreviation(("WI",)):
+        return 6, "Wisconsin"
+
+    # 5. Minnesota
+    minnesota = (
+        "minnesota", "minneapolis", "st. paul", "saint paul",
+        "rochester, mn", "duluth", "bloomington, mn"
+    )
+    if any(x in loc for x in minnesota) or has_state_abbreviation(("MN",)):
+        return 7, "Minnesota"
+
+    # 6. Pittsburgh, Louisville, and Lexington
+    next_markets = (
+        "pittsburgh", "pennsylvania", "louisville",
+        "lexington", "kentucky"
+    )
+    if any(x in loc for x in next_markets) or has_state_abbreviation(("PA", "KY")):
+        return 8, "Pittsburgh, Louisville, and Lexington"
+
+    # 7. More distant Midwest markets
+    outer_midwest = (
+        "omaha", "nebraska", "kansas city", "kansas",
+        "des moines", "iowa", "missouri", "st. louis",
+        "saint louis", "north dakota", "south dakota",
+        "fargo", "sioux falls", "topeka", "wichita",
+        "springfield, mo", "peoria", "rockford"
+    )
+    if (
+        any(x in loc for x in outer_midwest)
+        or has_state_abbreviation(("NE", "KS", "IA", "MO", "ND", "SD"))
+        or has_state_abbreviation(("IL",))
+    ):
+        return 9, "Other Midwest"
+
+    international_terms = (
+        "canada", "united kingdom", "england", "scotland",
+        "ireland", "germany", "france", "netherlands", "australia",
+        "new zealand", "singapore", "europe", "sweden", "denmark",
+        "switzerland", "japan"
+    )
+    is_international = (
+        any(x in combined for x in international_terms)
+        or bool(re.search(r"\buk\b", combined))
+    )
+
+    if is_international:
+        if support_confirmed(
+            job.get("visa_sponsorship_status"), job.get("visa_evidence")
+        ):
+            return 12, "International: visa sponsorship evidenced"
+        return 13, "Exclude: visa sponsorship not verified"
+
+    is_remote = "remote" in combined or "work from home" in combined
+    remote_us_terms = (
+        "united states", "usa", "u.s.", "us only",
+        "remote us", "us remote", "remote, us",
+        "remote - us", "remote, united states",
+        "remote (us)", "united states -remote"
+    )
+    remote_us = (
+        any(term in combined for term in remote_us_terms)
+        or work.strip() == "us"
+    )
+
+    if is_remote:
+        if remote_us:
+            return 10, "U.S. remote: eligibility stated"
+        return 13, "Hold: confirm U.S. remote-work eligibility"
+
+    if support_confirmed(
+        job.get("relocation_status"), job.get("relocation_evidence")
+    ):
+        return 11, "U.S. relocation: assistance evidenced"
+
+    return 13, "Exclude: relocation assistance not verified"
+
+
+def posting_age_minutes(value):
+    if not value:
+        return None
+
+    text = str(value).strip().lower()
+    now = datetime.now()
+
+    if text in ("just now", "just posted", "today"):
+        return 0
+
+    relative = re.search(
+        r"(\d+)\+?\s*(minute|min|hour|hr|day|week|month)s?\s+ago",
+        text
+    )
+    if relative:
+        amount = int(relative.group(1))
+        unit = relative.group(2)
+        multipliers = {
+            "minute": 1, "min": 1,
+            "hour": 60, "hr": 60,
+            "day": 1440, "week": 10080,
+            "month": 43200
+        }
+        return amount * multipliers[unit]
+
+    try:
+        posted = datetime.fromisoformat(
+            str(value).strip().replace("Z", "+00:00")
+        )
+        if posted.tzinfo:
+            now = datetime.now(posted.tzinfo)
+        return max(0, (now - posted).total_seconds() / 60)
+    except ValueError:
+        pass
+
+    for fmt in (
+        "%Y-%m-%d", "%m/%d/%Y", "%m-%d-%Y",
+        "%b %d, %Y", "%B %d, %Y", "%Y/%m/%d"
+    ):
+        try:
+            posted = datetime.strptime(str(value).strip(), fmt)
+            return max(0, (now - posted).total_seconds() / 60)
+        except ValueError:
+            pass
+
+    return None
+
+
+def posted_sort_value(value):
+    age = posting_age_minutes(value)
+    return date.min if age is None else date.today()
+
+
+
+def contract_estimates(job):
+    """Return transparent contract estimates, or None when data is insufficient."""
+    title = str(job.get('title', '') or '').lower()
+    employment = str(job.get('employment_type', '') or '').lower()
+    description = str(job.get('description', '') or '')
+    salary = str(job.get('salary', '') or '').lower()
+
+    if 'contract' not in (title + ' ' + employment + ' ' + description.lower()):
+        return {}
+
+    # Do not calculate estimates from foreign-currency amounts.
+    if re.search(r'\b(?:eur|gbp|cad|aud|nzd|sgd)\b|[€£]', salary):
+        return {}
+
+    # Remove separately identified bonus and incentive amounts.
+    salary_base = re.sub(
+        r'\s*\+\s*\$?\d+(?:,\d{3})*(?:\.\d+)?\s*k?\s*(?=(?:bonus|commission|ote)\b)',
+        '',
+        salary
+    )
+    salary_base = re.split(
+        r'\b(?:bonus|commission|ote|on[- ]target earnings|incentive pay)\b',
+        salary_base,
+        maxsplit=1
+    )[0].replace(',', '')
+
+    amounts = []
+    for match in re.finditer(
+        r'(?<![a-z])\$?\s*(\d+(?:\.\d+)?)\s*(k)?',
+        salary_base
+    ):
+        value = float(match.group(1))
+        if match.group(2):
+            value *= 1000
+        amounts.append(value)
+
+    if not amounts:
+        return {}
+
+    low, high = min(amounts), max(amounts)
+
+    # Contract duration is optional. Without it, annualized pay can
+    # still be calculated, but total contract earnings cannot.
+    duration_text = str(job.get('contract_duration', '') or '')
+    if not duration_text:
+        duration_text = description
+
+    duration_match = re.search(
+        r'(\d+(?:\.\d+)?)\s*(weeks?|wks?|months?|mos?|years?|yrs?)',
+        duration_text.lower()
+    )
+
+    duration_weeks = None
+
+    if duration_match:
+        duration_value = float(duration_match.group(1))
+        unit = duration_match.group(2)
+
+        if unit.startswith(('week', 'wk')):
+            duration_weeks = duration_value
+        elif unit.startswith(('month', 'mo')):
+            duration_weeks = duration_value * 52 / 12
+        else:
+            duration_weeks = duration_value * 52
+
+        if duration_weeks <= 0 or duration_weeks > 520:
+            duration_weeks = None
+
+    # Weekly hours may be supplied directly or found in the description.
+    hours_value = job.get('weekly_hours')
+    try:
+        hours = float(hours_value) if str(hours_value or '').strip() else None
+    except (TypeError, ValueError):
+        hours = None
+
+    if hours is None:
+        hours_match = re.search(
+            r'(\d+(?:\.\d+)?)\s*(?:hours|hrs|hr)\s*(?:per|a|/)\s*week',
+            description.lower()
+        )
+        if hours_match:
+            hours = float(hours_match.group(1))
+
+    is_hourly = bool(re.search(
+        r'/\s*(?:hour|hr)\b|\b(?:hourly|per hour|an hour)\b',
+        salary
+    ))
+    is_weekly = bool(re.search(r'/\s*week\b|\bper week\b|\bweekly pay\b', salary))
+    is_monthly = bool(re.search(r'/\s*month\b|\bper month\b|\bmonthly pay\b', salary))
+
+    if is_hourly:
+        part_time = bool(re.search(r'\bpart[- ]time\b', employment + ' ' + title + ' ' + description.lower()))
+
+        if hours is None:
+            if part_time:
+                return {}
+            hours = 40
+
+        if hours <= 0 or hours > 168:
+            return {}
+
+        annual_factor = hours * 52
+        total_factor = hours * duration_weeks if duration_weeks is not None else None
+
+    elif is_weekly:
+        annual_factor = 52
+        total_factor = duration_weeks
+
+    elif is_monthly:
+        annual_factor = 12
+        total_factor = duration_weeks / (52 / 12) if duration_weeks is not None else None
+
+    else:
+        annual_factor = 1
+        total_factor = duration_weeks / 52 if duration_weeks is not None else None
+
+    return {
+        'contract_duration_weeks': round(duration_weeks, 2) if duration_weeks is not None else None,
+        'weekly_hours': hours,
+        'annualized_min': round(low * annual_factor, 2),
+        'annualized_max': round(high * annual_factor, 2),
+        'contract_total_min': round(low * total_factor, 2) if total_factor is not None else None,
+        'contract_total_max': round(high * total_factor, 2) if total_factor is not None else None,
+    }
+
+def save_job(job):
+    source = job.get('source', 'CSV import')
+    url = job.get('url', '')
+
+    if blocked_source(source, url):
+        return 'blocked'
+
+    if is_internship_job(job):
+        return 'internship'
+
+    existing_salary = str(job.get('salary') or '').strip()
+    generic_salary_values = {
+        'competitive',
+        'competitive salary',
+        'market rate',
+        'market competitive',
+        'not disclosed',
+        'undisclosed',
+        'not specified',
+        'unknown',
+        'n/a',
+        'na',
+        '-'
+    }
+
+    if existing_salary.lower() in generic_salary_values:
+        extracted_salary = extract_description_salary(
+            job.get('description')
+        )
+        if extracted_salary:
+            job = dict(job)
+            job['salary'] = extracted_salary
+    elif not existing_salary:
+        extracted_salary = extract_description_salary(
+            job.get('description')
+        )
+        if extracted_salary:
+            job = dict(job)
+            job['salary'] = extracted_salary
+
+    ev = evaluate_job(job)
+    estimates = contract_estimates(job)
+    normalized_url = canonical_job_url(url)
+
+    with db() as c:
+        if normalized_url:
+            duplicate = c.execute(
+                'SELECT * FROM jobs WHERE canonical_url=? LIMIT 1',
+                (normalized_url,)
+            ).fetchone()
+
+            if duplicate:
+                if job.get('_discovery_platform') and job.get('_discovery_token'):
+                    c.execute(
+                        """UPDATE jobs SET
+                           discovery_platform=?, discovery_token=?,
+                           missing_scan_count=0, is_active=1, last_seen_at=?
+                           WHERE id=?""",
+                        (
+                            job['_discovery_platform'],
+                            job['_discovery_token'],
+                            datetime.now().astimezone().isoformat(timespec='seconds'),
+                            duplicate['id']
+                        )
+                    )
+
+                merged = dict(duplicate)
+                changed = False
+
+                for field in (
+                    'description', 'salary', 'employment_type',
+                    'posted_date', 'location', 'work_location'
+                ):
+                    incoming = str(job.get(field) or '').strip()
+                    existing = str(merged.get(field) or '').strip()
+
+                    if field == 'salary':
+                        existing_is_generic = (
+                            not existing
+                            or existing.lower() in generic_salary_values
+                        )
+                        incoming_is_actual = (
+                            bool(incoming)
+                            and incoming.lower() not in generic_salary_values
+                        )
+
+                        if existing_is_generic and incoming_is_actual:
+                            merged[field] = incoming
+                            changed = True
+
+                    elif incoming and not existing:
+                        merged[field] = incoming
+                        changed = True
+
+                if not changed:
+                    return 'duplicate'
+
+                updated_ev = evaluate_job(merged)
+                updated_estimates = contract_estimates(merged)
+
+                c.execute("""UPDATE jobs SET
+                    description=?, salary=?, employment_type=?,
+                    posted_date=?, location=?, work_location=?,
+                    score=?, decision=?, salary_status=?,
+                    reasons=?, gaps=?,
+                    contract_duration_weeks=?, weekly_hours=?,
+                    annualized_min=?, annualized_max=?,
+                    contract_total_min=?, contract_total_max=?
+                    WHERE id=?""", (
+                    merged.get('description', ''),
+                    merged.get('salary', ''),
+                    merged.get('employment_type', ''),
+                    merged.get('posted_date', ''),
+                    merged.get('location', ''),
+                    merged.get('work_location', ''),
+                    updated_ev.score,
+                    updated_ev.decision,
+                    updated_ev.salary_status,
+                    json.dumps(updated_ev.reasons),
+                    json.dumps(updated_ev.missing_or_unclear),
+                    updated_estimates.get('contract_duration_weeks'),
+                    updated_estimates.get('weekly_hours'),
+                    updated_estimates.get('annualized_min'),
+                    updated_estimates.get('annualized_max'),
+                    updated_estimates.get('contract_total_min'),
+                    updated_estimates.get('contract_total_max'),
+                    merged['id']
+                ))
+
+                return 'updated'
+
+        insert_result = c.execute("""INSERT OR IGNORE INTO jobs
+        (title,company,location,salary,employment_type,source,url,canonical_url,description,
+         score,decision,salary_status,reasons,gaps,posted_date,source_type,
+         relocation_status,relocation_evidence,visa_sponsorship_status,
+         visa_evidence,work_location,contract_duration_weeks,weekly_hours,
+         annualized_min,annualized_max,contract_total_min,contract_total_max)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
+            job.get('title',''), job.get('company',''),
+            job.get('location',''), job.get('salary',''),
+            job.get('employment_type',''), source, url, normalized_url,
+            job.get('description',''), ev.score, ev.decision,
+            ev.salary_status, json.dumps(ev.reasons),
+            json.dumps(ev.missing_or_unclear),
+            job.get('posted_date',''),
+            job.get('source_type',''),
+            job.get('relocation_status',''),
+            job.get('relocation_evidence',''),
+            job.get('visa_sponsorship_status',''),
+            job.get('visa_evidence',''),
+            job.get('work_location',''),
+            estimates.get('contract_duration_weeks'),
+            estimates.get('weekly_hours'),
+            estimates.get('annualized_min'),
+            estimates.get('annualized_max'),
+            estimates.get('contract_total_min'),
+            estimates.get('contract_total_max')
+        ))
+        if insert_result.rowcount:
+            if job.get('_discovery_platform') and job.get('_discovery_token'):
+                c.execute(
+                    """UPDATE jobs SET
+                       discovery_platform=?, discovery_token=?,
+                       missing_scan_count=0, is_active=1, last_seen_at=?
+                       WHERE id=?""",
+                    (
+                        job['_discovery_platform'],
+                        job['_discovery_token'],
+                        datetime.now().astimezone().isoformat(timespec='seconds'),
+                        insert_result.lastrowid
+                    )
+                )
+            return 'saved'
+
+        return 'duplicate'
+
+
+@app.route('/')
+def index():
+    decision = request.args.get('decision', '')
+    application_filter = request.args.get('application', '')
+    allowed_application_filters = {
+        'Interested', 'Preparing Application', 'Applied',
+        'Interviewing', 'Offer', 'Rejected', 'Withdrawn'
+    }
+    if application_filter not in allowed_application_filters:
+        application_filter = ''
+
+    saved_filter = request.args.get('saved', '')
+    if saved_filter not in {'', '1', '0'}:
+        saved_filter = ''
+
+    search_query = request.args.get('q', '').strip()
+    sort_order = request.args.get('sort', 'recommended')
+    if sort_order not in {'recommended', 'newest', 'salary', 'score', 'location'}:
+        sort_order = 'recommended'
+    lifecycle_filter = request.args.get('lifecycle', 'active')
+    if lifecycle_filter not in {'active', 'missing', 'inactive', 'stale', 'all'}:
+        lifecycle_filter = 'active'
+
+    try:
+        page = max(1, int(request.args.get('page', 1)))
+    except (TypeError, ValueError):
+        page = 1
+
+    try:
+        page_size = int(request.args.get('page_size', 20))
+    except (TypeError, ValueError):
+        page_size = 20
+    if page_size not in {10, 20, 25, 50}:
+        page_size = 20
+
+    with db() as c:
+        if decision == 'salary_overlap_review':
+            rows = c.execute(
+                "SELECT * FROM jobs WHERE salary_status='overlap'"
+            ).fetchall()
+        elif decision == 'salary_verification':
+            rows = c.execute(
+                "SELECT * FROM jobs WHERE salary_status='verify'"
+            ).fetchall()
+        elif decision:
+            rows = c.execute(
+                'SELECT * FROM jobs WHERE decision=?', (decision,)
+            ).fetchall()
+        else:
+            rows = c.execute('SELECT * FROM jobs').fetchall()
+
+        lifecycle_counts = {
+            'active': 0,
+            'missing': 0,
+            'inactive': 0,
+            'stale': 0
+        }
+
+        lifecycle_rows = c.execute(
+            """SELECT
+                 SUM(CASE WHEN is_active=1 THEN 1 ELSE 0 END) AS active,
+                 SUM(CASE WHEN is_active=1 AND discovery_platform IS NOT NULL
+                               AND missing_scan_count=1 THEN 1 ELSE 0 END) AS missing,
+                 SUM(CASE WHEN is_active=0 THEN 1 ELSE 0 END) AS inactive
+               FROM jobs"""
+        ).fetchone()
+
+        for key in ('active', 'missing', 'inactive'):
+            lifecycle_counts[key] = lifecycle_rows[key] or 0
+
+        stale_posting_rows = c.execute(
+            "SELECT posted_date FROM jobs WHERE is_active=1"
+        ).fetchall()
+
+        lifecycle_counts['stale'] = sum(
+            1 for row in stale_posting_rows
+            if (
+                (age := posting_age_minutes(row['posted_date'])) is not None
+                and age > 45 * 1440
+            )
+        )
+
+        if lifecycle_filter == 'active':
+            rows = [r for r in rows if r['is_active'] == 1]
+        elif lifecycle_filter == 'missing':
+            rows = [
+                r for r in rows
+                if r['is_active'] == 1
+                and r['discovery_platform'] is not None
+                and r['missing_scan_count'] == 1
+            ]
+        elif lifecycle_filter == 'inactive':
+            rows = [r for r in rows if r['is_active'] == 0]
+        elif lifecycle_filter == 'stale':
+            rows = [r for r in rows if r['is_active'] == 1]
+
+        if saved_filter:
+            saved_value = int(saved_filter)
+            rows = [
+                row for row in rows
+                if row['is_saved'] == saved_value
+            ]
+
+        if application_filter:
+            rows = [
+                row for row in rows
+                if (row['application_status'] or 'Interested') == application_filter
+            ]
+
+        saved_count = c.execute(
+            'SELECT COUNT(*) FROM jobs WHERE is_saved=1'
+        ).fetchone()[0]
+
+        application_counts = {
+            r['application_status']: r['n']
+            for r in c.execute(
+                """SELECT COALESCE(NULLIF(application_status, ''), 'Interested')
+                   AS application_status, COUNT(*) n
+                   FROM jobs GROUP BY COALESCE(NULLIF(application_status, ''), 'Interested')"""
+            )
+        }
+
+        counts = {
+            r['decision']: r['n']
+            for r in c.execute(
+                'SELECT decision,COUNT(*) n FROM jobs GROUP BY decision'
+            )
+        }
+        salary_counts = {
+            r['salary_status']: r['n']
+            for r in c.execute(
+                'SELECT salary_status,COUNT(*) n FROM jobs GROUP BY salary_status'
+            )
+        }
+
+        follow_up_rows = c.execute(
+            """SELECT id, title, company, follow_up_date, application_status
+               FROM jobs
+               WHERE follow_up_date IS NOT NULL
+                 AND TRIM(follow_up_date) != ''"""
+        ).fetchall()
+
+    today = date.today()
+    follow_up_groups = {
+        'overdue': [],
+        'today': [],
+        'upcoming': []
+    }
+
+    for row in follow_up_rows:
+        job = dict(row)
+        status = job.get('application_status') or 'Interested'
+
+        if status in ('Rejected', 'Withdrawn'):
+            continue
+
+        try:
+            follow_up = date.fromisoformat(job['follow_up_date'])
+        except (TypeError, ValueError):
+            continue
+
+        job['follow_up_label'] = follow_up.strftime('%b %d, %Y')
+
+        if follow_up < today:
+            follow_up_groups['overdue'].append(job)
+        elif follow_up == today:
+            follow_up_groups['today'].append(job)
+        else:
+            follow_up_groups['upcoming'].append(job)
+
+    for group in follow_up_groups.values():
+        group.sort(key=lambda job: job['follow_up_date'])
+
+    # Eligibility first, then exact posting age, qualification, and location.
+    jobs = []
+    for row in rows:
+        job = dict(row)
+        job['gaps_parsed'] = json.loads(job.get('gaps') or '[]')
+        job['location_rank'], job['location_label'] = location_priority(job)
+        job['posting_age_minutes'] = posting_age_minutes(
+            job.get('posted_date')
+        )
+
+        age = job['posting_age_minutes']
+        job['posting_age_warning'] = ''
+
+        if age is not None:
+            age_days = int(age // 1440)
+            if age_days > 90:
+                job['posting_age_warning'] = (
+                    f"Potentially stale: posted {age_days} days ago"
+                )
+            elif age_days > 45:
+                job['posting_age_warning'] = (
+                    f"Review listing age: posted {age_days} days ago"
+                )
+
+        if age is None:
+            job['posting_recency_label'] = "Posting date unverified"
+        elif age < 60:
+            job['posting_recency_label'] = f"Posted {int(age)} minutes ago"
+        elif age < 1440:
+            job['posting_recency_label'] = f"Posted {int(age // 60)} hours ago"
+        elif age < 10080:
+            job['posting_recency_label'] = f"Posted {int(age // 1440)} days ago"
+        elif age < 43200:
+            job['posting_recency_label'] = f"Posted {int(age // 10080)} weeks ago"
+        elif age < 259200:
+            job['posting_recency_label'] = f"Posted {int(age // 43200)} months ago"
+        else:
+            job['posting_recency_label'] = "Very old listing"
+
+        location_label = job.get('location_label', '')
+
+        if job.get('decision') == 'reject':
+            job['eligibility_rank'] = 3
+        elif location_label.startswith('Exclude:'):
+            job['eligibility_rank'] = 2
+        elif location_label.startswith('Hold:'):
+            job['eligibility_rank'] = 1
+        elif job.get('salary_status') == 'verify':
+            job['eligibility_rank'] = 1
+        else:
+            job['eligibility_rank'] = 0
+
+        jobs.append(job)
+
+    if lifecycle_filter == 'stale':
+        jobs = [
+            job for job in jobs
+            if job['posting_age_minutes'] is not None
+            and job['posting_age_minutes'] > 45 * 1440
+        ]
+
+    if search_query:
+        needle = search_query.casefold()
+        searchable_fields = (
+            'title', 'company', 'location', 'source', 'description'
+        )
+        jobs = [
+            job for job in jobs
+            if any(
+                needle in str(job.get(field) or '').casefold()
+                for field in searchable_fields
+            )
+        ]
+
+    def sort_key(job):
+        eligibility = job['eligibility_rank']
+        age = job['posting_age_minutes']
+        location = job['location_rank']
+        score = int(job.get('score') or 0)
+        salary = job.get('annualized_min')
+        salary_known = salary is not None and float(salary) > 0
+
+        if sort_order == 'newest':
+            return (age is None, age if age is not None else float('inf'), eligibility, location, -score)
+        if sort_order == 'salary':
+            return (eligibility, not salary_known, -float(salary) if salary_known else 0, location, age is None, age if age is not None else float('inf'))
+        if sort_order == 'score':
+            return (eligibility, -score, location, age is None, age if age is not None else float('inf'))
+        if sort_order == 'location':
+            return (eligibility, location, age is None, age if age is not None else float('inf'), -score)
+
+        return (
+            eligibility,
+            location,
+            age is None,
+            age if age is not None else float('inf'),
+            -score
+        )
+
+    jobs.sort(key=sort_key)
+
+    total_jobs = len(jobs)
+    total_pages = max(1, (total_jobs + page_size - 1) // page_size)
+    page = min(page, total_pages)
+    start = (page - 1) * page_size
+    jobs = jobs[start:start + page_size]
+
+    employer_boards = load_boards()
+
+    with db() as c:
+        history_rows = c.execute(
+            'SELECT * FROM employer_scan_history'
+        ).fetchall()
+
+    history = {
+        (row['platform'], row['token']): dict(row)
+        for row in history_rows
+    }
+
+    with db() as c:
+        successful_rows = c.execute(
+            """SELECT platform, token, listings_found
+               FROM employer_scan_runs
+               WHERE status='success'
+               ORDER BY id DESC"""
+        ).fetchall()
+
+    recent_successes = {}
+    for row in successful_rows:
+        key = (str(row['platform']).lower(), str(row['token']))
+        values = recent_successes.setdefault(key, [])
+        if len(values) < 2:
+            values.append(int(row['listings_found'] or 0))
+
+    for board in employer_boards:
+        record = history.get((
+            str(board.get('platform', '')).lower(),
+            str(board.get('token', ''))
+        ), {})
+
+        board['last_checked'] = record.get('last_checked')
+        board['scan_status'] = record.get('status')
+        board['listings_found'] = record.get('listings_found', 0)
+        board['scan_error'] = record.get('error')
+
+        error_text = str(board.get('scan_error') or '').lower()
+
+        if not board['last_checked']:
+            board['scan_diagnostic'] = 'Never scanned'
+            board['scan_issue_type'] = 'never'
+        elif board['scan_status'] == 'success' and board['listings_found'] == 0:
+            board['scan_diagnostic'] = 'Successful, zero listings'
+            board['scan_issue_type'] = 'empty'
+        elif board['scan_status'] == 'success':
+            board['scan_diagnostic'] = 'Successful, listings found'
+            board['scan_issue_type'] = 'success'
+        elif 'timeout' in error_text or 'timed out' in error_text:
+            board['scan_diagnostic'] = 'Request timed out'
+            board['scan_issue_type'] = 'timeout'
+        else:
+            board['scan_diagnostic'] = 'Scan failed'
+            board['scan_issue_type'] = 'error'
+
+        board['scan_drop_percent'] = None
+        board['previous_listings_found'] = None
+        key = (
+            str(board.get('platform', '')).lower(),
+            str(board.get('token', ''))
+        )
+        previous = recent_successes.get(key, [])
+
+        if board['scan_status'] == 'success' and len(previous) >= 2:
+            current_count = int(board['listings_found'] or 0)
+            previous_count = previous[1]
+            board['previous_listings_found'] = previous_count
+
+            if previous_count > 0:
+                decline = round(
+                    (previous_count - current_count) * 100 / previous_count
+                )
+                if decline >= 50:
+                    board['scan_drop_percent'] = decline
+                    board['scan_issue_type'] = 'drop'
+                    if current_count == 0:
+                        board['scan_diagnostic'] = (
+                            f'Zero listings, previously {previous_count}'
+                        )
+                    else:
+                        board['scan_diagnostic'] = (
+                            f'Listings down {decline}% '
+                            f'({previous_count} to {current_count})'
+                        )
+
+    scan_diagnostics = {
+        'configured': len(employer_boards),
+        'successful': sum(1 for b in employer_boards if b['scan_issue_type'] in ('success', 'empty', 'drop')),
+        'with_listings': sum(1 for b in employer_boards if b['scan_issue_type'] in ('success', 'drop') and b['listings_found'] > 0),
+        'empty': sum(1 for b in employer_boards if b['scan_issue_type'] == 'empty'),
+        'declines': sum(1 for b in employer_boards if b['scan_issue_type'] == 'drop'),
+        'failed': sum(1 for b in employer_boards if b['scan_issue_type'] in ('timeout', 'error')),
+        'timeouts': sum(1 for b in employer_boards if b['scan_issue_type'] == 'timeout'),
+        'never': sum(1 for b in employer_boards if b['scan_issue_type'] == 'never')
+    }
+
+    return render_template(
+        'index.html', jobs=jobs, counts=counts,
+        salary_counts=salary_counts, selected=decision,
+        application_counts=application_counts,
+        selected_application=application_filter,
+        follow_up_groups=follow_up_groups,
+        search_query=search_query,
+        sort_order=sort_order,
+        page=page,
+        page_size=page_size,
+        total_jobs=total_jobs,
+        total_pages=total_pages,
+        lifecycle_counts=lifecycle_counts,
+        selected_lifecycle=lifecycle_filter,
+        saved_filter=saved_filter,
+        saved_count=saved_count,
+        sources=SOURCE_CATALOG,
+        role_searches=ROLE_SEARCHES,
+        employer_boards=employer_boards,
+        scan_diagnostics=scan_diagnostics
+    )
+
+
+
+
+HR_RESOURCE_TYPES = (
+    "Professional Association",
+    "Certification",
+    "Employer Association",
+    "Local/State Chapter",
+    "HR Job Board",
+    "Career Resource",
+    "Networking",
+)
+HR_RESOURCE_STATUSES = ("unverified", "verified", "needs_review")
+
+
+@app.route("/hr-resources", methods=["GET", "POST"])
+def hr_resources():
+    if request.method == "POST":
+        resource_id_raw = request.form.get("resource_id", "").strip()
+        try:
+            resource_id = int(resource_id_raw) if resource_id_raw else None
+        except ValueError:
+            flash("Invalid resource record.", "error")
+            return redirect(url_for("hr_resources"))
+
+        name = request.form.get("name", "").strip()[:160]
+        resource_type = request.form.get("resource_type", "").strip()
+        region = request.form.get("region", "").strip()[:120]
+        description = request.form.get("description", "").strip()[:2000]
+        url = request.form.get("url", "").strip()[:500]
+        status = request.form.get("verification_status", "unverified").strip()
+        evidence = request.form.get("verification_evidence", "").strip()[:2000]
+
+        parsed = urlparse(url)
+        valid_url = (
+            parsed.scheme == "https"
+            and bool(parsed.hostname)
+            and "." in parsed.hostname
+            and not parsed.username
+            and not parsed.password
+        )
+
+        errors = []
+        if not name:
+            errors.append("A resource name is required.")
+        if resource_type not in HR_RESOURCE_TYPES:
+            errors.append("Choose a valid resource type.")
+        if not valid_url:
+            errors.append("Enter a valid HTTPS website address.")
+        if status not in HR_RESOURCE_STATUSES:
+            errors.append("Choose a valid verification status.")
+        if status == "verified" and not evidence:
+            errors.append("Verified resources require verification evidence.")
+
+        if errors:
+            for message in errors:
+                flash(message, "error")
+            return redirect(
+                url_for("hr_resources", edit=resource_id)
+                if resource_id else url_for("hr_resources")
+            )
+
+        verified_at = (
+            datetime.now().isoformat(timespec="seconds")
+            if status == "verified" else None
+        )
+        try:
+            with db() as c:
+                if resource_id:
+                    result = c.execute(
+                        """UPDATE hr_resources
+                           SET name=?, resource_type=?, region=?, description=?,
+                               url=?, verification_status=?,
+                               verification_evidence=?, verified_at=?,
+                               updated_at=CURRENT_TIMESTAMP
+                           WHERE id=?""",
+                        (name, resource_type, region, description, url,
+                         status, evidence or None, verified_at, resource_id)
+                    )
+                    if result.rowcount != 1:
+                        flash("Resource record was not found.", "error")
+                        return redirect(url_for("hr_resources"))
+                    flash("Resource updated.", "success")
+                else:
+                    c.execute(
+                        """INSERT INTO hr_resources
+                           (name, resource_type, region, description, url,
+                            verification_status, verification_evidence,
+                            verified_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (name, resource_type, region, description, url,
+                         status, evidence or None, verified_at)
+                    )
+                    flash("Resource added.", "success")
+        except sqlite3.IntegrityError:
+            flash("That website is already in the directory.", "error")
+
+        return redirect(url_for("hr_resources"))
+
+    filters = {
+        "q": request.args.get("q", "").strip()[:120],
+        "type": request.args.get("type", "").strip(),
+        "region": request.args.get("region", "").strip()[:120],
+        "status": request.args.get("status", "").strip(),
+    }
+
+    clauses = []
+    params = []
+    if filters["q"]:
+        pattern = f"%{filters['q']}%"
+        clauses.append(
+            "(name LIKE ? OR description LIKE ? OR region LIKE ? OR resource_type LIKE ?)"
+        )
+        params.extend([pattern, pattern, pattern, pattern])
+    if filters["type"] in HR_RESOURCE_TYPES:
+        clauses.append("resource_type=?")
+        params.append(filters["type"])
+    if filters["region"]:
+        clauses.append("region=?")
+        params.append(filters["region"])
+    if filters["status"] in HR_RESOURCE_STATUSES:
+        clauses.append("verification_status=?")
+        params.append(filters["status"])
+
+    sql = "SELECT * FROM hr_resources"
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    sql += """ ORDER BY CASE verification_status
+                   WHEN 'verified' THEN 0
+                   WHEN 'needs_review' THEN 1
+                   ELSE 2 END, name COLLATE NOCASE"""
+
+    with db() as c:
+        resources = c.execute(sql, params).fetchall()
+        stats_row = c.execute(
+            """SELECT COUNT(*) AS total,
+                      SUM(CASE WHEN verification_status='verified' THEN 1 ELSE 0 END) AS verified,
+                      SUM(CASE WHEN verification_status='needs_review' THEN 1 ELSE 0 END) AS needs_review
+               FROM hr_resources"""
+        ).fetchone()
+        regions = [
+            row["region"] for row in c.execute(
+                """SELECT DISTINCT region FROM hr_resources
+                   WHERE region IS NOT NULL AND region != ''
+                   ORDER BY region COLLATE NOCASE"""
+            ).fetchall()
+        ]
+        edit_resource = None
+        edit_raw = request.args.get("edit", "").strip()
+        if edit_raw:
+            try:
+                edit_resource = c.execute(
+                    "SELECT * FROM hr_resources WHERE id=?",
+                    (int(edit_raw),)
+                ).fetchone()
+            except ValueError:
+                edit_resource = None
+
+    stats = {
+        "total": stats_row["total"] or 0,
+        "verified": stats_row["verified"] or 0,
+        "needs_review": stats_row["needs_review"] or 0,
+    }
+    return render_template(
+        "hr_resources.html",
+        resources=resources,
+        stats=stats,
+        regions=regions,
+        filters=filters,
+        edit_resource=edit_resource,
+        resource_types=HR_RESOURCE_TYPES,
+        verification_statuses=HR_RESOURCE_STATUSES,
+    )
+
+
+@app.route('/regional-employers')
+def regional_employers():
+    data_path = BASE / "regional_employer_targets.json"
+    data = json.loads(data_path.read_text(encoding="utf-8"))
+    targets = data.get("targets", [])
+    q = request.args.get("q", "").strip().lower()
+    region = request.args.get("region", "").strip()
+    status = request.args.get("status", "").strip()
+    industry = request.args.get("industry", "").strip()
+
+    filtered = []
+    for i, target in enumerate(targets):
+        target["_index"] = i
+        searchable = " ".join(str(target.get(k, "")) for k in
+                              ("company", "city", "industry", "notes")).lower()
+        if q and q not in searchable:
+            continue
+        if region and target.get("group") != region:
+            continue
+        if status and target.get("status") != status:
+            continue
+        if industry and target.get("industry") != industry:
+            continue
+        filtered.append(target)
+
+    statuses = ["research_required", "careers_page_found",
+                 "ats_identified", "feed_verified", "not_relevant"]
+    industries = sorted(set(t.get("industry", "") for t in targets if t.get("industry")))
+    counts = {}
+    for target in targets:
+        key = target.get("status", "research_required")
+        counts[key] = counts.get(key, 0) + 1
+
+    return render_template("regional_employers.html",
+        targets=filtered, total=len(targets), counts=counts,
+        statuses=statuses, industries=industries,
+        q=q, region=region, status=status, industry=industry)
+
+
+
+
+
+@app.route('/regional-employers/research', methods=['POST'])
+def batch_research_regional_employers():
+    from employer_research import research_career_page
+    from career_discovery import discover_career_page, career_discovery_due
+
+    data_path = BASE / "regional_employer_targets.json"
+    data = json.loads(data_path.read_text(encoding="utf-8"))
+    targets = data.get("targets", [])
+
+    batch_size = 3
+    processed = found = no_match = failed = skipped = 0
+
+    for target in targets:
+        if processed >= batch_size:
+            break
+        if not isinstance(target, dict):
+            skipped += 1
+            continue
+        if target.get("status") == "not_relevant":
+            skipped += 1
+            continue
+        if target.get("ats_url") and target.get("board_token"):
+            skipped += 1
+            continue
+        if target.get("research_checked_at"):
+            skipped += 1
+            continue
+
+        career_url = str(target.get("career_url", "")).strip()
+
+        if not career_url and not career_discovery_due(target.get("career_discovery_checked_at")):
+            skipped += 1
+            continue
+
+        processed += 1
+
+        if not career_url:
+            discovery = discover_career_page(
+                str(target.get("company", "")).strip()
+            )
+            target["career_discovery_checked_at"] = datetime.now().isoformat(timespec="seconds")
+            target["career_discovery_message"] = str(
+                discovery.get("message", "")
+            )[:300]
+
+            if discovery.get("found"):
+                career_url = discovery["url"]
+                target["career_url"] = career_url
+                target["career_url_candidate"] = True
+                target["career_url_candidate_title"] = discovery.get("title", "")
+                target["status"] = "careers_page_found"
+
+        if not career_url:
+            continue
+
+        result = research_career_page(career_url)
+        target["research_checked_at"] = datetime.now().isoformat(timespec="seconds")
+        target["research_final_url"] = result.get("final_url", "")
+        target["research_message"] = str(result.get("message", ""))[:300]
+
+        if result.get("ats_found"):
+            found += 1
+            target["ats_platform"] = result["platform"]
+            target["ats_url"] = result["ats_url"]
+            target["board_token"] = result["token"]
+            target["status"] = "ats_identified"
+            target["research_result"] = "ats_found"
+        elif result.get("success"):
+            no_match += 1
+            target["research_result"] = "no_supported_ats_found"
+        else:
+            failed += 1
+            target["research_result"] = "research_failed"
+
+    data_path.write_text(
+        json.dumps(data, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8"
+    )
+
+    remaining = sum(
+        1 for t in targets
+        if isinstance(t, dict)
+        and t.get("status") != "not_relevant"
+        and not t.get("research_checked_at")
+        and not (t.get("ats_url") and t.get("board_token"))
+        and (
+            str(t.get("career_url", "")).strip()
+            or career_discovery_due(t.get("career_discovery_checked_at"))
+        )
+    )
+
+    summary = (
+        "Employer research: " + str(processed) + " inspected, "
+        + str(found) + " ATS boards found, "
+        + str(no_match) + " no supported ATS found, "
+        + str(failed) + " errors, " + str(skipped) + " skipped. "
+        + str(remaining) + " employers remain with unresearched career URLs."
+    )
+    summary += (
+        " Run another batch to continue."
+        if remaining else
+        " Research queue is clear for currently available career URLs."
+    )
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return Response(
+            json.dumps({
+                "processed": processed,
+                "found": found,
+                "no_match": no_match,
+                "failed": failed,
+                "skipped": skipped,
+                "remaining": remaining,
+                "summary": summary
+            }),
+            mimetype="application/json"
+        )
+
+    flash(summary, "success")
+    return redirect(url_for("regional_employers"))
+
+
+@app.route('/regional-employers/verify', methods=['POST'])
+def batch_verify_regional_employers():
+    from discovery import verify_board_feed
+
+    data_path = BASE / "regional_employer_targets.json"
+    config_path = BASE / "job_boards.json"
+
+    data = json.loads(data_path.read_text(encoding="utf-8"))
+    targets = data.get("targets", [])
+    boards = json.loads(config_path.read_text(encoding="utf-8"))
+
+    if not isinstance(boards, list):
+        flash("Board configuration is invalid. No employers were promoted.", "error")
+        return redirect(url_for("regional_employers"))
+
+    active = [
+        b for b in boards
+        if isinstance(b, dict) and b.get("active", True)
+    ]
+
+    platform_map = {
+        "greenhouse": "greenhouse",
+        "lever": "lever",
+        "ashby": "ashby",
+        "smartrecruiters": "smartrecruiters"
+    }
+
+    host_platforms = {
+        "boards.greenhouse.io": "greenhouse",
+        "job-boards.greenhouse.io": "greenhouse",
+        "jobs.lever.co": "lever",
+        "jobs.eu.lever.co": "lever",
+        "jobs.ashbyhq.com": "ashby",
+        "careers.smartrecruiters.com": "smartrecruiters"
+    }
+
+    checked = verified = failed = skipped = promoted = duplicate = 0
+
+    ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    if ajax:
+        try:
+            offset = max(0, int(request.form.get("offset", 0)))
+        except (TypeError, ValueError):
+            offset = 0
+        batch_size = 3
+        batch_targets = targets[offset:offset + batch_size]
+    else:
+        offset = 0
+        batch_targets = targets
+
+    for target in batch_targets:
+        if not isinstance(target, dict):
+            skipped += 1
+            continue
+
+        ats = str(target.get("ats_platform", "")).strip().lower()
+        platform = platform_map.get(ats)
+
+        if not platform or target.get("status") == "not_relevant":
+            skipped += 1
+            continue
+
+        career_url = str(target.get("ats_url") or target.get("career_url", "")).strip()
+        parsed = urlparse(career_url)
+
+        if parsed.scheme not in ("http", "https"):
+            skipped += 1
+            continue
+
+        host = (parsed.hostname or "").lower()
+        detected_platform = host_platforms.get(host)
+
+        if detected_platform != platform:
+            skipped += 1
+            continue
+
+        parts = [part for part in parsed.path.split("/") if part]
+        if not parts:
+            skipped += 1
+            continue
+
+        token = str(target.get("board_token") or parts[0]).strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", token):
+            skipped += 1
+            continue
+
+        checked += 1
+        result = verify_board_feed({
+            "company": str(target.get("company", "")).strip(),
+            "platform": platform,
+            "token": token
+        })
+
+        if not result.get("verified"):
+            failed += 1
+            target["verification_result"] = "failed"
+            target["verification_message"] = str(result.get("message", "Verification failed"))[:300]
+            continue
+
+        verified += 1
+        count = int(result.get("listing_count", 0))
+        target["status"] = "feed_verified"
+        target["public_feed_url"] = str(result.get("endpoint", ""))
+        target["verification_result"] = "verified"
+        target["verification_message"] = str(result.get("message", ""))[:300]
+
+        already_active = any(
+            str(b.get("platform", "")).lower() == platform
+            and str(b.get("token", "")).lower() == token.lower()
+            for b in active
+        )
+
+        if already_active:
+            duplicate += 1
+            continue
+
+        if count <= 0:
+            skipped += 1
+            continue
+
+        if len(active) >= 25:
+            skipped += 1
+            target["verification_message"] += " Active scan capacity is full."
+            continue
+
+        active_board = {
+            "company": str(target.get("company", "")).strip(),
+            "platform": platform,
+            "token": token,
+            "active": True
+        }
+        boards.append(active_board)
+        active.append(active_board)
+        promoted += 1
+
+    data_path.write_text(
+        json.dumps(data, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8"
+    )
+    config_path.write_text(
+        json.dumps(boards, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8"
+    )
+
+    if ajax:
+        next_offset = offset + len(batch_targets)
+        return Response(
+            json.dumps({
+                "checked": checked,
+                "verified": verified,
+                "promoted": promoted,
+                "already_active": duplicate,
+                "failed": failed,
+                "skipped": skipped,
+                "offset": next_offset,
+                "remaining": max(0, len(targets) - next_offset),
+                "complete": next_offset >= len(targets)
+            }),
+            mimetype="application/json"
+        )
+
+    flash(
+        "Batch verification complete: "
+        + str(checked) + " checked, "
+        + str(verified) + " verified, "
+        + str(promoted) + " promoted, "
+        + str(duplicate) + " already active, "
+        + str(failed) + " failed, "
+        + str(skipped) + " skipped.",
+        "success"
+    )
+    return redirect(url_for("regional_employers"))
+
+
+@app.route('/regional-employers/update/<int:target_index>', methods=['POST'])
+def update_regional_employer(target_index):
+    data_path = BASE / "regional_employer_targets.json"
+    data = json.loads(data_path.read_text(encoding="utf-8"))
+    targets = data.get("targets", [])
+
+    if not 0 <= target_index < len(targets):
+        flash("Employer record not found.", "error")
+        return redirect("/regional-employers")
+
+    allowed_statuses = {"research_required", "careers_page_found",
+                        "ats_identified", "feed_verified", "not_relevant"}
+    allowed_ats = {"", "Greenhouse", "Lever", "Ashby", "SmartRecruiters",
+                   "Workday", "Phenom", "iCIMS", "Oracle", "UKG", "Taleo", "Other"}
+
+    status_value = request.form.get("status", "").strip()
+    ats_value = request.form.get("ats_platform", "").strip()
+    career_url = request.form.get("career_url", "").strip()
+    feed_url = request.form.get("public_feed_url", "").strip()
+
+    if status_value not in allowed_statuses or ats_value not in allowed_ats:
+        flash("Invalid status or ATS selection.", "error")
+        return redirect("/regional-employers")
+
+    if any(value and not value.startswith("https://")
+           for value in (career_url, feed_url)):
+        flash("URLs must use https://.", "error")
+        return redirect("/regional-employers")
+
+    target = targets[target_index]
+    target.update({
+        "status": status_value,
+        "ats_platform": ats_value,
+        "career_url": career_url,
+        "public_feed_url": feed_url,
+        "notes": request.form.get("notes", "").strip()
+    })
+
+    data_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n",
+                         encoding="utf-8")
+    flash("Employer record updated.", "success")
+    return redirect("/regional-employers")
+
+@app.route('/discover/boards', methods=['POST'])
+def add_discovery_board():
+    company = request.form.get('company', '').strip()
+    board_url = request.form.get('board_url', '').strip()
+
+    if not company or not board_url:
+        flash('Enter both the employer name and its careers-page URL.')
+        return redirect(url_for('index'))
+
+    parsed = urlparse(board_url)
+    host = (parsed.hostname or '').lower()
+    parts = [part for part in parsed.path.split('/') if part]
+
+    if parsed.scheme != 'https' or not parts:
+        flash('Use a complete HTTPS careers-page URL from a supported platform.')
+        return redirect(url_for('index'))
+
+    if host in ('boards.greenhouse.io', 'job-boards.greenhouse.io'):
+        platform = 'greenhouse'
+    elif host in ('jobs.lever.co', 'jobs.eu.lever.co'):
+        platform = 'lever'
+    elif host == 'jobs.ashbyhq.com':
+        platform = 'ashby'
+    elif host == 'careers.smartrecruiters.com':
+        platform = 'smartrecruiters'
+    else:
+        flash('That URL is not a recognized supported employer job board.')
+        return redirect(url_for('index'))
+
+    token = parts[0]
+
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', token):
+        flash('The employer board identifier in that URL is invalid.')
+        return redirect(url_for('index'))
+
+    config_path = BASE / 'job_boards.json'
+
+    try:
+        boards = json.loads(config_path.read_text(encoding='utf-8'))
+        if not isinstance(boards, list):
+            boards = []
+    except (OSError, json.JSONDecodeError):
+        boards = []
+
+    duplicate = any(
+        str(board.get('platform', '')).lower() == platform
+        and str(board.get('token', '')).lower() == token.lower()
+        for board in boards if isinstance(board, dict)
+    )
+
+    if duplicate:
+        flash(company + ' is already in your employer-board list.')
+        return redirect(url_for('index'))
+
+    boards.append({
+        'company': company,
+        'platform': platform,
+        'token': token,
+        'active': True
+    })
+
+    config_path.write_text(
+        json.dumps(boards, indent=2),
+        encoding='utf-8'
+    )
+
+    flash(company + ' was added to live discovery.')
+    return redirect(url_for('index'))
+
+
+@app.route('/discover/boards/remove', methods=['POST'])
+def remove_discovery_board():
+    platform = request.form.get('platform', '').strip().lower()
+    token = request.form.get('token', '').strip()
+
+    config_path = BASE / 'job_boards.json'
+
+    try:
+        boards = json.loads(config_path.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError):
+        boards = []
+
+    remaining = [
+        board for board in boards
+        if not (
+            str(board.get('platform', '')).lower() == platform
+            and str(board.get('token', '')) == token
+        )
+    ]
+
+    config_path.write_text(
+        json.dumps(remaining, indent=2),
+        encoding='utf-8'
+    )
+
+    flash('Employer board removed.')
+    return redirect(url_for('index'))
+
+
+@app.route('/discover/scan', methods=['POST'])
+def run_live_discovery():
+    result = scan_boards()
+    checked_at = datetime.now().astimezone().isoformat(timespec='seconds')
+
+    with db() as c:
+        for board_result in result.get('board_results', []):
+            c.execute(
+                """INSERT INTO employer_scan_runs
+                   (platform, token, company, checked_at, status, listings_found, error)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    board_result['platform'],
+                    board_result['token'],
+                    board_result['company'],
+                    checked_at,
+                    board_result['status'],
+                    board_result['listings_found'],
+                    board_result['error']
+                )
+            )
+            c.execute(
+                """INSERT INTO employer_scan_history
+                   (platform, token, company, last_checked, status,
+                    listings_found, error)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(platform, token) DO UPDATE SET
+                       company=excluded.company,
+                       last_checked=excluded.last_checked,
+                       status=excluded.status,
+                       listings_found=excluded.listings_found,
+                       error=excluded.error""",
+                (
+                    board_result['platform'],
+                    board_result['token'],
+                    board_result['company'],
+                    checked_at,
+                    board_result['status'],
+                    board_result['listings_found'],
+                    board_result['error']
+                )
+            )
+
+    if result['boards_checked'] == 0 and not result['errors']:
+        flash('No active employer boards are configured. Add a supported Greenhouse, Lever, Ashby, or SmartRecruiters careers-page URL first.')
+        return redirect(url_for('index'))
+
+    counts = {
+        'saved': 0,
+        'updated': 0,
+        'duplicate': 0,
+        'blocked': 0,
+        'internship': 0,
+        'other': 0,
+        'irrelevant': 0
+    }
+
+    for job in result['jobs']:
+        if not job.get('title') or not job.get('url'):
+            counts['other'] += 1
+            continue
+
+        if not is_relevant_job(job):
+            counts['irrelevant'] += 1
+            continue
+
+        outcome = save_job(job)
+
+        if outcome in counts:
+            counts[outcome] += 1
+        else:
+            counts['other'] += 1
+
+    checked_at = datetime.now().astimezone().isoformat(timespec='seconds')
+
+    with db() as c:
+        for board_result in result.get('board_results', []):
+            if board_result.get('status') != 'success':
+                continue
+
+            # An empty response is not reliable evidence that all jobs closed.
+            if not board_result.get('listings_found'):
+                continue
+
+            platform = board_result['platform']
+            token = board_result['token']
+
+            seen_urls = {
+                canonical_job_url(job.get('url'))
+                for job in result['jobs']
+                if job.get('_discovery_platform') == platform
+                and job.get('_discovery_token') == token
+                and canonical_job_url(job.get('url'))
+            }
+
+            tracked = c.execute(
+                """SELECT id, canonical_url, missing_scan_count
+                   FROM jobs
+                   WHERE discovery_platform=? AND discovery_token=?""",
+                (platform, token)
+            ).fetchall()
+
+            for listing in tracked:
+                if listing['canonical_url'] in seen_urls:
+                    c.execute(
+                        """UPDATE jobs SET
+                           missing_scan_count=0, is_active=1, last_seen_at=?
+                           WHERE id=?""",
+                        (checked_at, listing['id'])
+                    )
+                else:
+                    missing = (listing['missing_scan_count'] or 0) + 1
+                    c.execute(
+                        """UPDATE jobs SET
+                           missing_scan_count=?,
+                           is_active=CASE WHEN ? >= 2 THEN 0 ELSE 1 END
+                           WHERE id=?""",
+                        (missing, missing, listing['id'])
+                    )
+
+    flash(
+        'Live scan complete. Boards checked: '
+        + str(result['boards_checked'])
+        + '. Total listings found: '
+        + str(result['listings_found'])
+        + '. Relevant HR listings: '
+        + str(len(result['jobs']) - counts['irrelevant'] - counts['other'])
+        + '. Irrelevant listings skipped: '
+        + str(counts['irrelevant'])
+        + '. New jobs saved: '
+        + str(counts['saved'])
+        + '. Existing jobs enriched: '
+        + str(counts['updated'])
+        + '. Duplicates skipped: '
+        + str(counts['duplicate'])
+        + '. Blocked: '
+        + str(counts['blocked'])
+        + '.'
+    )
+
+    for error in result['errors'][:3]:
+        flash('Discovery issue: ' + error)
+
+    return redirect(url_for('index'))
+
+
+@app.route('/import', methods=['POST'])
+def import_csv():
+    file = request.files.get('file')
+    if not file:
+        flash('Choose a CSV file first.')
+        return redirect(url_for('index'))
+
+    try:
+        stream = io.StringIO(file.stream.read().decode('utf-8-sig'))
+        reader = csv.DictReader(stream)
+        required = {'title', 'company', 'location', 'salary', 'description', 'url'}
+
+        if not reader.fieldnames or not required.issubset(
+            {x.strip().lower() for x in reader.fieldnames}
+        ):
+            raise ValueError(
+                'Required columns: title, company, location, salary, description, url. '
+                'Optional: employment_type, source, posted_date, source_type, contract_duration, weekly_hours.'
+            )
+
+        saved = duplicates = blocked = internships = 0
+        for row in reader:
+            normalized = {
+                str(k).strip().lower(): (v or '').strip()
+                for k, v in row.items() if k
+            }
+            normalized.setdefault('employment_type', '')
+            normalized.setdefault('source', 'CSV import')
+            normalized.setdefault('source_type', '')
+            result = save_job(normalized)
+            if result == 'saved':
+                saved += 1
+            elif result == 'duplicate':
+                duplicates += 1
+            elif result == 'blocked':
+                blocked += 1
+            elif result == 'internship':
+                internships += 1
+
+        flash(
+            f'Imported {saved} new listings. '
+            f'{duplicates} duplicates skipped. {blocked} blocked-source listings excluded. '
+            f'{internships} internships excluded.'
+        )
+
+    except Exception as e:
+        flash(f'Import failed: {e}')
+
+    return redirect(url_for('index'))
+
+
+
+@app.route('/job/<int:job_id>/save', methods=['POST'])
+def toggle_saved_job(job_id):
+    saved = request.form.get('saved', '1').strip()
+
+    if saved not in {'0', '1'}:
+        return 'Invalid saved-job value.', 400
+
+    with db() as c:
+        cursor = c.execute(
+            'UPDATE jobs SET is_saved=? WHERE id=?',
+            (int(saved), job_id)
+        )
+
+        if cursor.rowcount == 0:
+            return 'Job not found.', 404
+
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return {'ok': True, 'saved': saved == '1', 'job_id': job_id}
+
+    if saved == '1':
+        return redirect(url_for('index', saved='1'))
+
+    return redirect(url_for('index'))
+
+
+@app.route('/job/<int:job_id>')
+def detail(job_id):
+    with db() as c:
+        job = c.execute(
+            'SELECT * FROM jobs WHERE id=?', (job_id,)
+        ).fetchone()
+    if not job:
+        return 'Job not found', 404
+
+    def evaluation_items(raw):
+        try:
+            items = json.loads(raw or '[]')
+        except (TypeError, ValueError):
+            return []
+        if not isinstance(items, list):
+            return []
+        return [
+            str(item) for item in items
+            if item is not None and str(item).strip()
+        ]
+
+    reasons = evaluation_items(job['reasons'])
+    gaps = evaluation_items(job['gaps'])
+    return render_template(
+        'detail.html', job=job, reasons=reasons, gaps=gaps
+    )
+
+
+
+@app.route('/export.csv')
+def export_csv():
+    """Export every tracked job and all stored fields as CSV."""
+    with db() as c:
+        cursor = c.execute("SELECT * FROM jobs ORDER BY id DESC")
+        columns = [item[0] for item in cursor.description]
+        rows = cursor.fetchall()
+
+    output = io.StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=columns)
+    writer.writeheader()
+
+    for row in rows:
+        writer.writerow(dict(row))
+
+    response = Response(
+        output.getvalue().encode("utf-8-sig"),
+        mimetype="text/csv"
+    )
+    response.headers["Content-Disposition"] = (
+        "attachment; filename=midwest_hr_job_hunter_export.csv"
+    )
+    return response
+
+
+
+@app.route('/job/<int:job_id>/application', methods=['POST'])
+def update_application_tracking(job_id):
+    status = request.form.get('application_status', 'Interested').strip()
+    allowed = {
+        'Interested', 'Preparing Application', 'Applied',
+        'Interviewing', 'Offer', 'Rejected', 'Withdrawn'
+    }
+
+    if status not in allowed:
+        return "Invalid application status.", 400
+
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        with db() as c:
+            cursor = c.execute(
+                'UPDATE jobs SET application_status=? WHERE id=?',
+                (status, job_id)
+            )
+            if cursor.rowcount == 0:
+                return {'ok': False, 'error': 'Job not found.'}, 404
+        return {'ok': True, 'status': status}
+
+    with db() as c:
+        c.execute("""
+            UPDATE jobs
+            SET application_status=?,
+                application_date=?,
+                follow_up_date=?,
+                application_notes=?
+            WHERE id=?
+        """, (
+            status,
+            request.form.get('application_date', '').strip(),
+            request.form.get('follow_up_date', '').strip(),
+            request.form.get('application_notes', '').strip(),
+            job_id
+        ))
+
+        if c.execute("SELECT changes()").fetchone()[0] == 0:
+            return "Job not found.", 404
+
+    return redirect(f"/job/{job_id}")
+
+
+
+
+# ---------------------------------------------------------------------------
+# Private resume library
+# ---------------------------------------------------------------------------
+
+def extract_resume_text(data, extension):
+    """Validate and extract text from PDF or DOCX."""
+    if extension == ".pdf":
+        if not data.startswith(b"%PDF-"):
+            raise ValueError("Invalid PDF header.")
+        reader = PdfReader(io.BytesIO(data), strict=False)
+        if reader.is_encrypted:
+            raise ValueError("Encrypted PDFs are not supported.")
+        if len(reader.pages) > 100:
+            raise ValueError("PDF exceeds the 100-page limit.")
+        return "\n\n".join(
+            page.extract_text() or "" for page in reader.pages
+        ).strip()
+
+    if extension == ".docx":
+        stream = io.BytesIO(data)
+        if not zipfile.is_zipfile(stream):
+            raise ValueError("Invalid DOCX archive.")
+
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            names = set(archive.namelist())
+            total_size = sum(item.file_size for item in archive.infolist())
+            if (
+                "[Content_Types].xml" not in names
+                or "word/document.xml" not in names
+                or len(names) > 2000
+                or total_size > 30 * 1024 * 1024
+            ):
+                raise ValueError("Invalid or oversized DOCX.")
+
+        document = Document(io.BytesIO(data))
+        parts = [
+            paragraph.text for paragraph in document.paragraphs
+            if paragraph.text.strip()
+        ]
+        for table in document.tables:
+            for row in table.rows:
+                parts.append(
+                    " | ".join(cell.text.strip() for cell in row.cells)
+                )
+        return "\n".join(parts).strip()
+
+    raise ValueError("Only PDF and DOCX are supported.")
+
+
+@app.route("/resumes", methods=["GET", "POST"])
+def resume_manager():
+    if request.method == "POST":
+        uploaded = request.files.get("resume")
+
+        if uploaded is None or not uploaded.filename:
+            flash("Choose a PDF or DOCX resume.", "error")
+            return redirect(url_for("resume_manager"))
+
+        original = uploaded.filename.replace("\\", "/").split("/")[-1].strip()
+        extension = Path(original).suffix.lower()
+
+        if extension not in {".pdf", ".docx"}:
+            flash("Unsupported file type. Upload PDF or DOCX.", "error")
+            return redirect(url_for("resume_manager"))
+
+        data = uploaded.stream.read(MAX_RESUME_BYTES + 1)
+
+        if not data:
+            flash("The selected file is empty.", "error")
+            return redirect(url_for("resume_manager"))
+
+        if len(data) > MAX_RESUME_BYTES:
+            flash("Resume files must be 10 MB or smaller.", "error")
+            return redirect(url_for("resume_manager"))
+
+        try:
+            extracted = extract_resume_text(data, extension)
+        except Exception:
+            flash(
+                "The document could not be read. Check that it is a valid, "
+                "unprotected PDF or DOCX file.",
+                "error",
+            )
+            return redirect(url_for("resume_manager"))
+
+        storage = Path(RESUME_STORAGE)
+        storage.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            os.chmod(storage, 0o700)
+        except OSError:
+            pass
+
+        stored_name = uuid.uuid4().hex + extension
+        destination = storage / stored_name
+
+        try:
+            with destination.open("xb") as output:
+                output.write(data)
+            try:
+                os.chmod(destination, 0o600)
+            except OSError:
+                pass
+
+            with db() as c:
+                is_first = (
+                    c.execute("SELECT COUNT(*) FROM resumes").fetchone()[0] == 0
+                )
+                c.execute("""
+                    INSERT INTO resumes (
+                        original_filename, stored_filename, display_name,
+                        content_type, file_size_bytes, sha256,
+                        extracted_text, parse_status, is_master
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    original,
+                    stored_name,
+                    request.form.get("display_name", "").strip()
+                    or Path(original).stem,
+                    "application/pdf" if extension == ".pdf"
+                    else "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    len(data),
+                    hashlib.sha256(data).hexdigest(),
+                    extracted,
+                    "parsed" if extracted else "no_text",
+                    1 if is_first else 0,
+                ))
+        except Exception:
+            destination.unlink(missing_ok=True)
+            raise
+
+        if extracted:
+            flash("Resume uploaded and text extracted.", "success")
+        else:
+            flash(
+                "Resume uploaded, but no selectable text was found. "
+                "Scanned PDFs may require OCR.",
+                "warning",
+            )
+        return redirect(url_for("resume_manager"))
+
+    with db() as c:
+        resumes = c.execute("""
+            SELECT id, original_filename, display_name, file_size_bytes,
+                   parse_status, is_master, created_at
+            FROM resumes
+            ORDER BY is_master DESC, created_at DESC, id DESC
+        """).fetchall()
+
+        selected_id = request.args.get("id", type=int)
+        selected = None
+
+        if selected_id:
+            selected = c.execute(
+                "SELECT * FROM resumes WHERE id=?", (selected_id,)
+            ).fetchone()
+
+        if selected is None and resumes:
+            selected = c.execute("""
+                SELECT * FROM resumes
+                ORDER BY is_master DESC, created_at DESC, id DESC
+                LIMIT 1
+            """).fetchone()
+
+    return render_template(
+        "resumes.html",
+        resumes=resumes,
+        selected=selected,
+        analysis=analyze_resume_text(selected["extracted_text"] or "") if selected else None,
+    )
+
+
+@app.route("/resumes/<int:resume_id>/master", methods=["POST"])
+def set_master_resume(resume_id):
+    with db() as c:
+        exists = c.execute(
+            "SELECT id FROM resumes WHERE id=?", (resume_id,)
+        ).fetchone()
+
+        if not exists:
+            return "Resume not found.", 404
+
+        c.execute("UPDATE resumes SET is_master=0")
+        c.execute("""
+            UPDATE resumes
+            SET is_master=1, updated_at=CURRENT_TIMESTAMP
+            WHERE id=?
+        """, (resume_id,))
+
+    flash("Master resume updated.", "success")
+    return redirect(url_for("resume_manager", id=resume_id))
+
+
+@app.route("/resumes/<int:resume_id>/delete", methods=["POST"])
+def delete_resume(resume_id):
+    with db() as c:
+        record = c.execute(
+            "SELECT stored_filename FROM resumes WHERE id=?", (resume_id,)
+        ).fetchone()
+
+        if not record:
+            return "Resume not found.", 404
+
+        stored_name = record["stored_filename"]
+        if stored_name != Path(stored_name).name:
+            return "Invalid stored filename.", 400
+
+        target = Path(RESUME_STORAGE) / stored_name
+        c.execute("DELETE FROM resumes WHERE id=?", (resume_id,))
+
+    try:
+        target.unlink(missing_ok=True)
+    except OSError:
+        flash(
+            "Resume record deleted, but its private file could not be removed.",
+            "warning",
+        )
+        return redirect(url_for("resume_manager"))
+
+    flash("Resume deleted.", "success")
+    return redirect(url_for("resume_manager"))
+
+
+@app.errorhandler(413)
+def resume_upload_too_large(error):
+    flash("The upload is too large. Maximum size is 10 MB.", "error")
+    return redirect(url_for("resume_manager")), 413
+
+
+# Initialize the database only when launching the application directly.
+if __name__ == '__main__':
+    init_db()
+    app.run(host='127.0.0.1', port=5055, debug=False)

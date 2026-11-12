@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regional Employer Research Queue</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f4f6f8;color:#202833;margin:0;padding:18px}
+main{max-width:1100px;margin:auto}a{color:#1769aa}
+.top,.filters,.employer{background:white;padding:15px;border-radius:9px;margin:12px 0}
+.stats{display:flex;gap:9px;flex-wrap:wrap}.stat{background:white;padding:10px 14px;border-radius:8px}
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+input,select,textarea{padding:9px;border:1px solid #bbc3cc;border-radius:5px;max-width:100%;box-sizing:border-box}
+input[type=text],input[type=url],textarea{width:100%}
+button{padding:9px 14px;border:0;border-radius:5px;background:#175e91;color:white}
+label{display:block;font-size:13px;font-weight:bold;margin:8px 0 4px}
+details{margin-top:12px}form.edit{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.wide{grid-column:1/-1}small{color:#596675}.flash{padding:10px;background:#e5f4e8;border-radius:6px}
+</style><link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+
+<nav class="app-nav" aria-label="Main navigation">
+  <div class="app-nav-inner">
+    <a class="app-brand" href="/">Midwest HR Job Hunter</a>
+    <div class="app-nav-links">
+      <a href="/" class="{% if request.path == '/' or request.path.startswith('/job/') %}active{% endif %}">Dashboard</a>
+      <a href="/regional-employers" class="{% if request.path.startswith('/regional-employers') %}active{% endif %}">Employer research</a>
+      <a href="/hr-resources" class="{% if request.path.startswith('/hr-resources') %}active{% endif %}">HR resources</a>
+    </div>
+  </div>
+</nav>
+
+
+<div id="regional-batch-verify" style="margin: 16px 0; padding: 14px; border: 1px solid #888; border-radius: 8px;">
+  <h3 style="margin-top: 0;">Automated ATS Verification</h3>
+  <p>Test eligible employers with supported public ATS feeds. Verified employers with active listings can be added to the scan list automatically. Existing sources are not duplicated.</p>
+  <form method="post" action="{{ url_for('batch_verify_regional_employers') }}"
+        onsubmit="return confirm('Verify eligible employers and promote valid sources into the active scan list?');">
+    <button type="submit">Verify Eligible Employers</button>
+  </form>
+
+<form method="post" action="{{ url_for('batch_research_regional_employers') }}" style="margin: 12px 0;">
+  <button id="regional-batch-research" type="submit">Research All Employers</button>
+  <small>Automatically inspects career pages and records discovered ATS boards.</small>
+</form>
+
+</div>
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% for category, message in messages %}
+    <div role="status" style="margin: 10px 0; padding: 10px; border: 1px solid #888; border-radius: 6px;">
+      {{ message }}
+    </div>
+  {% endfor %}
+{% endwith %}
+<main>
+<div class="top"><h1>Regional Employer Research Queue</h1>
+<p><a href="/">← Back to Job Hunter dashboard</a></p>
+<p>Verify career pages, applicant tracking systems and public feeds before adding employers to live scans.</p></div>
+
+<div class="stats"><div class="stat"><strong>{{ total }}</strong><br><small>Total employers</small></div>
+{% for key, value in counts.items() %}
+<div class="stat"><strong>{{ value }}</strong><br><small>{{ key.replace('_',' ') }}</small></div>
+{% endfor %}</div>
+
+
+<form class="filters" method="get">
+<div><label>Search</label><input name="q" value="{{ q }}" placeholder="Company, city, industry"></div>
+<div><label>Region</label><select name="region">
+<option value="">All regions</option>
+<option value="regional_150_mile" {% if region == 'regional_150_mile' %}selected{% endif %}>Regional expansion</option>
+<option value="chicagoland" {% if region == 'chicagoland' %}selected{% endif %}>Chicagoland</option>
+</select></div>
+<div><label>Status</label><select name="status"><option value="">All statuses</option>
+{% for item in statuses %}<option value="{{ item }}" {% if status == item %}selected{% endif %}>{{ item.replace('_',' ') }}</option>{% endfor %}
+</select></div>
+<div><label>Industry</label><select name="industry"><option value="">All industries</option>
+{% for item in industries %}<option value="{{ item }}" {% if industry == item %}selected{% endif %}>{{ item }}</option>{% endfor %}
+</select></div>
+<div><button type="submit">Filter</button> <a href="/regional-employers">Clear</a></div>
+</form>
+
+<p>Showing {{ targets|length }} of {{ total }} employers.</p>
+
+<!-- KAIZEN: career candidate review -->
+{% set career_candidates = targets | selectattr("career_url_candidate") | list %}
+{% if career_candidates %}
+<details class="career-candidate-panel">
+  <summary>
+    <span>Career pages awaiting review</span>
+    <span class="candidate-count">{{ career_candidates|length }}</span>
+  </summary>
+  <p class="candidate-explanation">
+    These pages were discovered automatically. Confirm that each belongs
+    to the employer before relying on its ATS information.
+  </p>
+  <div class="candidate-list">
+    {% for candidate in career_candidates %}
+    <article class="career-candidate">
+      <div class="candidate-heading">
+        <strong>{{ candidate.company }}</strong>
+        <span class="candidate-status">Unverified candidate</span>
+      </div>
+      {% if candidate.career_url_candidate_title %}
+      <p>{{ candidate.career_url_candidate_title }}</p>
+      {% endif %}
+      <a href="{{ candidate.career_url }}" target="_blank"
+         rel="noopener noreferrer">
+        Review discovered career page
+      </a>
+      {% if candidate.career_discovery_message %}
+      <p class="candidate-note">{{ candidate.career_discovery_message }}</p>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+</details>
+{% endif %}
+
+{% for target in targets %}
+<section class="employer">
+<strong>{{ target.company }}</strong>
+<p>{{ target.city }}, {{ target.state }} · {{ target.industry }} · Priority {{ target.priority }}</p>
+<small>Status: {{ target.status.replace('_',' ') }} · ATS: {{ target.ats_platform or 'Not identified' }}</small>
+<details><summary>Edit research record</summary>
+<form class="edit" method="post" action="/regional-employers/update/{{ target._index }}">
+<div><label>Status</label><select name="status">
+{% for item in statuses %}<option value="{{ item }}" {% if target.status == item %}selected{% endif %}>{{ item.replace('_',' ') }}</option>{% endfor %}
+</select></div>
+<div><label>ATS platform</label><select name="ats_platform">
+{% for item in ['', 'Greenhouse', 'Lever', 'Ashby', 'SmartRecruiters', 'Workday', 'Phenom', 'iCIMS', 'Oracle', 'UKG', 'Taleo', 'Other'] %}
+<option value="{{ item }}" {% if target.ats_platform == item %}selected{% endif %}>{{ item or 'Not identified' }}</option>{% endfor %}
+</select></div>
+<div><label>Career page URL</label><input type="url" name="career_url" value="{{ target.career_url or '' }}" placeholder="https://..."></div>
+<div><label>Public feed URL</label><input type="url" name="public_feed_url" value="{{ target.public_feed_url or '' }}" placeholder="https://..."></div>
+<div class="wide"><label>Research notes</label><textarea name="notes" rows="3">{{ target.notes or '' }}</textarea></div>
+<div class="wide"><button type="submit">Save employer</button></div>
+</form></details></section>
+{% else %}<p>No employers match these filters.</p>{% endfor %}
+</main><script src="{{ url_for('static', filename='js/ui.js') }}" defer></script>
+</body></html>

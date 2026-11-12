@@ -1,0 +1,186 @@
+import re
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlparse, parse_qs
+from urllib.request import Request, urlopen
+
+MAX_PAGE_BYTES = 1_500_000
+TIMEOUT = 12
+
+ATS_HOSTS = {
+    "boards.greenhouse.io": "Greenhouse",
+    "job-boards.greenhouse.io": "Greenhouse",
+    "jobs.lever.co": "Lever",
+    "jobs.eu.lever.co": "Lever",
+    "jobs.ashbyhq.com": "Ashby",
+    "careers.smartrecruiters.com": "SmartRecruiters",
+}
+
+class LinkParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() != "a":
+            return
+        values = dict(attrs)
+        href = values.get("href", "").strip()
+        if href:
+            self.links.append(href)
+
+def identify_ats(url):
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+
+    if host.endswith((".myworkdayjobs.com", ".myworkdaysite.com")):
+        labels = host.split(".")
+        prefix = labels[:-2]
+        parts = [x for x in parsed.path.split("/") if x]
+        tenant = data_center = site = locale = ""
+
+        if len(prefix) >= 2 and re.fullmatch(r"wd\d+", prefix[-1], re.I):
+            tenant = ".".join(prefix[:-1])
+            data_center = prefix[-1].lower()
+            if parts and re.fullmatch(r"[a-z]{2,3}-[A-Z]{2}", parts[0]):
+                locale = parts.pop(0)
+            if parts:
+                site = parts[0]
+
+        elif (
+            host.endswith(".myworkdaysite.com")
+            and len(prefix) == 1
+            and re.fullmatch(r"wd\d+", prefix[0], re.I)
+            and len(parts) >= 3
+            and parts[0].lower() == "recruiting"
+        ):
+            data_center = prefix[0].lower()
+            tenant, site = parts[1], parts[2]
+
+        if (
+            tenant and site
+            and re.fullmatch(r"[A-Za-z0-9_-]+", tenant)
+            and re.fullmatch(r"[A-Za-z0-9_-]+", site)
+        ):
+            return {
+                "platform": "Workday",
+                "token": tenant,
+                "tenant": tenant,
+                "data_center": data_center,
+                "site": site,
+                "locale": locale,
+                "url": url,
+            }
+
+    platform = ATS_HOSTS.get(host)
+    if not platform:
+        return None
+
+    parts = [p for p in parsed.path.split("/") if p]
+    query = parse_qs(parsed.query)
+
+    token = ""
+    if platform == "Greenhouse":
+        token = (query.get("for") or [""])[0] or (parts[0] if parts else "")
+    elif platform == "SmartRecruiters":
+        token = parts[0] if parts else ""
+    else:
+        token = parts[0] if parts else ""
+
+    if not token or not re.fullmatch(r"[A-Za-z0-9_-]+", token):
+        return None
+
+    return {
+        "platform": platform,
+        "token": token,
+        "url": url
+    }
+
+def research_career_page(career_url):
+    result = {
+        "success": False,
+        "ats_found": False,
+        "platform": "",
+        "token": "",
+        "tenant": "",
+        "data_center": "",
+        "site": "",
+        "locale": "",
+        "ats_url": "",
+        "final_url": "",
+        "message": ""
+    }
+
+    parsed = urlparse(str(career_url or "").strip())
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        result["message"] = "Missing or invalid career-page URL."
+        return result
+
+    try:
+        request = Request(
+            career_url,
+            headers={"User-Agent": "Mozilla/5.0 (compatible; EmployerResearch/1.0)"}
+        )
+        with urlopen(request, timeout=TIMEOUT) as response:
+            final_url = response.geturl()
+            content_type = response.headers.get("Content-Type", "").lower()
+            if "html" not in content_type and content_type:
+                result["message"] = "Career page did not return HTML."
+                return result
+            raw = response.read(MAX_PAGE_BYTES + 1)
+
+        if len(raw) > MAX_PAGE_BYTES:
+            raw = raw[:MAX_PAGE_BYTES]
+
+        html = raw.decode("utf-8", errors="replace")
+        result["success"] = True
+        result["final_url"] = final_url
+
+        candidates = []
+        direct = identify_ats(final_url)
+        if direct:
+            candidates.append(direct)
+
+        parser = LinkParser()
+        parser.feed(html)
+
+        for href in parser.links:
+            absolute = urljoin(final_url, href)
+            found = identify_ats(absolute)
+            if found:
+                candidates.append(found)
+
+        # Also catch ATS URLs embedded in page scripts and structured data.
+        for match in re.findall(
+            r'https?://(?:boards\.greenhouse\.io|job-boards\.greenhouse\.io|'
+            r'jobs(?:\.eu)?\.lever\.co|jobs\.ashbyhq\.com|'
+            r'careers\.smartrecruiters\.com|'
+            r'[A-Za-z0-9_-]+\.wd\d+\.myworkdayjobs\.com|'
+            r'wd\d+\.myworkdaysite\.com)/[A-Za-z0-9_/?=&.%+-]+',
+            html,
+            flags=re.I
+        ):
+            found = identify_ats(match.rstrip(".,);'\""))
+            if found:
+                candidates.append(found)
+
+        if candidates:
+            # Prefer a real board URL with a valid token.
+            chosen = candidates[0]
+            result.update({
+                "ats_found": True,
+                "platform": chosen["platform"],
+                "token": chosen["token"],
+                "tenant": chosen.get("tenant", ""),
+                "data_center": chosen.get("data_center", ""),
+                "site": chosen.get("site", ""),
+                "locale": chosen.get("locale", ""),
+                "ats_url": chosen["url"],
+                "message": "ATS board identified."
+            })
+        else:
+            result["message"] = "Page inspected, but no supported ATS board link was found."
+
+    except Exception as exc:
+        result["message"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+
+    return result
