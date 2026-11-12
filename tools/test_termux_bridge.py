@@ -227,5 +227,91 @@ class TermuxBridgeValidationTests(unittest.TestCase):
             self.assertEqual(patch_file.read_text(), "preserve this file")
 
 
+    def test_batch_validates_all_steps_and_normalizes_actions(self):
+        action, args = termux_bridge.validate_request({
+            "id": "batch_check",
+            "action": "batch",
+            "args": {"steps": [
+                {"action": "status"},
+                {"action": "inspect", "args": {"path": "app.py", "start_line": 1, "end_line": 5}},
+                {"action": "tests"},
+            ]},
+        })
+        self.assertEqual(action, "batch")
+        self.assertEqual(
+            [step["action"] for step in args["steps"]],
+            ["status", "inspect", "tests"],
+        )
+        self.assertEqual(args["steps"][1]["args"]["start_line"], 1)
+
+    def test_batch_rejects_invalid_later_step_before_any_execution(self):
+        with self.assertRaisesRegex(ValueError, "not allowlisted"):
+            termux_bridge.validate_request({
+                "id": "batch_invalid",
+                "action": "batch",
+                "args": {"steps": [
+                    {"action": "status"},
+                    {"action": "shell", "args": {"cmd": "id"}},
+                ]},
+            })
+
+    def test_batch_rejects_nested_batches(self):
+        with self.assertRaisesRegex(ValueError, "Nested batches"):
+            termux_bridge.validate_request({
+                "id": "batch_nested",
+                "action": "batch",
+                "args": {"steps": [
+                    {"action": "batch", "args": {"steps": [{"action": "status"}]}},
+                ]},
+            })
+
+    def test_batch_rejects_more_than_eight_steps(self):
+        with self.assertRaisesRegex(ValueError, "between 1 and 8"):
+            termux_bridge.validate_request({
+                "id": "batch_large",
+                "action": "batch",
+                "args": {"steps": [{"action": "status"} for _ in range(9)]},
+            })
+
+    def test_batch_stops_after_first_failed_step(self):
+        from unittest.mock import patch
+        calls = []
+        def fake_run_process(argv, timeout=180):
+            calls.append(argv)
+            return (7, "simulated failure")
+        with patch.object(termux_bridge, "run_process", side_effect=fake_run_process):
+            result = termux_bridge.execute_request({
+                "id": "batch_fail_fast",
+                "action": "batch",
+                "args": {"steps": [
+                    {"action": "status"},
+                    {"action": "tests"},
+                ]},
+            })
+        self.assertEqual(result["exit_code"], 7)
+        self.assertIn("BATCH STOPPED", result["output"])
+        self.assertEqual(len(calls), 2)
+        self.assertFalse(any("unittest" in str(call) for call in calls))
+
+    def test_batch_runs_all_steps_and_reports_completion(self):
+        from unittest.mock import patch
+        calls = []
+        def fake_run_process(argv, timeout=180):
+            calls.append(argv)
+            return (0, "ok")
+        with patch.object(termux_bridge, "run_process", side_effect=fake_run_process):
+            result = termux_bridge.execute_request({
+                "id": "batch_success",
+                "action": "batch",
+                "args": {"steps": [
+                    {"action": "status"},
+                    {"action": "tests"},
+                ]},
+            })
+        self.assertEqual(result["exit_code"], 0)
+        self.assertIn("BATCH COMPLETE: 2 steps passed.", result["output"])
+        self.assertEqual(len(calls), 3)
+
+
 if __name__ == "__main__":
     unittest.main()
