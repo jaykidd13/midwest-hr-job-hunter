@@ -71,7 +71,7 @@ def validate_request(request: dict) -> tuple[str, dict]:
         if not isinstance(path, str) or not path or path.startswith(("/", "\\")):
             raise ValueError("inspect requires a relative project file path")
         candidate = Path(path)
-        if any(part.lower() in FORBIDDEN_PARTS or part.startswith(".") for part in candidate.parts):
+        if any(part == ".." or part.lower() in FORBIDDEN_PARTS or part.startswith(".") for part in candidate.parts):
             raise ValueError("Path is outside the inspection allowlist")
         if not candidate.parts or candidate.parts[0] not in SAFE_INSPECT_ROOTS:
             raise ValueError("Path is outside the inspection allowlist")
