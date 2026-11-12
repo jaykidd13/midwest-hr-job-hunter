@@ -86,6 +86,31 @@ def validate_request(request: dict) -> tuple[str, dict]:
     args = request.get("args", {})
     if not isinstance(args, dict):
         raise ValueError("args must be an object")
+    if action == "batch":
+        if set(args) != {"steps"} or not isinstance(args.get("steps"), list):
+            raise ValueError("batch requires only a steps list")
+        steps = args["steps"]
+        if not 1 <= len(steps) <= 8:
+            raise ValueError("batch must contain between 1 and 8 steps")
+        validated = []
+        for index, step in enumerate(steps, 1):
+            if not isinstance(step, dict) or set(step) - {"action", "args"}:
+                raise ValueError(f"Invalid batch step {index}")
+            child_action = step.get("action")
+            if child_action == "batch":
+                raise ValueError("Nested batches are not allowed")
+            child = {
+                "id": f"batch{index}",
+                "action": child_action,
+                "args": step.get("args", {}),
+            }
+            normalized_action, normalized_args = validate_request(child)
+            validated.append({
+                "id": child["id"],
+                "action": normalized_action,
+                "args": normalized_args,
+            })
+        return action, {"steps": validated}
     if action in {"status", "tests"}:
         if args:
             raise ValueError(f"{action} does not accept arguments")
@@ -138,6 +163,21 @@ def validate_request(request: dict) -> tuple[str, dict]:
 
 def execute_request(request: dict) -> dict:
     action, args = validate_request(request)
+    if action == "batch":
+        reports = []
+        for index, step in enumerate(args["steps"], 1):
+            result = execute_request(step)
+            reports.append(
+                f"STEP {index}/{len(args['steps'])}: {step['action']} "
+                f"{'PASS' if result['exit_code'] == 0 else 'FAIL'}"
+            )
+            if result.get("output"):
+                reports.append(result["output"])
+            if result["exit_code"] != 0:
+                reports.append("BATCH STOPPED: first failed step.")
+                return {"exit_code": result["exit_code"], "output": "\n".join(reports)}
+        reports.append(f"BATCH COMPLETE: {len(args['steps'])} steps passed.")
+        return {"exit_code": 0, "output": "\n".join(reports)}
     if action == "status":
         code, output = run_process(["git", "status", "--short", "--branch"])
         code2, output2 = run_process(["git", "log", "-1", "--format=%h %cs %s"])
