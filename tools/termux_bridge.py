@@ -33,7 +33,7 @@ OWNER_LOGIN = "jaykidd13"
 
 SAFE_INSPECT_ROOTS = {
     "app.py", "PROJECT_OBJECTIVES.md", "CLAUDE.md", "README.md",
-    "requirements.txt", "templates", "tools",
+    "requirements.txt", "templates", "static", "tools",
 }
 FORBIDDEN_PARTS = {
     ".git", ".github", "__pycache__", "jobs.db", "resumes", "resume",

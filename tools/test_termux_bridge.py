@@ -99,6 +99,23 @@ class TermuxBridgeValidationTests(unittest.TestCase):
                 "args": {"path": "app.py", "start_line": 1, "end_line": 501},
             })
 
+    def test_inspect_allows_safe_static_assets(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            asset = root / "static" / "css" / "app.css"
+            asset.parent.mkdir(parents=True)
+            asset.write_text("body { margin: 0; }\n", encoding="utf-8")
+            with patch.object(termux_bridge, "ROOT", root):
+                result = termux_bridge.execute_request({
+                    "id": "x14", "action": "inspect",
+                    "args": {"path": "static/css/app.css"},
+                })
+        self.assertEqual(result["exit_code"], 0)
+        self.assertEqual(result["output"], "body { margin: 0; }\n")
+
     def test_inspect_returns_exact_numbered_line_range(self):
         import tempfile
         from pathlib import Path
