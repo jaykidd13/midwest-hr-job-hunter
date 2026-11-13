@@ -358,6 +358,32 @@ def main():
                                 failures.append(
                                     f"{viewport['name']} job detail: rescheduled interview details not saved"
                                 )
+                        prep_panel = page.locator(
+                            ".timeline-item:has(.interview-prep)"
+                        ).filter(has_text=event_title).locator(".interview-prep")
+                        if prep_panel.count() != 1:
+                            failures.append(
+                                f"{viewport['name']} job detail: interview preparation panel missing"
+                            )
+                        else:
+                            prep_panel.locator("summary").click()
+                            prep_panel.locator("[name='company_research']").fill(
+                                "Research notes saved by browser test."
+                            )
+                            prep_panel.locator("[name='talking_points']").fill(
+                                "Discuss recruiting and employee relations experience."
+                            )
+                            prep_panel.locator("[name='completed_tasks'][value='company_research']").check()
+                            prep_panel.locator("[name='completed_tasks'][value='questions']").check()
+                            prep_panel.locator("button[type='submit']").click()
+                            page.wait_for_load_state("networkidle")
+                            saved_prep = page.locator(
+                                ".timeline-item:has(.interview-prep)"
+                            ).filter(has_text=event_title).locator(".interview-prep")
+                            if "Research notes saved by browser test." not in saved_prep.inner_text():
+                                failures.append(
+                                    f"{viewport['name']} job detail: interview preparation was not saved"
+                                )
                         status_form = event_card.locator(".timeline-status-form")
                         if status_form.count() != 1:
                             failures.append(
