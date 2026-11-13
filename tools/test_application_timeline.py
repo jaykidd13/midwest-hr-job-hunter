@@ -76,6 +76,35 @@ class ApplicationTimelineTests(unittest.TestCase):
         self.assertIn("First-round interview", page)
         self.assertIn("Meeting with the HR Director.", page)
 
+    def test_existing_application_events_table_gets_interview_columns(self):
+        legacy_path = self.root / "legacy.db"
+        connection = sqlite3.connect(legacy_path)
+        connection.execute(
+            """CREATE TABLE application_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id INTEGER NOT NULL,
+                event_type TEXT NOT NULL,
+                title TEXT NOT NULL,
+                notes TEXT,
+                event_date TEXT,
+                previous_value TEXT,
+                new_value TEXT,
+                recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )"""
+        )
+        connection.commit()
+        connection.close()
+        with patch.object(app_module, "DB", legacy_path):
+            app_module.init_db()
+        connection = sqlite3.connect(legacy_path)
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(application_events)")
+        }
+        connection.close()
+        self.assertTrue({
+            "event_time", "event_location", "event_format", "contact_id"
+        }.issubset(columns))
+
     def test_interview_logistics_and_linked_contact_are_saved_and_rendered(self):
         with app_module.db() as connection:
             cursor = connection.execute(
@@ -253,15 +282,25 @@ class ApplicationTimelineTests(unittest.TestCase):
         yesterday = (today - __import__("datetime").timedelta(days=1)).isoformat()
 
         with app_module.db() as connection:
+            cursor = connection.execute(
+                "INSERT INTO job_contacts (job_id, name, role) VALUES (?, ?, ?)",
+                (self.job_id, "Jordan Recruiter", "Talent Acquisition")
+            )
+            contact_id = cursor.lastrowid
             connection.executemany(
                 """INSERT INTO application_events
-                   (job_id, event_type, title, notes, event_date)
-                   VALUES (?, ?, ?, ?, ?)""",
+                   (job_id, event_type, title, notes, event_date,
+                    event_time, event_location, event_format, contact_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [
-                    (self.job_id, "interview", "Final interview", "Meet the VP.", later),
-                    (self.job_id, "phone_screen", "Recruiter phone screen", "", tomorrow),
-                    (self.job_id, "interview", "Past interview", "", yesterday),
-                    (self.job_id, "note", "Future note", "", later),
+                    (self.job_id, "interview", "Final interview", "Meet the VP.",
+                     later, "15:00", "Main office", "In person", contact_id),
+                    (self.job_id, "phone_screen", "Recruiter phone screen", "",
+                     tomorrow, "09:30", "Phone", "Phone", None),
+                    (self.job_id, "interview", "Past interview", "",
+                     yesterday, None, None, None, None),
+                    (self.job_id, "note", "Future note", "", later,
+                     None, None, None, None),
                 ]
             )
             cursor = connection.execute(
@@ -294,6 +333,11 @@ class ApplicationTimelineTests(unittest.TestCase):
             html.index("Final interview")
         )
         self.assertIn("2 scheduled", html)
+        self.assertIn("15:00", html)
+        self.assertIn("In person", html)
+        self.assertIn("Main office", html)
+        self.assertIn("Jordan Recruiter", html)
+        self.assertIn("09:30", html)
 
 
 if __name__ == "__main__":
