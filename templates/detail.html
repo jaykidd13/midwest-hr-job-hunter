@@ -24,7 +24,27 @@ a{color:#145da0}
 .detail-fact{min-width:0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .detail-fact span{display:block;margin-bottom:4px;color:var(--muted);font-size:12px;font-weight:600}
 .detail-fact strong{display:block;overflow-wrap:anywhere;font-size:15px}
+.application-timeline{scroll-margin-top:20px}
+.timeline-entry-form{padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.timeline-entry-form p{margin:0 0 12px}
+.timeline-entry-form label{font-size:13px;font-weight:650}
+.timeline-entry-form input,.timeline-entry-form select,.timeline-entry-form textarea{box-sizing:border-box;width:100%;max-width:100%;padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit}
+.timeline-entry-form textarea{resize:vertical}
+.timeline-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.timeline-list{margin-top:18px}
+.timeline-item{display:grid;grid-template-columns:14px minmax(0,1fr);gap:10px;padding:0 0 16px}
+.timeline-marker{width:9px;height:9px;margin:5px 0 0 2px;border-radius:50%;background:var(--accent,#3769b1);box-shadow:0 0 0 3px var(--surface-soft,#eef3f8)}
+.timeline-content{min-width:0;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.timeline-item:last-child .timeline-content{border-bottom:0}
+.timeline-item-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.timeline-item-heading strong{overflow-wrap:anywhere}
+.timeline-item time{flex:0 0 auto;color:var(--muted);font-size:12px}
+.timeline-content p{margin:7px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.timeline-change{color:var(--muted);font-size:13px}
 @media(max-width:560px){
+.timeline-form-grid{grid-template-columns:1fr}
+.timeline-item-heading{flex-direction:column;gap:3px}
+
 .detail-hero{align-items:stretch;gap:12px;padding:16px}
 .detail-score{flex-basis:112px;padding:10px 7px}
 .detail-score strong{font-size:29px}
@@ -137,6 +157,66 @@ ${{'{:,.0f}'.format(job.contract_total_min)}} to ${{'{:,.0f}'.format(job.contrac
 <textarea id="application_notes" name="application_notes" rows="5" style="width:100%">{{job.application_notes or ''}}</textarea></p>
 <button type="submit">Save application progress</button>
 </form>
+</section>
+
+<section class="contract application-timeline" id="application-timeline">
+<h2>Application timeline</h2>
+<p>Track interviews, recruiter conversations, notes, and changes to your application.</p>
+<form method="post" action="/job/{{job.id}}/timeline" class="timeline-entry-form">
+  <div class="timeline-form-grid">
+    <p>
+      <label for="timeline_event_type">Event type</label><br>
+      <select id="timeline_event_type" name="event_type" required>
+        <option value="note">Note</option>
+        <option value="phone_screen">Phone screen</option>
+        <option value="interview">Interview</option>
+        <option value="recruiter_contact">Recruiter contact</option>
+        <option value="offer">Offer update</option>
+        <option value="other">Other</option>
+      </select>
+    </p>
+    <p>
+      <label for="timeline_event_date">Date</label><br>
+      <input type="date" id="timeline_event_date" name="event_date">
+    </p>
+  </div>
+  <p>
+    <label for="timeline_title">Title</label><br>
+    <input type="text" id="timeline_title" name="title" maxlength="160"
+           placeholder="Example: First-round interview with HR Director" required>
+  </p>
+  <p>
+    <label for="timeline_notes">Details</label><br>
+    <textarea id="timeline_notes" name="notes" rows="3" maxlength="5000"
+              placeholder="Who you spoke with, topics discussed, next steps..."></textarea>
+  </p>
+  <button type="submit">Add timeline entry</button>
+</form>
+<div class="timeline-list" aria-label="Application activity history">
+  {% for event in application_events %}
+  <article class="timeline-item">
+    <div class="timeline-marker" aria-hidden="true"></div>
+    <div class="timeline-content">
+      <div class="timeline-item-heading">
+        <strong>{{event.title}}</strong>
+        <time datetime="{{event.event_date or event.recorded_at[:10]}}">
+          {{event.event_date or event.recorded_at[:10]}}
+        </time>
+      </div>
+      {% if event.notes %}<p>{{event.notes}}</p>{% endif %}
+      {% if event.previous_value or event.new_value %}
+      <p class="timeline-change">
+        {% if event.previous_value %}{{event.previous_value}}{% else %}Not set{% endif %}
+        &rarr;
+        {% if event.new_value %}{{event.new_value}}{% else %}Cleared{% endif %}
+      </p>
+      {% endif %}
+    </div>
+  </article>
+  {% else %}
+  <p class="muted">Application activity will appear here as you update this record.</p>
+  {% endfor %}
+</div>
 </section>
 
 <section class="contract">

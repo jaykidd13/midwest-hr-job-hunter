@@ -1,6 +1,7 @@
 """Real-browser smoke and responsive-layout checks for the Flask application."""
 
 import os
+import sqlite3
 import subprocess
 import sys
 import time
@@ -51,6 +52,17 @@ def main():
     failures = []
     try:
         wait_for_server(server)
+        with sqlite3.connect(ROOT / "jobs.db") as connection:
+            cursor = connection.execute(
+                """INSERT INTO jobs
+                   (title, company, location, score, decision, salary_status)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (
+                    "Browser Timeline Test Role", "Browser Test Employer",
+                    "Michigan", 85, "strong_match", "pass"
+                )
+            )
+            timeline_job_id = cursor.lastrowid
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             try:
@@ -205,6 +217,47 @@ def main():
                             failures.append(
                                 f"{viewport['name']} {path}: horizontal overflow "
                                 f"{details}"
+                            )
+
+                    detail_response = page.goto(
+                        f"{BASE_URL}/job/{timeline_job_id}",
+                        wait_until="networkidle",
+                        timeout=30000,
+                    )
+                    if detail_response is None or detail_response.status != 200:
+                        status = detail_response.status if detail_response else "no response"
+                        failures.append(
+                            f"{viewport['name']} job detail: HTTP {status}"
+                        )
+                    else:
+                        if page.locator("#application-timeline").count() != 1:
+                            failures.append(
+                                f"{viewport['name']} job detail: missing application timeline"
+                            )
+                        if page.locator(".timeline-entry-form").count() != 1:
+                            failures.append(
+                                f"{viewport['name']} job detail: missing timeline entry form"
+                            )
+                        page.locator("#timeline_event_type").select_option("interview")
+                        page.locator("#timeline_event_date").fill("2026-11-18")
+                        event_title = f"Browser smoke interview {viewport['name']}"
+                        page.locator("#timeline_title").fill(event_title)
+                        page.locator("#timeline_notes").fill("Timeline entry submitted in browser smoke test.")
+                        page.locator(".timeline-entry-form button[type='submit']").click()
+                        page.wait_for_load_state("networkidle")
+                        if page.locator(".timeline-item").filter(
+                            has_text=event_title
+                        ).count() != 1:
+                            failures.append(
+                                f"{viewport['name']} job detail: submitted timeline event not visible"
+                            )
+                        detail_overflow = page.evaluate(
+                            "document.documentElement.scrollWidth > "
+                            "document.documentElement.clientWidth + 1"
+                        )
+                        if detail_overflow:
+                            failures.append(
+                                f"{viewport['name']} job detail: horizontal overflow"
                             )
 
                     for error in page_errors:
