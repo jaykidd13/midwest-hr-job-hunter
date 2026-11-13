@@ -97,6 +97,23 @@ def init_db():
         )''')
 
         c.execute("""
+            CREATE TABLE IF NOT EXISTS follow_up_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id INTEGER NOT NULL,
+                job_title TEXT NOT NULL,
+                company TEXT,
+                action TEXT NOT NULL CHECK (action IN ('completed', 'snoozed')),
+                previous_due_date TEXT NOT NULL,
+                new_due_date TEXT,
+                recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        c.execute("""
+            CREATE INDEX IF NOT EXISTS idx_follow_up_history_recorded
+            ON follow_up_history(recorded_at DESC, id DESC)
+        """)
+
+        c.execute("""
             CREATE TABLE IF NOT EXISTS resumes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 original_filename TEXT NOT NULL,
@@ -991,6 +1008,15 @@ def index():
                WHERE follow_up_date IS NOT NULL
                  AND TRIM(follow_up_date) != ''"""
         ).fetchall()
+        follow_up_history = c.execute(
+            """SELECT h.id, h.job_id, h.job_title, h.company, h.action,
+                      h.previous_due_date, h.new_due_date, h.recorded_at,
+                      j.id AS current_job_id
+               FROM follow_up_history h
+               LEFT JOIN jobs j ON j.id = h.job_id
+               ORDER BY h.recorded_at DESC, h.id DESC
+               LIMIT 20"""
+        ).fetchall()
 
     today = date.today()
     follow_up_groups = {
@@ -1245,6 +1271,7 @@ def index():
         application_counts=application_counts,
         selected_application=application_filter,
         follow_up_groups=follow_up_groups,
+        follow_up_history=follow_up_history,
         search_query=search_query,
         sort_order=sort_order,
         page=page,
@@ -2250,12 +2277,31 @@ def update_follow_up_action(job_id):
         return "Invalid follow-up action.", 400
 
     with db() as c:
-        cursor = c.execute(
+        job = c.execute(
+            """SELECT id, title, company, follow_up_date
+               FROM jobs WHERE id=?""",
+            (job_id,)
+        ).fetchone()
+        if job is None:
+            return "Job not found.", 404
+        previous_due_date = (job['follow_up_date'] or '').strip()
+        if not previous_due_date:
+            return "No scheduled follow-up exists for this job.", 409
+
+        c.execute(
+            """INSERT INTO follow_up_history
+               (job_id, job_title, company, action, previous_due_date, new_due_date)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (
+                job_id, job['title'] or 'Untitled job', job['company'] or '',
+                'completed' if action == 'complete' else 'snoozed',
+                previous_due_date, follow_up_date or None
+            )
+        )
+        c.execute(
             'UPDATE jobs SET follow_up_date=? WHERE id=?',
             (follow_up_date, job_id)
         )
-        if cursor.rowcount == 0:
-            return "Job not found.", 404
 
     return redirect('/#follow-up')
 
