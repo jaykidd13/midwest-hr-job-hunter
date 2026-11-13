@@ -30,10 +30,10 @@ a{color:#145da0}.muted{color:#666;font-size:14px}
 <div class="app-nav-inner">
 <a class="app-brand" href="/">Midwest HR Job Hunter</a>
 <div class="app-nav-links">
-<a href="/">Dashboard</a>
-<a href="/regional-employers">Employer research</a>
-<a href="/hr-resources" class="active">HR resources</a>
-<a href="/resumes">Resume library</a>
+<a href="/" class="{% if request.path == '/' %}active{% endif %}" {% if request.path == '/' %}aria-current="page"{% endif %}>Dashboard</a>
+<a href="/regional-employers" class="{% if request.path.startswith('/regional-employers') %}active{% endif %}" {% if request.path.startswith('/regional-employers') %}aria-current="page"{% endif %}>Employer research</a>
+<a href="/hr-resources" class="{% if request.path.startswith('/hr-resources') %}active{% endif %}" {% if request.path.startswith('/hr-resources') %}aria-current="page"{% endif %}>HR resources</a>
+<a href="/resumes" class="{% if request.path.startswith('/resumes') %}active{% endif %}" {% if request.path.startswith('/resumes') %}aria-current="page"{% endif %}>Resume library</a>
 </div></div></nav>
 
 <h1>HR Professional Resources</h1>
