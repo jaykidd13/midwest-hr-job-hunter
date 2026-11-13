@@ -435,9 +435,27 @@ pre, code { max-width: 100%; overflow-x: auto; border-radius: 8px; }
   background: #edf3ff; color: #2456a6;
 }
 @media(max-width:560px) {
-  .app-nav-inner { width: calc(100% - 18px); min-height: 56px; }
-  .app-brand { max-width: 105px; font-size: 12px; white-space: normal; }
-  .app-nav-links { gap: 2px; }
+  .app-nav-inner {
+    width: calc(100% - 18px);
+    min-height: 56px;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px 0;
+  }
+  .app-brand {
+    max-width: none;
+    font-size: 12px;
+    text-align: center;
+    white-space: normal;
+  }
+  .app-nav-links {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px;
+  }
   .app-nav-links a { padding: 8px 7px; font-size: 11px; }
 }
 
