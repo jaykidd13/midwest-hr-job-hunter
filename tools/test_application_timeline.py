@@ -76,6 +76,81 @@ class ApplicationTimelineTests(unittest.TestCase):
         self.assertIn("First-round interview", page)
         self.assertIn("Meeting with the HR Director.", page)
 
+    def test_interview_logistics_and_linked_contact_are_saved_and_rendered(self):
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO job_contacts (job_id, name, role, email)
+                   VALUES (?, ?, ?, ?)""",
+                (self.job_id, "Morgan Recruiter", "Talent Acquisition", "morgan@example.com")
+            )
+            contact_id = cursor.lastrowid
+        response = self.client.post(
+            f"/job/{self.job_id}/timeline",
+            data={
+                "event_type": "interview",
+                "event_date": "2026-11-20",
+                "event_time": "14:30",
+                "event_format": "Video",
+                "event_location": "Microsoft Teams",
+                "contact_id": str(contact_id),
+                "title": "Second-round interview",
+                "notes": "Meet with the HR Director."
+            }
+        )
+        self.assertEqual(response.status_code, 302)
+        with app_module.db() as connection:
+            event = connection.execute(
+                "SELECT * FROM application_events WHERE job_id=?",
+                (self.job_id,)
+            ).fetchone()
+        self.assertEqual(event["event_time"], "14:30")
+        self.assertEqual(event["event_format"], "Video")
+        self.assertEqual(event["event_location"], "Microsoft Teams")
+        self.assertEqual(event["contact_id"], contact_id)
+        page = self.client.get(f"/job/{self.job_id}").get_data(as_text=True)
+        self.assertIn("14:30", page)
+        self.assertIn("Microsoft Teams", page)
+        self.assertIn("Morgan Recruiter", page)
+
+    def test_interview_logistics_require_valid_date_time_and_same_job_contact(self):
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                "INSERT INTO jobs (title, company) VALUES (?, ?)",
+                ("Other Role", "Other Company")
+            )
+            other_job_id = cursor.lastrowid
+            cursor = connection.execute(
+                "INSERT INTO job_contacts (job_id, name) VALUES (?, ?)",
+                (other_job_id, "Unrelated Contact")
+            )
+            foreign_contact_id = cursor.lastrowid
+        base = {
+            "event_type": "interview", "title": "Interview",
+            "event_date": "2026-11-20"
+        }
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline",
+            data={**base, "event_time": "25:90"}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline",
+            data={**base, "event_time": "14:30", "event_date": ""}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline",
+            data={**base, "contact_id": str(foreign_contact_id)}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline",
+            data={**base, "event_location": "x" * 241}
+        ).status_code, 400)
+        with app_module.db() as connection:
+            total = connection.execute(
+                "SELECT COUNT(*) AS total FROM application_events WHERE job_id=?",
+                (self.job_id,)
+            ).fetchone()["total"]
+        self.assertEqual(total, 0)
+
     def test_application_stage_change_is_recorded_only_when_changed(self):
         for _ in range(2):
             response = self.client.post(
