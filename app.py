@@ -2486,6 +2486,99 @@ def update_interview_status(job_id, event_id):
     return redirect(url_for("detail", job_id=job_id) + "#application-timeline")
 
 
+
+@app.route('/job/<int:job_id>/timeline/<int:event_id>/schedule', methods=['POST'])
+def update_interview_schedule(job_id, event_id):
+    event_date = request.form.get("event_date", "").strip()
+    event_time = request.form.get("event_time", "").strip()
+    event_format = request.form.get("event_format", "").strip()
+    event_location = request.form.get("event_location", "").strip()
+    contact_value = request.form.get("contact_id", "").strip()
+
+    if not event_date:
+        return "An interview date is required.", 400
+    try:
+        parsed_date = date.fromisoformat(event_date)
+    except ValueError:
+        return "Invalid interview date.", 400
+    if parsed_date < date.today():
+        return "A scheduled interview cannot be moved to a past date.", 400
+    if event_time:
+        try:
+            datetime.strptime(event_time, "%H:%M")
+        except ValueError:
+            return "Invalid interview time.", 400
+    if event_format not in {"", "In person", "Video", "Phone", "Other"}:
+        return "Invalid interview format.", 400
+    if len(event_location) > 240:
+        return "Interview location must be 240 characters or fewer.", 400
+    if contact_value:
+        try:
+            contact_id = int(contact_value)
+        except ValueError:
+            return "Invalid contact selection.", 400
+    else:
+        contact_id = None
+
+    with db() as c:
+        event = c.execute(
+            """SELECT id, event_type, title, event_date, event_time,
+                      event_format, event_location, contact_id, event_status
+               FROM application_events WHERE id=? AND job_id=?""",
+            (event_id, job_id)
+        ).fetchone()
+        if event is None:
+            return "Interview event not found.", 404
+        if event["event_type"] not in {"interview", "phone_screen"}:
+            return "Only interviews and phone screens can be rescheduled.", 400
+        current_status = event["event_status"]
+        if current_status is None:
+            current_status = (
+                "completed"
+                if event["event_date"] and event["event_date"] < date.today().isoformat()
+                else "scheduled"
+            )
+        if current_status != "scheduled":
+            return "Only scheduled interviews can be rescheduled.", 409
+        if contact_id is not None and c.execute(
+            "SELECT 1 FROM job_contacts WHERE id=? AND job_id=?",
+            (contact_id, job_id)
+        ).fetchone() is None:
+            return "Selected contact does not belong to this job.", 400
+
+        previous = {
+            "date": event["event_date"],
+            "time": event["event_time"] or "",
+            "format": event["event_format"] or "",
+            "location": event["event_location"] or "",
+            "contact_id": event["contact_id"]
+        }
+        updated = {
+            "date": event_date,
+            "time": event_time,
+            "format": event_format,
+            "location": event_location,
+            "contact_id": contact_id
+        }
+        if previous != updated:
+            c.execute(
+                """UPDATE application_events
+                   SET event_date=?, event_time=?, event_format=?,
+                       event_location=?, contact_id=?
+                   WHERE id=? AND job_id=?""",
+                (event_date, event_time or None, event_format or None,
+                 event_location or None, contact_id, event_id, job_id)
+            )
+            record_application_event(
+                c, job_id, "interview_rescheduled", "Interview schedule updated",
+                event["title"], date.today().isoformat(),
+                previous_value=json.dumps(previous, sort_keys=True),
+                new_value=json.dumps(updated, sort_keys=True)
+            )
+
+    return redirect(url_for("detail", job_id=job_id) + f"#timeline-event-{event_id}")
+
+
 @app.route('/job/<int:job_id>/contacts', methods=['POST'])
 def add_job_contact(job_id):
     values, error = validate_job_contact_form()
