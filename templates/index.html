@@ -357,7 +357,7 @@
       {% endif %}
       <div class="muted">{{item.company}} · Due {{item.previous_due_date}}</div>
     </div>
-    <time datetime="{{item.recorded_at}}">{{item.recorded_at}}</time>
+    <time datetime="{{item.recorded_at.replace(' ', 'T')}}">{{item.recorded_at}}</time>
   </div>
   {% else %}
   <p class="muted">Completed and snoozed reminders will appear here.</p>
