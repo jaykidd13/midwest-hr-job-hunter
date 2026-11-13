@@ -259,6 +259,48 @@ def main():
                             failures.append(
                                 f"{viewport['name']} job detail: missing timeline entry form"
                             )
+                        if page.locator("#job-contacts").count() != 1:
+                            failures.append(
+                                f"{viewport['name']} job detail: missing job contacts section"
+                            )
+                        contact_form = page.locator(".job-contacts > .contact-form")
+                        contact_form.locator("[name='name']").fill(
+                            f"Browser Recruiter {viewport['name']}"
+                        )
+                        contact_form.locator("[name='role']").fill("Talent Acquisition")
+                        contact_form.locator("[name='email']").fill("recruiter@example.com")
+                        contact_form.locator("[name='phone']").fill("555-0100")
+                        contact_form.locator("[name='linkedin_url']").fill(
+                            "https://www.linkedin.com/in/example-recruiter"
+                        )
+                        contact_form.locator("[name='notes']").fill(
+                            "Contact added in browser smoke test."
+                        )
+                        contact_form.locator("button[type='submit']").click()
+                        page.wait_for_load_state("networkidle")
+                        contact_card = page.locator(".job-contact-card").filter(
+                            has_text=f"Browser Recruiter {viewport['name']}"
+                        )
+                        if contact_card.count() != 1:
+                            failures.append(
+                                f"{viewport['name']} job detail: submitted contact not visible"
+                            )
+                        elif contact_card.locator("a[href^='mailto:']").count() != 1:
+                            failures.append(
+                                f"{viewport['name']} job detail: contact email link missing"
+                            )
+                        contact_card.locator("details summary").click()
+                        edit_form = contact_card.locator("details form")
+                        edit_form.locator("[name='role']").fill("Senior Recruiter")
+                        edit_form.locator("button[type='submit']").click()
+                        page.wait_for_load_state("networkidle")
+                        if page.locator(".job-contact-card").filter(
+                            has_text="Senior Recruiter"
+                        ).count() != 1:
+                            failures.append(
+                                f"{viewport['name']} job detail: contact edit not saved"
+                            )
+
                         page.locator("#timeline_event_type").select_option("interview")
                         page.locator("#timeline_event_date").fill("2026-11-18")
                         event_title = f"Browser smoke interview {viewport['name']}"
