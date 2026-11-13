@@ -282,6 +282,10 @@
         {% if event.event_location %}<p class="interview-agenda-meta">{{event.event_location}}</p>{% endif %}
         {% if event.contact_name %}<p class="interview-agenda-meta">With {{event.contact_name}}{% if event.contact_role %}, {{event.contact_role}}{% endif %}</p>{% endif %}
         {% if event.notes %}<p>{{event.notes}}</p>{% endif %}
+        <form method="post" action="/job/{{event.job_id}}/timeline/{{event.id}}/status" class="interview-agenda-actions">
+          <button type="submit" name="status" value="completed">Mark completed</button>
+          <button type="submit" name="status" value="cancelled" class="secondary-button">Cancel</button>
+        </form>
       </div>
     </article>
     {% else %}
