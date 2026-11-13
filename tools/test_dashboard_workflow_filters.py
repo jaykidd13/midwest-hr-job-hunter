@@ -178,7 +178,7 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         page = response.get_data(as_text=True)
-        queue = page.split('<section id="follow-up"', 1)[1].split("</section>", 1)[0]
+        queue = page.split('<details class="followup-panel" open>', 1)[1].split("</details>", 1)[0]
         self.assertIn("Overdue (1)", queue)
         self.assertIn("Due today (1)", queue)
         self.assertIn("Upcoming (0)", queue)

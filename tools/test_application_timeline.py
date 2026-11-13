@@ -1,7 +1,7 @@
 import sqlite3
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -170,6 +170,55 @@ class ApplicationTimelineTests(unittest.TestCase):
             data={"event_type": "note", "title": "Test"}
         )
         self.assertEqual(response.status_code, 404)
+
+    def test_dashboard_interview_agenda_shows_only_upcoming_active_interviews(self):
+        today = date.today()
+        tomorrow = (today + timedelta(days=1)).isoformat()
+        later = (today + __import__("datetime").timedelta(days=4)).isoformat()
+        yesterday = (today - __import__("datetime").timedelta(days=1)).isoformat()
+
+        with app_module.db() as connection:
+            connection.executemany(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, notes, event_date)
+                   VALUES (?, ?, ?, ?, ?)""",
+                [
+                    (self.job_id, "interview", "Final interview", "Meet the VP.", later),
+                    (self.job_id, "phone_screen", "Recruiter phone screen", "", tomorrow),
+                    (self.job_id, "interview", "Past interview", "", yesterday),
+                    (self.job_id, "note", "Future note", "", later),
+                ]
+            )
+            cursor = connection.execute(
+                """INSERT INTO jobs
+                   (title, company, location, score, decision, salary_status,
+                    application_status)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                ("HR Assistant", "Rejected Employer", "Michigan",
+                 70, "review", "pass", "Rejected")
+            )
+            rejected_job_id = cursor.lastrowid
+            connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date)
+                   VALUES (?, 'interview', 'Rejected role interview', ?)""",
+                (rejected_job_id, later)
+            )
+
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn("Upcoming interviews", html)
+        self.assertIn("Recruiter phone screen", html)
+        self.assertIn("Final interview", html)
+        self.assertNotIn("Past interview", html)
+        self.assertNotIn("Future note", html)
+        self.assertNotIn("Rejected role interview", html)
+        self.assertLess(
+            html.index("Recruiter phone screen"),
+            html.index("Final interview")
+        )
+        self.assertIn("2 scheduled", html)
 
 
 if __name__ == "__main__":

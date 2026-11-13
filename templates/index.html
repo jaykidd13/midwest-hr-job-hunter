@@ -260,6 +260,32 @@
 </section>
 
 <section id="follow-up" data-dashboard-tab="follow-up" hidden>
+<section class="interview-agenda" aria-labelledby="interview-agenda-heading">
+  <div class="interview-agenda-heading">
+    <div>
+      <h2 id="interview-agenda-heading">Upcoming interviews</h2>
+      <p class="muted">Scheduled phone screens and interviews across your active applications.</p>
+    </div>
+    <span>{{upcoming_interviews|length}} scheduled</span>
+  </div>
+  <div class="interview-agenda-list">
+    {% for event in upcoming_interviews %}
+    <article class="interview-agenda-item">
+      <div class="interview-agenda-date">
+        <strong>{{event.event_date}}</strong>
+        <span>{{'Phone screen' if event.event_type == 'phone_screen' else 'Interview'}}</span>
+      </div>
+      <div class="interview-agenda-details">
+        <strong><a href="/job/{{event.job_id}}#application-timeline">{{event.title}}</a></strong>
+        <span>{{event.job_title}} · {{event.company}}</span>
+        {% if event.notes %}<p>{{event.notes}}</p>{% endif %}
+      </div>
+    </article>
+    {% else %}
+    <p class="muted">No upcoming interviews scheduled. Add a phone screen or interview from a job's application timeline.</p>
+    {% endfor %}
+  </div>
+</section>
 <details class="followup-panel" open>
 <summary>
   <strong>Follow-up queue</strong>

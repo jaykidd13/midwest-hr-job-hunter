@@ -384,3 +384,23 @@ body#top { max-width:none; margin:0; padding:0; }
  .job-card-quickfacts { grid-template-columns:1fr; gap:10px; }
  .job-salary > strong { font-size:15px; }
 }
+
+
+/* Upcoming interview agenda */
+.interview-agenda{margin:0 0 18px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.interview-agenda-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+.interview-agenda-heading h2{margin:0 0 4px;font-size:17px}
+.interview-agenda-heading p{margin:0;font-size:12px}
+.interview-agenda-heading>span{flex:0 0 auto;padding:5px 8px;border-radius:7px;background:var(--surface-soft);color:var(--muted);font-size:11px;font-weight:650}
+.interview-agenda-list{display:grid;gap:8px}
+.interview-agenda-item{display:grid;grid-template-columns:135px minmax(0,1fr);gap:13px;padding:11px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft)}
+.interview-agenda-date{display:flex;flex-direction:column;gap:3px}
+.interview-agenda-date strong{font-size:13px}
+.interview-agenda-date span{color:var(--muted);font-size:11px}
+.interview-agenda-details{display:grid;gap:3px;min-width:0}
+.interview-agenda-details>strong{overflow-wrap:anywhere}
+.interview-agenda-details>strong a{color:#1d3d73;text-decoration:none}
+.interview-agenda-details>strong a:hover{text-decoration:underline}
+.interview-agenda-details>span,.interview-agenda-details>p{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.interview-agenda-details>p{margin:3px 0 0;white-space:pre-wrap}
+@media(max-width:560px){.interview-agenda{padding:12px}.interview-agenda-item{grid-template-columns:1fr;gap:5px}.interview-agenda-date{flex-direction:row;align-items:baseline;gap:8px}}

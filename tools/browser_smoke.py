@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 import socket
+from datetime import date, timedelta
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -63,6 +64,16 @@ def main():
                 )
             )
             timeline_job_id = cursor.lastrowid
+            connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, notes, event_date)
+                   VALUES (?, 'interview', ?, ?, ?)""",
+                (
+                    timeline_job_id, "Browser smoke interview agenda",
+                    "Upcoming interview agenda browser fixture.",
+                    (date.today() + timedelta(days=2)).isoformat()
+                )
+            )
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             try:
@@ -142,6 +153,16 @@ def main():
                             if page.locator("#follow-up .followup-history").count() != 1:
                                 failures.append(
                                     f"{viewport['name']} dashboard: missing recent follow-up activity history"
+                                )
+                            if page.locator("#follow-up .interview-agenda").count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: missing upcoming interview agenda"
+                                )
+                            if page.locator("#follow-up .interview-agenda-item").filter(
+                                has_text="Browser smoke interview agenda"
+                            ).count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: upcoming interview is not visible in agenda"
                                 )
                             if page.locator(".pipeline-stage").count() != 7:
                                 failures.append(
