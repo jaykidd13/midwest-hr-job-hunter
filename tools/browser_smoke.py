@@ -307,17 +307,30 @@ def main():
 
                         page.locator("#timeline_event_type").select_option("interview")
                         page.locator("#timeline_event_date").fill("2026-11-18")
+                        page.locator("#timeline_event_time").fill("14:30")
+                        page.locator("#timeline_event_format").select_option("Video")
+                        page.locator("#timeline_event_location").fill("Microsoft Teams")
+                        page.locator("#timeline_contact_id").select_option(
+                            label=f"Browser Recruiter {viewport['name']}"
+                        )
                         event_title = f"Browser smoke interview {viewport['name']}"
                         page.locator("#timeline_title").fill(event_title)
                         page.locator("#timeline_notes").fill("Timeline entry submitted in browser smoke test.")
                         page.locator(".timeline-entry-form button[type='submit']").click()
                         page.wait_for_load_state("networkidle")
-                        if page.locator(".timeline-item").filter(
+                        event_card = page.locator(".timeline-item").filter(
                             has_text=event_title
-                        ).count() != 1:
+                        )
+                        if event_card.count() != 1:
                             failures.append(
                                 f"{viewport['name']} job detail: submitted timeline event not visible"
                             )
+                        else:
+                            logistics = event_card.locator(".timeline-event-logistics")
+                            if logistics.count() != 1 or "14:30" not in logistics.inner_text() or "Microsoft Teams" not in logistics.inner_text() or f"Browser Recruiter {viewport['name']}" not in logistics.inner_text():
+                                failures.append(
+                                    f"{viewport['name']} job detail: interview logistics or linked contact missing"
+                                )
                         detail_overflow = page.evaluate(
                             "document.documentElement.scrollWidth > "
                             "document.documentElement.clientWidth + 1"
