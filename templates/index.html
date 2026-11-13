@@ -278,6 +278,9 @@
       <div class="interview-agenda-details">
         <strong><a href="/job/{{event.job_id}}#application-timeline">{{event.title}}</a></strong>
         <span>{{event.job_title}} · {{event.company}}</span>
+        {% if event.event_time or event.event_format %}<p class="interview-agenda-meta">{% if event.event_time %}{{event.event_time}}{% endif %}{% if event.event_time and event.event_format %} · {% endif %}{% if event.event_format %}{{event.event_format}}{% endif %}</p>{% endif %}
+        {% if event.event_location %}<p class="interview-agenda-meta">{{event.event_location}}</p>{% endif %}
+        {% if event.contact_name %}<p class="interview-agenda-meta">With {{event.contact_name}}{% if event.contact_role %}, {{event.contact_role}}{% endif %}</p>{% endif %}
         {% if event.notes %}<p>{{event.notes}}</p>{% endif %}
       </div>
     </article>
