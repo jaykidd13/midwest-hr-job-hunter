@@ -250,6 +250,36 @@ ${{'{:,.0f}'.format(job.contract_total_min)}} to ${{'{:,.0f}'.format(job.contrac
       <input type="date" id="timeline_event_date" name="event_date">
     </p>
   </div>
+  <div class="timeline-scheduling-grid">
+    <p>
+      <label for="timeline_event_time">Start time</label><br>
+      <input type="time" id="timeline_event_time" name="event_time">
+    </p>
+    <p>
+      <label for="timeline_event_format">Format</label><br>
+      <select id="timeline_event_format" name="event_format">
+        <option value="">Not specified</option>
+        <option value="Video">Video</option>
+        <option value="Phone">Phone</option>
+        <option value="In person">In person</option>
+        <option value="Other">Other</option>
+      </select>
+    </p>
+    <p class="timeline-scheduling-wide">
+      <label for="timeline_event_location">Location or meeting link</label><br>
+      <input type="text" id="timeline_event_location" name="event_location"
+             maxlength="240" placeholder="Office address, Teams, Zoom, or phone details">
+    </p>
+    <p class="timeline-scheduling-wide">
+      <label for="timeline_contact_id">Interviewer or recruiter</label><br>
+      <select id="timeline_contact_id" name="contact_id">
+        <option value="">No linked contact</option>
+        {% for contact in job_contacts %}
+        <option value="{{contact.id}}">{{contact.name}}{% if contact.role %} · {{contact.role}}{% endif %}</option>
+        {% endfor %}
+      </select>
+    </p>
+  </div>
   <p>
     <label for="timeline_title">Title</label><br>
     <input type="text" id="timeline_title" name="title" maxlength="160"
@@ -273,6 +303,14 @@ ${{'{:,.0f}'.format(job.contract_total_min)}} to ${{'{:,.0f}'.format(job.contrac
           {{event.event_date or event.recorded_at[:10]}}
         </time>
       </div>
+      {% if event.event_time or event.event_format or event.event_location or event.contact_name %}
+      <p class="timeline-event-logistics">
+        {% if event.event_time %}<span>{{event.event_time}}</span>{% endif %}
+        {% if event.event_format %}<span>{{event.event_format}}</span>{% endif %}
+        {% if event.event_location %}<span>{{event.event_location}}</span>{% endif %}
+        {% if event.contact_name %}<span>With {{event.contact_name}}{% if event.contact_role %}, {{event.contact_role}}{% endif %}</span>{% endif %}
+      </p>
+      {% endif %}
       {% if event.notes %}<p>{{event.notes}}</p>{% endif %}
       {% if event.previous_value or event.new_value %}
       <p class="timeline-change">
