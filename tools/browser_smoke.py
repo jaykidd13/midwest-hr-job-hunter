@@ -85,6 +85,31 @@ def main():
                                 f"{viewport['name']} {path}: empty page body"
                             )
 
+                        if path == "/":
+                            shell = page.locator("main.dashboard-shell")
+                            header = page.locator("header.dashboard-header")
+                            tabs = page.locator(".dashboard-quick-nav [data-tab-link]")
+                            if shell.count() != 1 or not shell.is_visible():
+                                failures.append(
+                                    f"{viewport['name']} dashboard: missing visible main shell"
+                                )
+                            if header.count() != 1 or not header.is_visible():
+                                failures.append(
+                                    f"{viewport['name']} dashboard: missing visible dashboard header"
+                                )
+                            if page.locator("h1").inner_text().strip() != "Job search dashboard":
+                                failures.append(
+                                    f"{viewport['name']} dashboard: unexpected primary heading"
+                                )
+                            if tabs.count() != 4:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: expected 4 section tabs, found {tabs.count()}"
+                                )
+                            if page.locator(".dashboard-header-actions a").count() != 2:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: expected 2 header actions"
+                                )
+
                         overflow = page.evaluate(
                             "document.documentElement.scrollWidth > "
                             "document.documentElement.clientWidth + 1"
