@@ -283,7 +283,7 @@ def main():
                                     f"{viewport['name']} dashboard: missing application-stage sort option"
                                 )
                             if page.locator(".job-card").count():
-                                if page.locator(".job-salary strong").count() != page.locator(".job-card").count():
+                                if page.locator(".job-card-compensation strong").count() != page.locator(".job-card").count():
                                     failures.append(
                                         f"{viewport['name']} dashboard: job cards missing visible compensation"
                                     )
