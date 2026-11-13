@@ -2206,7 +2206,8 @@ def detail(job_id):
         ).fetchone()
         events = c.execute(
             """SELECT event_type, title, notes, event_date,
-                      previous_value, new_value, recorded_at, id
+                      previous_value, new_value, recorded_at, id,
+                      COALESCE(event_date, substr(recorded_at, 1, 10)) AS sort_date
                FROM application_events
                WHERE job_id=?
                UNION ALL
@@ -2229,11 +2230,11 @@ def detail(job_id):
                    previous_due_date AS previous_value,
                    new_due_date AS new_value,
                    recorded_at,
-                   id
+                   id,
+                   substr(recorded_at, 1, 10) AS sort_date
                FROM follow_up_history
                WHERE job_id=?
-               ORDER BY COALESCE(event_date, substr(recorded_at, 1, 10)) DESC,
-                        recorded_at DESC, id DESC
+               ORDER BY sort_date DESC, recorded_at DESC, id DESC
                LIMIT 100""",
             (job_id, job_id)
         ).fetchall()
