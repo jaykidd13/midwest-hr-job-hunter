@@ -1268,6 +1268,46 @@ def index():
                 len(completed_tasks) * 100 / len(INTERVIEW_PREP_CHECKLIST)
             ) if INTERVIEW_PREP_CHECKLIST else 0
 
+        interview_scorecards = c.execute(
+            """WITH scored_debriefs AS (
+                   SELECT
+                       job_id,
+                       (COALESCE(role_fit_score, 0) +
+                        COALESCE(manager_fit_score, 0) +
+                        COALESCE(culture_fit_score, 0) +
+                        COALESCE(compensation_fit_score, 0) +
+                        COALESCE(growth_fit_score, 0)) * 1.0 /
+                       NULLIF(
+                           (role_fit_score IS NOT NULL) +
+                           (manager_fit_score IS NOT NULL) +
+                           (culture_fit_score IS NOT NULL) +
+                           (compensation_fit_score IS NOT NULL) +
+                           (growth_fit_score IS NOT NULL),
+                           0
+                       ) AS interview_average,
+                       role_fit_score, manager_fit_score, culture_fit_score,
+                       compensation_fit_score, growth_fit_score
+                   FROM interview_debriefs
+               )
+               SELECT
+                   j.id AS job_id, j.title, j.company,
+                   COUNT(*) AS debrief_count,
+                   ROUND(AVG(s.interview_average), 1) AS average_score,
+                   ROUND(AVG(s.role_fit_score), 1) AS role_fit_score,
+                   ROUND(AVG(s.manager_fit_score), 1) AS manager_fit_score,
+                   ROUND(AVG(s.culture_fit_score), 1) AS culture_fit_score,
+                   ROUND(AVG(s.compensation_fit_score), 1) AS compensation_fit_score,
+                   ROUND(AVG(s.growth_fit_score), 1) AS growth_fit_score
+               FROM scored_debriefs s
+               JOIN jobs j ON j.id = s.job_id
+               WHERE s.interview_average IS NOT NULL
+               GROUP BY j.id, j.title, j.company
+               ORDER BY average_score DESC, debrief_count DESC,
+                        j.company COLLATE NOCASE, j.title COLLATE NOCASE
+               LIMIT 20"""
+        ).fetchall()
+        interview_scorecards = [dict(row) for row in interview_scorecards]
+
     today = date.today()
     follow_up_groups = {
         'overdue': [],
@@ -1524,6 +1564,7 @@ def index():
         follow_up_groups=follow_up_groups,
         follow_up_history=follow_up_history,
         upcoming_interviews=upcoming_interviews,
+        interview_scorecards=interview_scorecards,
         search_query=search_query,
         sort_order=sort_order,
         page=page,
