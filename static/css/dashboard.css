@@ -139,6 +139,31 @@ html { scroll-behavior:smooth; scroll-padding-top:90px; }
 .followup-actions .followup-action-complete { border-color:var(--success-border, #a8d5bd); }
 .followup-actions button:hover { background:var(--surface-soft, #f3f6f8); }
 .followup-actions button:focus-visible { outline:2px solid var(--accent, #3769b1); outline-offset:2px; }
+.followup-history {
+  margin-top:18px;
+  padding-top:14px;
+  border-top:1px solid var(--border, #ddd);
+}
+.followup-history h3 { margin:0 0 9px; font-size:.95rem; }
+.followup-history-item {
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  gap:12px;
+  padding:9px 0;
+  border-bottom:1px solid var(--border, #eee);
+  font-size:.86rem;
+}
+.followup-history-item:last-of-type { border-bottom:0; }
+.followup-history-item .muted { margin-top:3px; }
+.followup-history-item time {
+  flex:0 0 auto;
+  color:var(--muted, #667085);
+  font-size:.78rem;
+}
+@media(max-width:600px) {
+  .followup-history-item { flex-direction:column; gap:4px; }
+}
 @media(max-width:600px) {
   .followup-panel > summary { align-items:flex-start; }
   .followup-counts { width:100%; }
