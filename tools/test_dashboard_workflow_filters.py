@@ -78,9 +78,13 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
             for title, company, status, application_date in applications:
                 cursor = connection.execute(
                     """INSERT INTO jobs
-                       (title, company, application_status, application_date)
-                       VALUES (?, ?, ?, ?)""",
-                    (title, company, status, application_date)
+                       (title, company, location, score, decision, salary_status,
+                        application_status, application_date)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        title, company, "Michigan", 75, "strong_match", "pass",
+                        status, application_date
+                    )
                 )
                 job_ids.append(cursor.lastrowid)
             connection.executemany(
