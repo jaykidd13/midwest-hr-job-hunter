@@ -286,3 +286,11 @@ body#top { max-width:none; margin:0; padding:0; }
   .dashboard-quick-nav { gap:3px; }
   .dashboard-quick-nav a { flex:1 1 calc(50% - 4px); padding:8px 6px; }
 }
+
+
+/* Application workflow controls */
+.dashboard-shell .application-stage-control { display:grid; gap:4px; margin:0; font-size:11px; }
+.dashboard-shell .application-stage-control select { min-width:150px; }
+.job-tracking-meta { display:flex; flex-wrap:wrap; gap:7px 14px; margin:7px 0 0; color:var(--muted); font-size:12px; }
+.job-tracking-meta span { display:inline-flex; align-items:center; }
+@media(max-width:760px) { .dashboard-shell .application-stage-control select { min-width:0; width:100%; } }
