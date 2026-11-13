@@ -8,9 +8,6 @@ updates:
       time: "09:00"
       timezone: "America/Detroit"
     open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-      - "python"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -20,6 +17,3 @@ updates:
       time: "09:15"
       timezone: "America/Detroit"
     open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-      - "github-actions"
