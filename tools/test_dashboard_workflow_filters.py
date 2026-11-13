@@ -79,7 +79,7 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.assertIn('class="job-card-compensation"', page)
         self.assertIn('class="job-card-eligibility"', page)
         self.assertIn('class="job-card-stage"', page)
-        self.assertIn('Posted ', page)
+        self.assertIn('Via Employer site', page)
         self.assertIn('Open original posting', page)
         self.assertIn('class="job-save-form"', page)
 
