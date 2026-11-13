@@ -449,7 +449,7 @@ class ApplicationTimelineTests(unittest.TestCase):
             ).fetchall()
         self.assertEqual(job["follow_up_date"], reminder)
         self.assertEqual(len(events), 1)
-        self.assertIsNone(events[0]["previous_value"])
+        self.assertEqual(events[0]["previous_value"], date.today().isoformat())
         self.assertEqual(events[0]["new_value"], reminder)
         dashboard = self.client.get("/").get_data(as_text=True)
         self.assertIn("Example Employer", dashboard)
