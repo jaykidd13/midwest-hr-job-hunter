@@ -473,6 +473,12 @@ def main():
                                 debrief.locator("[name='next_steps']").fill(
                                     "Recruiter promised an update next week."
                                 )
+                                debrief_follow_up = (
+                                    date.today() + timedelta(days=3)
+                                ).isoformat()
+                                debrief.locator("[name='follow_up_date']").fill(
+                                    debrief_follow_up
+                                )
                                 with page.expect_response(
                                     lambda response: response.request.method == "POST"
                                     and "/debrief" in response.url
@@ -485,7 +491,10 @@ def main():
                                 saved_went_well = saved_debrief.locator(
                                     "[name='went_well']"
                                 ).input_value()
-                                if debrief_response.value.status != 302 or saved_went_well != "Strong examples and clear answers.":
+                                saved_follow_up = saved_debrief.locator(
+                                    "[name='follow_up_date']"
+                                ).input_value()
+                                if debrief_response.value.status != 302 or saved_went_well != "Strong examples and clear answers." or saved_follow_up != debrief_follow_up:
                                     failures.append(
                                         f"{viewport['name']} job detail: interview debrief not saved "
                                         f"(HTTP {debrief_response.value.status}, value={saved_went_well!r})"

@@ -427,6 +427,67 @@ class ApplicationTimelineTests(unittest.TestCase):
         self.assertEqual(rows[0]["overall_impression"], "mixed")
         self.assertEqual(rows[0]["next_steps"], "Second round expected.")
 
+    def test_interview_debrief_schedules_follow_up_and_records_timeline_change(self):
+        event_id = self._create_interview_event(
+            event_date=date.today().isoformat(), event_status="completed"
+        )
+        reminder = (date.today() + timedelta(days=4)).isoformat()
+        response = self.client.post(
+            f"/job/{self.job_id}/timeline/{event_id}/debrief",
+            data={"overall_impression": "positive", "follow_up_date": reminder}
+        )
+        self.assertEqual(response.status_code, 302)
+        with app_module.db() as connection:
+            job = connection.execute(
+                "SELECT follow_up_date FROM jobs WHERE id=?", (self.job_id,)
+            ).fetchone()
+            events = connection.execute(
+                """SELECT event_type, previous_value, new_value
+                   FROM application_events
+                   WHERE job_id=? AND event_type='follow_up_date_changed'""",
+                (self.job_id,)
+            ).fetchall()
+        self.assertEqual(job["follow_up_date"], reminder)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["previous_value"], date.today().isoformat())
+        self.assertEqual(events[0]["new_value"], reminder)
+        dashboard = self.client.get("/").get_data(as_text=True)
+        self.assertIn("Example Employer", dashboard)
+        self.assertIn(reminder, dashboard)
+
+    def test_interview_debrief_follow_up_date_rejects_past_and_invalid_and_blank_preserves_existing(self):
+        event_id = self._create_interview_event(
+            event_date=date.today().isoformat(), event_status="completed"
+        )
+        existing = (date.today() + timedelta(days=6)).isoformat()
+        with app_module.db() as connection:
+            connection.execute(
+                "UPDATE jobs SET follow_up_date=? WHERE id=?",
+                (existing, self.job_id)
+            )
+        base = {"overall_impression": "mixed"}
+        for invalid in ("not-a-date", (date.today() - timedelta(days=1)).isoformat()):
+            response = self.client.post(
+                f"/job/{self.job_id}/timeline/{event_id}/debrief",
+                data={**base, "follow_up_date": invalid}
+            )
+            self.assertEqual(response.status_code, 400)
+        response = self.client.post(
+            f"/job/{self.job_id}/timeline/{event_id}/debrief", data=base
+        )
+        self.assertEqual(response.status_code, 302)
+        with app_module.db() as connection:
+            job = connection.execute(
+                "SELECT follow_up_date FROM jobs WHERE id=?", (self.job_id,)
+            ).fetchone()
+            events = connection.execute(
+                """SELECT COUNT(*) FROM application_events
+                   WHERE job_id=? AND event_type='follow_up_date_changed'""",
+                (self.job_id,)
+            ).fetchone()[0]
+        self.assertEqual(job["follow_up_date"], existing)
+        self.assertEqual(events, 0)
+
     def test_interview_debrief_rejects_scheduled_cancelled_wrong_event_and_invalid_data(self):
         scheduled_id = self._create_interview_event(
             event_date=(date.today() + timedelta(days=1)).isoformat(),
