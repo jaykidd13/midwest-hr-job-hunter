@@ -48,18 +48,20 @@ def db():
 def record_application_event(
     connection, job_id, event_type, title, notes="",
     event_date=None, previous_value=None, new_value=None,
-    event_time=None, event_location=None, event_format=None, contact_id=None
+    event_time=None, event_location=None, event_format=None,
+    contact_id=None, event_status=None
 ):
     connection.execute(
         """INSERT INTO application_events
            (job_id, event_type, title, notes, event_date,
             previous_value, new_value, event_time, event_location,
-            event_format, contact_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            event_format, contact_id, event_status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             job_id, event_type, title, notes or "", event_date or None,
             previous_value, new_value, event_time or None,
-            event_location or None, event_format or None, contact_id
+            event_location or None, event_format or None, contact_id,
+            event_status
         )
     )
 
@@ -148,6 +150,7 @@ def init_db():
             ("event_location", "TEXT"),
             ("event_format", "TEXT"),
             ("contact_id", "INTEGER"),
+            ("event_status", "TEXT"),
         ]:
             if name not in event_columns:
                 c.execute(
@@ -1090,18 +1093,30 @@ def index():
                       e.event_date, e.event_time, e.event_location,
                       e.event_format, c.name AS contact_name,
                       c.role AS contact_role, j.title AS job_title, j.company,
-                      j.application_status
+                      j.application_status,
+                      COALESCE(
+                          e.event_status,
+                          CASE WHEN e.event_date < ? THEN 'completed' ELSE 'scheduled' END
+                      ) AS event_status
                FROM application_events e
                JOIN jobs j ON j.id = e.job_id
                LEFT JOIN job_contacts c
                  ON c.id=e.contact_id AND c.job_id=e.job_id
                WHERE e.event_type IN ('interview', 'phone_screen')
                  AND e.event_date >= ?
+                 AND COALESCE(
+                     e.event_status,
+                     CASE WHEN e.event_date < ? THEN 'completed' ELSE 'scheduled' END
+                 ) = 'scheduled'
                  AND COALESCE(j.application_status, 'Interested')
                      NOT IN ('Rejected', 'Withdrawn')
                ORDER BY e.event_date ASC, e.id ASC
                LIMIT 30""",
-            (date.today().isoformat(),)
+            (
+                date.today().isoformat(),
+                date.today().isoformat(),
+                date.today().isoformat()
+            )
         ).fetchall()
 
     today = date.today()
@@ -2267,7 +2282,14 @@ def detail(job_id):
                       e.previous_value, e.new_value, e.recorded_at, e.id,
                       COALESCE(e.event_date, substr(e.recorded_at, 1, 10)) AS sort_date,
                       e.event_time, e.event_location, e.event_format,
-                      e.contact_id, c.name AS contact_name, c.role AS contact_role
+                      e.contact_id, c.name AS contact_name, c.role AS contact_role,
+                      CASE WHEN e.event_type IN ('interview', 'phone_screen')
+                           THEN COALESCE(
+                               e.event_status,
+                               CASE WHEN e.event_date < date('now')
+                                    THEN 'completed' ELSE 'scheduled' END
+                           )
+                           ELSE NULL END AS event_status
                FROM application_events e
                LEFT JOIN job_contacts c
                  ON c.id=e.contact_id AND c.job_id=e.job_id
@@ -2296,7 +2318,8 @@ def detail(job_id):
                    substr(recorded_at, 1, 10) AS sort_date,
                    NULL AS event_time, NULL AS event_location,
                    NULL AS event_format, NULL AS contact_id,
-                   NULL AS contact_name, NULL AS contact_role
+                   NULL AS contact_name, NULL AS contact_role,
+                   NULL AS event_status
                FROM follow_up_history
                WHERE job_id=?
                ORDER BY sort_date DESC, recorded_at DESC, id DESC
@@ -2388,7 +2411,8 @@ def add_application_timeline_event(job_id):
         record_application_event(
             c, job_id, event_type, title, notes, event_date,
             event_time=event_time, event_location=event_location,
-            event_format=event_format, contact_id=contact_id
+            event_format=event_format, contact_id=contact_id,
+            event_status="scheduled" if event_type in {"interview", "phone_screen"} else None
         )
 
     return redirect(url_for('detail', job_id=job_id) + '#application-timeline')
@@ -2419,6 +2443,47 @@ def validate_job_contact_form():
         "name": name, "role": role, "email": email, "phone": phone,
         "linkedin_url": linkedin_url, "notes": notes
     }, None
+
+
+
+@app.route('/job/<int:job_id>/timeline/<int:event_id>/status', methods=['POST'])
+def update_interview_status(job_id, event_id):
+    requested_status = request.form.get("status", "").strip()
+    if requested_status not in {"completed", "cancelled"}:
+        return "Invalid interview status.", 400
+
+    with db() as c:
+        event = c.execute(
+            """SELECT id, event_type, title, event_date, event_status
+               FROM application_events WHERE id=? AND job_id=?""",
+            (event_id, job_id)
+        ).fetchone()
+        if event is None:
+            return "Interview event not found.", 404
+        if event["event_type"] not in {"interview", "phone_screen"}:
+            return "Only interviews and phone screens have scheduling status.", 400
+        current_status = event["event_status"]
+        if current_status is None:
+            current_status = (
+                "completed"
+                if event["event_date"] and event["event_date"] < date.today().isoformat()
+                else "scheduled"
+            )
+        if current_status != "scheduled":
+            return "Only scheduled interviews can be updated.", 409
+
+        c.execute(
+            "UPDATE application_events SET event_status=? WHERE id=? AND job_id=?",
+            (requested_status, event_id, job_id)
+        )
+        label = "Interview completed" if requested_status == "completed" else "Interview cancelled"
+        record_application_event(
+            c, job_id, "interview_status", label,
+            event["title"], date.today().isoformat(),
+            previous_value=current_status, new_value=requested_status
+        )
+
+    return redirect(url_for("detail", job_id=job_id) + "#application-timeline")
 
 
 @app.route('/job/<int:job_id>/contacts', methods=['POST'])

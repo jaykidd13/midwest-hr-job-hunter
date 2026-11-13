@@ -76,6 +76,116 @@ class ApplicationTimelineTests(unittest.TestCase):
         self.assertIn("First-round interview", page)
         self.assertIn("Meeting with the HR Director.", page)
 
+    def test_interview_creation_defaults_to_scheduled_status(self):
+        self.client.post(
+            f"/job/{self.job_id}/timeline",
+            data={
+                "event_type": "interview",
+                "event_date": (date.today() + timedelta(days=2)).isoformat(),
+                "title": "Upcoming interview"
+            }
+        )
+        with app_module.db() as connection:
+            event = connection.execute(
+                "SELECT event_status FROM application_events WHERE job_id=?",
+                (self.job_id,)
+            ).fetchone()
+        self.assertEqual(event["event_status"], "scheduled")
+
+    def test_interview_can_be_marked_completed_and_removed_from_agenda(self):
+        event_date = (date.today() + timedelta(days=2)).isoformat()
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date, event_status)
+                   VALUES (?, 'interview', 'Final interview', ?, 'scheduled')""",
+                (self.job_id, event_date)
+            )
+            event_id = cursor.lastrowid
+        response = self.client.post(
+            f"/job/{self.job_id}/timeline/{event_id}/status",
+            data={"status": "completed"}
+        )
+        self.assertEqual(response.status_code, 302)
+        with app_module.db() as connection:
+            event = connection.execute(
+                "SELECT event_status FROM application_events WHERE id=?",
+                (event_id,)
+            ).fetchone()
+            audit = connection.execute(
+                """SELECT event_type, previous_value, new_value
+                   FROM application_events WHERE job_id=? ORDER BY id DESC LIMIT 1""",
+                (self.job_id,)
+            ).fetchone()
+        self.assertEqual(event["event_status"], "completed")
+        self.assertEqual(audit["event_type"], "interview_status")
+        self.assertEqual(audit["previous_value"], "scheduled")
+        self.assertEqual(audit["new_value"], "completed")
+        self.assertNotIn("Final interview", self.client.get("/").get_data(as_text=True))
+
+    def test_interview_can_be_cancelled_and_removed_from_agenda(self):
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date, event_status)
+                   VALUES (?, 'phone_screen', 'Recruiter screen', ?, 'scheduled')""",
+                (self.job_id, (date.today() + timedelta(days=3)).isoformat())
+            )
+            event_id = cursor.lastrowid
+        response = self.client.post(
+            f"/job/{self.job_id}/timeline/{event_id}/status",
+            data={"status": "cancelled"}
+        )
+        self.assertEqual(response.status_code, 302)
+        with app_module.db() as connection:
+            event = connection.execute(
+                "SELECT event_status FROM application_events WHERE id=?",
+                (event_id,)
+            ).fetchone()
+        self.assertEqual(event["event_status"], "cancelled")
+        self.assertNotIn("Recruiter screen", self.client.get("/").get_data(as_text=True))
+
+    def test_interview_status_rejects_invalid_actions_wrong_event_types_and_repeat_updates(self):
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date, event_status)
+                   VALUES (?, 'interview', 'Scheduled interview', ?, 'scheduled')""",
+                (self.job_id, (date.today() + timedelta(days=1)).isoformat())
+            )
+            interview_id = cursor.lastrowid
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date)
+                   VALUES (?, 'note', 'General note', ?)""",
+                (self.job_id, date.today().isoformat())
+            )
+            note_id = cursor.lastrowid
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{interview_id}/status",
+            data={"status": "unknown"}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{note_id}/status",
+            data={"status": "completed"}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/99999/status",
+            data={"status": "completed"}
+        ).status_code, 404)
+        self.assertEqual(self.client.post(
+            f"/job/99999/timeline/{interview_id}/status",
+            data={"status": "completed"}
+        ).status_code, 404)
+        self.client.post(
+            f"/job/{self.job_id}/timeline/{interview_id}/status",
+            data={"status": "completed"}
+        )
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{interview_id}/status",
+            data={"status": "cancelled"}
+        ).status_code, 409)
+
     def test_existing_application_events_table_gets_interview_columns(self):
         legacy_path = self.root / "legacy.db"
         connection = sqlite3.connect(legacy_path)
@@ -102,7 +212,8 @@ class ApplicationTimelineTests(unittest.TestCase):
         }
         connection.close()
         self.assertTrue({
-            "event_time", "event_location", "event_format", "contact_id"
+            "event_time", "event_location", "event_format", "contact_id",
+            "event_status"
         }.issubset(columns))
 
     def test_interview_logistics_and_linked_contact_are_saved_and_rendered(self):
