@@ -273,6 +273,33 @@
 </section>
 
 <section id="follow-up" data-dashboard-tab="follow-up" hidden>
+<details class="scorecard-comparison-panel">
+  <summary>
+    <strong>Interview scorecard comparison</strong>
+    <span>{{interview_scorecards|length}} scored roles</span>
+  </summary>
+  <p class="muted">Average ratings from completed interview debriefs. Each interview contributes its average across the categories you rated.</p>
+  <div class="scorecard-comparison-list">
+    {% for item in interview_scorecards %}
+    <article class="scorecard-comparison-item">
+      <div class="scorecard-comparison-top">
+        <div>
+          <strong><a href="/job/{{item.job_id}}#application-timeline">{{item.title}}</a></strong>
+          <span>{{item.company}} · {{item.debrief_count}} {% if item.debrief_count == 1 %}debrief{% else %}debriefs{% endif %}</span>
+        </div>
+        <b>{{'%.1f'|format(item.average_score)}}/5</b>
+      </div>
+      <div class="scorecard-category-grid">
+        {% for label, field in [('Role fit', 'role_fit_score'), ('Manager', 'manager_fit_score'), ('Culture', 'culture_fit_score'), ('Compensation', 'compensation_fit_score'), ('Growth', 'growth_fit_score')] %}
+        <div><span>{{label}}</span><strong>{% if item[field] is not none %}{{'%.1f'|format(item[field])}}/5{% else %}Not rated{% endif %}</strong></div>
+        {% endfor %}
+      </div>
+    </article>
+    {% else %}
+    <p class="muted">No completed interview scorecards have ratings yet. Add ratings from a completed interview on a job's timeline to compare opportunities here.</p>
+    {% endfor %}
+  </div>
+</details>
 <section class="interview-agenda" aria-labelledby="interview-agenda-heading">
   <div class="interview-agenda-heading">
     <div>
