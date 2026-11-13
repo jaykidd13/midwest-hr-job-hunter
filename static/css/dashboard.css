@@ -443,3 +443,14 @@ body#top { max-width:none; margin:0; padding:0; }
 .interview-prep-progress-label strong{color:var(--text)}
 .interview-prep-progress-track{height:6px;margin-top:5px;overflow:hidden;border-radius:999px;background:var(--line)}
 .interview-prep-progress-track span{display:block;height:100%;border-radius:inherit;background:var(--accent,#3569a8)}
+
+.job-search-metrics{margin:14px 0 18px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.job-search-metrics-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:10px}
+.job-search-metrics-heading h2{margin:0;font-size:14px}
+.job-search-metrics-heading span{font-size:11px;color:var(--muted)}
+.job-search-metrics-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.job-search-metric{display:grid;gap:4px;min-width:0;padding:10px;border-radius:8px;background:var(--surface-raised,var(--bg))}
+.job-search-metric strong{font-size:20px;font-weight:750;line-height:1.1;font-variant-numeric:tabular-nums}
+.job-search-metric span{font-size:11px;color:var(--muted)}
+@media(max-width:760px){.job-search-metrics-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:480px){.job-search-metrics{padding:10px}.job-search-metrics-heading{align-items:flex-start;flex-direction:column;gap:3px}.job-search-metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
