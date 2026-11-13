@@ -317,7 +317,10 @@ def main():
                         page.locator("#timeline_event_time").fill("14:30")
                         page.locator("#timeline_event_format").select_option("Video")
                         page.locator("#timeline_event_location").fill("Microsoft Teams")
-                        page.locator("#timeline_contact_id").select_option(index=1)
+                        contact_options = page.locator("#timeline_contact_id option")
+                        page.locator("#timeline_contact_id").select_option(
+                            index=contact_options.count() - 1
+                        )
                         event_title = f"Browser smoke interview {viewport['name']}"
                         page.locator("#timeline_title").fill(event_title)
                         page.locator("#timeline_notes").fill("Timeline entry submitted in browser smoke test.")
