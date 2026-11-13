@@ -393,6 +393,10 @@ ${{'{:,.0f}'.format(job.contract_total_min)}} to ${{'{:,.0f}'.format(job.contrac
             <p><label>What went well?</label><br><textarea name="went_well" rows="3" maxlength="5000">{{debrief.went_well if debrief else ''}}</textarea></p>
             <p><label>Concerns or questions left unanswered</label><br><textarea name="concerns" rows="3" maxlength="5000">{{debrief.concerns if debrief else ''}}</textarea></p>
             <p class="interview-debrief-wide"><label>Next steps and commitments</label><br><textarea name="next_steps" rows="3" maxlength="5000">{{debrief.next_steps if debrief else ''}}</textarea></p>
+            <p class="interview-debrief-wide"><label>Schedule a follow-up reminder (optional)</label><br>
+              <input type="date" name="follow_up_date" value="{{job.follow_up_date or ''}}" min="{{today_date}}">
+              <small class="muted">This adds the date to your dashboard follow-up queue. Leave blank to keep the current reminder unchanged. Use the queue's Mark complete action to clear one.</small>
+            </p>
           </div>
           <button type="submit">Save debrief</button>
         </form>
