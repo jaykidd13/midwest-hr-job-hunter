@@ -67,7 +67,7 @@ class DashboardNewestSortTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
 
         titles = re.findall(
-            r'<b><a href="/job/\d+">([^<]+)</a></b>',
+            r'<h3 class="job-card-title"><a href="/job/\d+">([^<]+)</a></h3>',
             response.get_data(as_text=True)
         )
         self.assertEqual(
