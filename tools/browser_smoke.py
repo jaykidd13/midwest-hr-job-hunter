@@ -117,6 +117,42 @@ def main():
                             )
                             continue
 
+                        nav = page.locator("nav.app-nav")
+                        if nav.count() != 1:
+                            failures.append(
+                                f"{viewport['name']} {path}: expected one shared application navigation"
+                            )
+                        else:
+                            expected_links = {
+                                "Dashboard": "/",
+                                "Employer research": "/regional-employers",
+                                "HR resources": "/hr-resources",
+                                "Resume library": "/resumes",
+                            }
+                            for label, href in expected_links.items():
+                                link = nav.get_by_role("link", name=label, exact=True)
+                                if link.count() != 1 or link.get_attribute("href") != href:
+                                    failures.append(
+                                        f"{viewport['name']} {path}: shared navigation link mismatch for {label}"
+                                    )
+                            expected_active = (
+                                "Employer research" if path == "/regional-employers"
+                                else "HR resources" if path == "/hr-resources"
+                                else "Resume library" if path == "/resumes"
+                                else "Dashboard"
+                            )
+                            active = nav.locator('a[aria-current="page"]')
+                            if active.count() != 1 or active.inner_text().strip() != expected_active:
+                                failures.append(
+                                    f"{viewport['name']} {path}: incorrect active navigation state"
+                                )
+                            if viewport["name"] == "mobile":
+                                nav_box = nav.bounding_box()
+                                if nav_box and nav_box["width"] > viewport["width"]:
+                                    failures.append(
+                                        f"{viewport['name']} {path}: navigation exceeds viewport width"
+                                    )
+
                         if not page.locator("body").inner_text().strip():
                             failures.append(
                                 f"{viewport['name']} {path}: empty page body"
