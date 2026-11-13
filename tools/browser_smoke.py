@@ -114,6 +114,19 @@ def main():
                                 failures.append(
                                     f"{viewport['name']} dashboard: missing application pipeline"
                                 )
+                            followup_panel = page.locator("#follow-up .followup-panel")
+                            if followup_panel.count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: missing follow-up queue"
+                                )
+                            if page.locator("#follow-up .followup-column").count() != 3:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: expected overdue, today, and upcoming follow-up groups"
+                                )
+                            if page.locator("#follow-up .followup-counts span").count() != 3:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: missing follow-up summary counts"
+                                )
                             if page.locator(".pipeline-stage").count() != 7:
                                 failures.append(
                                     f"{viewport['name']} dashboard: expected 7 application pipeline stages"
