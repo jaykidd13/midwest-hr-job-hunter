@@ -404,3 +404,11 @@ body#top { max-width:none; margin:0; padding:0; }
 .interview-agenda-details>span,.interview-agenda-details>p{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .interview-agenda-details>p{margin:3px 0 0;white-space:pre-wrap}
 @media(max-width:560px){.interview-agenda{padding:12px}.interview-agenda-item{grid-template-columns:1fr;gap:5px}.interview-agenda-date{flex-direction:row;align-items:baseline;gap:8px}}
+
+.interview-agenda-meta{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.timeline-scheduling-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.timeline-scheduling-grid p{min-width:0}
+.timeline-scheduling-grid input,.timeline-scheduling-grid select{box-sizing:border-box;width:100%;max-width:100%}
+.timeline-scheduling-wide{grid-column:1/-1}
+.timeline-event-logistics{display:flex;flex-wrap:wrap;gap:5px 12px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+@media(max-width:560px){.timeline-scheduling-grid{grid-template-columns:1fr}.timeline-scheduling-wide{grid-column:auto}}
