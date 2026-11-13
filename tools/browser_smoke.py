@@ -403,15 +403,6 @@ def main():
                                 failures.append(
                                     f"{viewport['name']} job detail: rescheduled interview details not saved"
                                 )
-                        debrief_follow_up = (
-                            date.today() + timedelta(days=3)
-                        ).isoformat()
-                        debrief_form = page.locator(
-                            ".timeline-item:has(.interview-debrief)"
-                        ).filter(has_text=event_title).locator(".interview-debrief")
-                        debrief_form.locator("[name='follow_up_date']").fill(
-                            debrief_follow_up
-                        )
                         prep_panel = page.locator(
                             ".timeline-item:has(.interview-prep)"
                         ).filter(has_text=event_title).locator(".interview-prep")
@@ -481,6 +472,12 @@ def main():
                                 )
                                 debrief.locator("[name='next_steps']").fill(
                                     "Recruiter promised an update next week."
+                                )
+                                debrief_follow_up = (
+                                    date.today() + timedelta(days=3)
+                                ).isoformat()
+                                debrief.locator("[name='follow_up_date']").fill(
+                                    debrief_follow_up
                                 )
                                 with page.expect_response(
                                     lambda response: response.request.method == "POST"
