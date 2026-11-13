@@ -96,6 +96,40 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.assertIn("page_size=10", href)
         self.assertIn("q=Acme", href)
 
+    def test_application_sort_groups_jobs_in_pipeline_order(self):
+        with app_module.db() as conn:
+            conn.executemany(
+                """INSERT INTO jobs
+                   (title, company, location, score, decision, salary_status,
+                    application_status, posted_date)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                [
+                    ("Offer Role", "Employer A", "Ann Arbor, MI", 95,
+                     "strong_match", "ok", "Offer", "2026-11-10"),
+                    ("Applied Role", "Employer B", "Ann Arbor, MI", 95,
+                     "strong_match", "ok", "Applied", "2026-11-10"),
+                    ("Interested Role", "Employer C", "Ann Arbor, MI", 95,
+                     "strong_match", "ok", "Interested", "2026-11-10"),
+                    ("Interview Role", "Employer D", "Ann Arbor, MI", 95,
+                     "strong_match", "ok", "Interviewing", "2026-11-10"),
+                ],
+            )
+
+        response = self.client.get(
+            "/?sort=application&lifecycle=active&page_size=10"
+        )
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        titles = re.findall(
+            r'<h3 class="job-card-title"><a href="/job/\\d+">([^<]+)</a></h3>',
+            page,
+        )
+        self.assertEqual(
+            titles[:4],
+            ["Interested Role", "Applied Role", "Interview Role", "Offer Role"],
+        )
+        self.assertIn('<option value="application" selected>', page)
+
     def test_ajax_status_update_preserves_saved_application_dates(self):
         with app_module.db() as conn:
             job_id = conn.execute(
