@@ -43,3 +43,27 @@ jobs:
 
       - name: Run test suite
         run: python -m unittest discover -s tools -p 'test_*.py' -v
+
+  browser-smoke:
+    name: Browser smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install browser test dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+
+      - name: Run desktop and mobile browser checks
+        run: python tools/browser_smoke.py
