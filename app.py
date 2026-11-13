@@ -867,7 +867,7 @@ def index():
 
     search_query = request.args.get('q', '').strip()
     sort_order = request.args.get('sort', 'recommended')
-    if sort_order not in {'recommended', 'newest', 'salary', 'score', 'location'}:
+    if sort_order not in {'recommended', 'newest', 'salary', 'score', 'location', 'application'}:
         sort_order = 'recommended'
     lifecycle_filter = request.args.get('lifecycle', 'active')
     if lifecycle_filter not in {'active', 'missing', 'inactive', 'stale', 'all'}:
@@ -1113,6 +1113,18 @@ def index():
             return (eligibility, -score, location, age is None, age if age is not None else float('inf'))
         if sort_order == 'location':
             return (eligibility, location, age is None, age if age is not None else float('inf'), -score)
+        if sort_order == 'application':
+            stage_order = {
+                'Interested': 0,
+                'Preparing Application': 1,
+                'Applied': 2,
+                'Interviewing': 3,
+                'Offer': 4,
+                'Rejected': 5,
+                'Withdrawn': 6,
+            }
+            stage = job.get('application_status') or 'Interested'
+            return (stage_order.get(stage, len(stage_order)), eligibility, location, age is None, age if age is not None else float('inf'), -score)
 
         return (
             eligibility,

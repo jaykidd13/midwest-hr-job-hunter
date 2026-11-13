@@ -110,6 +110,28 @@ def main():
                                     f"{viewport['name']} dashboard: expected 2 header actions"
                                 )
 
+                            if page.locator(".pipeline-overview").count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: missing application pipeline"
+                                )
+                            if page.locator(".pipeline-stage").count() != 7:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: expected 7 application pipeline stages"
+                                )
+                            if page.locator('.search-form select[name="sort"] option[value="application"]').count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: missing application-stage sort option"
+                                )
+                            if page.locator(".job-card").count():
+                                if page.locator(".job-salary strong").count() != page.locator(".job-card").count():
+                                    failures.append(
+                                        f"{viewport['name']} dashboard: job cards missing visible compensation"
+                                    )
+                                if page.locator(".job-match-score strong").count() != page.locator(".job-card").count():
+                                    failures.append(
+                                        f"{viewport['name']} dashboard: job cards missing visible match score"
+                                    )
+
                             stage_filter = page.locator(
                                 '.search-form select[name="application"]'
                             )
