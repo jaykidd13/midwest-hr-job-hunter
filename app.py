@@ -1107,6 +1107,59 @@ def index():
             )
         }
 
+
+        applications_sent = c.execute(
+            """SELECT COUNT(*) FROM jobs
+               WHERE application_date IS NOT NULL
+                 AND TRIM(application_date) != ''"""
+        ).fetchone()[0]
+        interviewed_applications = c.execute(
+            """SELECT COUNT(DISTINCT j.id)
+               FROM jobs j
+               JOIN application_events e ON e.job_id=j.id
+               WHERE j.application_date IS NOT NULL
+                 AND TRIM(j.application_date) != ''
+                 AND e.event_type IN ('interview', 'phone_screen')
+                 AND COALESCE(e.event_status, '') != 'cancelled'
+                 AND e.event_date IS NOT NULL
+                 AND date(e.event_date) >= date(j.application_date)"""
+        ).fetchone()[0]
+        offers_received = c.execute(
+            """SELECT COUNT(*) FROM jobs
+               WHERE application_date IS NOT NULL
+                 AND TRIM(application_date) != ''
+                 AND application_status='Offer'"""
+        ).fetchone()[0]
+        average_days_row = c.execute(
+            """WITH first_interviews AS (
+                   SELECT e.job_id, MIN(date(e.event_date)) AS first_interview_date
+                   FROM application_events e
+                   WHERE e.event_type IN ('interview', 'phone_screen')
+                     AND COALESCE(e.event_status, '') != 'cancelled'
+                     AND e.event_date IS NOT NULL
+                   GROUP BY e.job_id
+               )
+               SELECT AVG(
+                   julianday(f.first_interview_date) - julianday(j.application_date)
+               )
+               FROM jobs j
+               JOIN first_interviews f ON f.job_id=j.id
+               WHERE j.application_date IS NOT NULL
+                 AND TRIM(j.application_date) != ''
+                 AND date(j.application_date) IS NOT NULL
+                 AND f.first_interview_date >= date(j.application_date)"""
+        ).fetchone()[0]
+        job_search_metrics = {
+            "applications_sent": applications_sent,
+            "interviewed": interviewed_applications,
+            "offers": offers_received,
+            "interview_rate": round(
+                interviewed_applications * 100 / applications_sent, 1
+            ) if applications_sent else None,
+            "average_days_to_interview": round(average_days_row, 1)
+            if average_days_row is not None else None
+        }
+
         counts = {
             r['decision']: r['n']
             for r in c.execute(
@@ -1438,6 +1491,7 @@ def index():
         'index.html', jobs=jobs, counts=counts,
         salary_counts=salary_counts, selected=decision,
         application_counts=application_counts,
+        job_search_metrics=job_search_metrics,
         selected_application=application_filter,
         follow_up_groups=follow_up_groups,
         follow_up_history=follow_up_history,
