@@ -122,6 +122,23 @@ html { scroll-behavior:smooth; scroll-padding-top:90px; }
   background:var(--surface, #f1f2f4);
 }
 .followup-panel[open] .followup-grid { margin-top:12px; }
+.followup-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.follow-up-action-form { margin:0; }
+.followup-actions button {
+  min-height:32px;
+  padding:5px 9px;
+  border:1px solid var(--line, #d8dde5);
+  border-radius:7px;
+  background:var(--surface, #fff);
+  color:var(--text, #263244);
+  font:inherit;
+  font-size:11px;
+  font-weight:600;
+  cursor:pointer;
+}
+.followup-actions .followup-action-complete { border-color:var(--success-border, #a8d5bd); }
+.followup-actions button:hover { background:var(--surface-soft, #f3f6f8); }
+.followup-actions button:focus-visible { outline:2px solid var(--accent, #3769b1); outline-offset:2px; }
 @media(max-width:600px) {
   .followup-panel > summary { align-items:flex-start; }
   .followup-counts { width:100%; }

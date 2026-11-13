@@ -12,7 +12,7 @@ import sqlite3, csv, io, json
 from contextlib import contextmanager
 from pathlib import Path
 from resume_analysis import analyze_resume_text
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
 from qualification import evaluate_job, extract_description_salary, is_internship_job
 from sources import SOURCE_CATALOG, BLOCKED_DOMAINS, ROLE_SEARCHES
@@ -2236,6 +2236,28 @@ def update_application_tracking(job_id):
     return redirect(f"/job/{job_id}")
 
 
+
+
+@app.route('/job/<int:job_id>/follow-up', methods=['POST'])
+def update_follow_up_action(job_id):
+    action = request.form.get('action', '').strip()
+
+    if action == 'complete':
+        follow_up_date = ''
+    elif action == 'snooze_7':
+        follow_up_date = (date.today() + timedelta(days=7)).isoformat()
+    else:
+        return "Invalid follow-up action.", 400
+
+    with db() as c:
+        cursor = c.execute(
+            'UPDATE jobs SET follow_up_date=? WHERE id=?',
+            (follow_up_date, job_id)
+        )
+        if cursor.rowcount == 0:
+            return "Job not found.", 404
+
+    return redirect('/#follow-up')
 
 
 # ---------------------------------------------------------------------------

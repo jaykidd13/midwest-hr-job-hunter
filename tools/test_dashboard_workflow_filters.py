@@ -2,6 +2,7 @@ import html
 import re
 import tempfile
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -156,6 +157,86 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.assertEqual(row["application_status"], "Interviewing")
         self.assertEqual(row["application_date"], "2026-11-01")
         self.assertEqual(row["follow_up_date"], "2026-11-20")
+
+    def test_follow_up_queue_groups_dates_and_excludes_closed_applications(self):
+        today = date.today()
+        with app_module.db() as conn:
+            conn.execute(
+                "UPDATE jobs SET follow_up_date=? WHERE title='HR Generalist'",
+                ((today - timedelta(days=2)).isoformat(),),
+            )
+            conn.execute(
+                "UPDATE jobs SET follow_up_date=? WHERE title='Recruiter'",
+                (today.isoformat(),),
+            )
+            conn.execute(
+                """UPDATE jobs SET follow_up_date=?, application_status='Rejected'
+                   WHERE title='HR Coordinator'""",
+                ((today + timedelta(days=2)).isoformat(),),
+            )
+
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        queue = page.split('<section id="follow-up"', 1)[1].split("</section>", 1)[0]
+        self.assertIn("Overdue (1)", queue)
+        self.assertIn("Due today (1)", queue)
+        self.assertIn("Upcoming (0)", queue)
+        self.assertIn("HR Generalist", queue)
+        self.assertIn("Recruiter", queue)
+        self.assertNotIn("HR Coordinator", queue)
+        self.assertEqual(queue.count('class="follow-up-action-form"'), 4)
+
+    def test_follow_up_complete_clears_date_without_changing_application_stage(self):
+        with app_module.db() as conn:
+            job_id = conn.execute(
+                "SELECT id FROM jobs WHERE title='HR Generalist'"
+            ).fetchone()["id"]
+
+        response = self.client.post(
+            f"/job/{job_id}/follow-up", data={"action": "complete"}
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/#follow-up")
+
+        with app_module.db() as conn:
+            row = conn.execute(
+                "SELECT follow_up_date, application_status FROM jobs WHERE id=?",
+                (job_id,),
+            ).fetchone()
+        self.assertEqual(row["follow_up_date"], "")
+        self.assertEqual(row["application_status"], "Applied")
+
+    def test_follow_up_snooze_moves_date_seven_days_from_today(self):
+        with app_module.db() as conn:
+            job_id = conn.execute(
+                "SELECT id FROM jobs WHERE title='HR Generalist'"
+            ).fetchone()["id"]
+
+        response = self.client.post(
+            f"/job/{job_id}/follow-up", data={"action": "snooze_7"}
+        )
+        self.assertEqual(response.status_code, 302)
+
+        with app_module.db() as conn:
+            row = conn.execute(
+                "SELECT follow_up_date FROM jobs WHERE id=?", (job_id,)
+            ).fetchone()
+        self.assertEqual(
+            row["follow_up_date"],
+            (date.today() + timedelta(days=7)).isoformat(),
+        )
+
+    def test_follow_up_rejects_unknown_action(self):
+        with app_module.db() as conn:
+            job_id = conn.execute(
+                "SELECT id FROM jobs WHERE title='HR Generalist'"
+            ).fetchone()["id"]
+
+        response = self.client.post(
+            f"/job/{job_id}/follow-up", data={"action": "delete"}
+        )
+        self.assertEqual(response.status_code, 400)
 
 
 if __name__ == "__main__":

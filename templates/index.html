@@ -279,6 +279,16 @@
       <b><a href="/job/{{item.id}}">{{item.title}}</a></b>
       <div>{{item.company}}</div>
       <div class="muted">Due {{item.follow_up_label}} · {{item.application_status or 'Interested'}}</div>
+      <div class="followup-actions">
+        <form method="post" action="/job/{{item.id}}/follow-up" class="follow-up-action-form">
+          <input type="hidden" name="action" value="complete">
+          <button type="submit" class="followup-action-complete">Mark complete</button>
+        </form>
+        <form method="post" action="/job/{{item.id}}/follow-up" class="follow-up-action-form">
+          <input type="hidden" name="action" value="snooze_7">
+          <button type="submit" class="followup-action-snooze">Snooze 7 days</button>
+        </form>
+      </div>
     </div>
     {% else %}
     <p class="muted">Nothing overdue.</p>
@@ -291,6 +301,16 @@
       <b><a href="/job/{{item.id}}">{{item.title}}</a></b>
       <div>{{item.company}}</div>
       <div class="muted">{{item.application_status or 'Interested'}}</div>
+      <div class="followup-actions">
+        <form method="post" action="/job/{{item.id}}/follow-up" class="follow-up-action-form">
+          <input type="hidden" name="action" value="complete">
+          <button type="submit" class="followup-action-complete">Mark complete</button>
+        </form>
+        <form method="post" action="/job/{{item.id}}/follow-up" class="follow-up-action-form">
+          <input type="hidden" name="action" value="snooze_7">
+          <button type="submit" class="followup-action-snooze">Snooze 7 days</button>
+        </form>
+      </div>
     </div>
     {% else %}
     <p class="muted">Nothing due today.</p>
@@ -303,6 +323,16 @@
       <b><a href="/job/{{item.id}}">{{item.title}}</a></b>
       <div>{{item.company}}</div>
       <div class="muted">Due {{item.follow_up_label}} · {{item.application_status or 'Interested'}}</div>
+      <div class="followup-actions">
+        <form method="post" action="/job/{{item.id}}/follow-up" class="follow-up-action-form">
+          <input type="hidden" name="action" value="complete">
+          <button type="submit" class="followup-action-complete">Mark complete</button>
+        </form>
+        <form method="post" action="/job/{{item.id}}/follow-up" class="follow-up-action-form">
+          <input type="hidden" name="action" value="snooze_7">
+          <button type="submit" class="followup-action-snooze">Snooze 7 days</button>
+        </form>
+      </div>
     </div>
     {% else %}
     <p class="muted">No upcoming follow-ups scheduled.</p>
