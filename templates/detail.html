@@ -303,6 +303,17 @@ ${{'{:,.0f}'.format(job.contract_total_min)}} to ${{'{:,.0f}'.format(job.contrac
           {{event.event_date or event.recorded_at[:10]}}
         </time>
       </div>
+      {% if event.event_status %}
+      <p class="timeline-event-status status-{{event.event_status}}">
+        {{event.event_status|capitalize}}
+      </p>
+      {% if event.event_status == 'scheduled' %}
+      <form method="post" action="/job/{{job.id}}/timeline/{{event.id}}/status" class="timeline-status-form">
+        <button type="submit" name="status" value="completed">Mark completed</button>
+        <button type="submit" name="status" value="cancelled" class="secondary-button">Cancel interview</button>
+      </form>
+      {% endif %}
+      {% endif %}
       {% if event.event_time or event.event_format or event.event_location or event.contact_name %}
       <p class="timeline-event-logistics">
         {% if event.event_time %}<span>{{event.event_time}}</span>{% endif %}
