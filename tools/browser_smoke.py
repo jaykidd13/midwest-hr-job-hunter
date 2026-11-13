@@ -187,6 +187,14 @@ def main():
                                 failures.append(
                                     f"{viewport['name']} dashboard: upcoming interview is not visible in agenda"
                                 )
+                            if page.locator(".job-search-metrics").count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: missing job search performance metrics"
+                                )
+                            if page.locator(".job-search-metric").count() != 5:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: expected five job search metrics"
+                                )
                             if page.locator(".pipeline-stage").count() != 7:
                                 failures.append(
                                     f"{viewport['name']} dashboard: expected 7 application pipeline stages"
