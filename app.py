@@ -2,6 +2,7 @@ from flask import Response, request, redirect
 import io
 import hashlib
 import os
+import secrets
 import uuid
 import zipfile
 import csv
@@ -23,7 +24,9 @@ BASE = Path(__file__).resolve().parent
 DB = BASE / 'jobs.db'
 RESUME_STORAGE = BASE / 'private_resumes'
 app = Flask(__name__)
-app.secret_key = 'change-this-local-secret'
+# Use a deployment-provided key when available. The local fallback is
+# intentionally ephemeral so no predictable signing key is shipped in source.
+app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
 MAX_RESUME_BYTES = 10 * 1024 * 1024
 app.config['MAX_CONTENT_LENGTH'] = MAX_RESUME_BYTES + 65536
 
