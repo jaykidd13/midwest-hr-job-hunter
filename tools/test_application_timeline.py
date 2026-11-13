@@ -76,6 +76,115 @@ class ApplicationTimelineTests(unittest.TestCase):
         self.assertIn("First-round interview", page)
         self.assertIn("Meeting with the HR Director.", page)
 
+    def test_scheduled_interview_can_be_rescheduled_and_old_values_are_audited(self):
+        old_date = (date.today() + timedelta(days=2)).isoformat()
+        new_date = (date.today() + timedelta(days=5)).isoformat()
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                "INSERT INTO job_contacts (job_id, name, role) VALUES (?, ?, ?)",
+                (self.job_id, "Avery Recruiter", "Talent Acquisition")
+            )
+            contact_id = cursor.lastrowid
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date, event_time,
+                    event_format, event_location, contact_id, event_status)
+                   VALUES (?, 'interview', 'Panel interview', ?, '10:00',
+                           'Video', 'Teams', ?, 'scheduled')""",
+                (self.job_id, old_date, contact_id)
+            )
+            event_id = cursor.lastrowid
+        response = self.client.post(
+            f"/job/{self.job_id}/timeline/{event_id}/schedule",
+            data={
+                "event_date": new_date, "event_time": "15:30",
+                "event_format": "In person", "event_location": "Main office",
+                "contact_id": str(contact_id)
+            }
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.headers["Location"].endswith(f"#timeline-event-{event_id}"))
+        with app_module.db() as connection:
+            event = connection.execute(
+                "SELECT * FROM application_events WHERE id=?", (event_id,)
+            ).fetchone()
+            audit = connection.execute(
+                """SELECT event_type, previous_value, new_value
+                   FROM application_events WHERE job_id=? AND event_type='interview_rescheduled'""",
+                (self.job_id,)
+            ).fetchone()
+        self.assertEqual(event["event_date"], new_date)
+        self.assertEqual(event["event_time"], "15:30")
+        self.assertEqual(event["event_format"], "In person")
+        self.assertEqual(event["event_location"], "Main office")
+        self.assertEqual(event["contact_id"], contact_id)
+        self.assertEqual(json.loads(audit["previous_value"])["date"], old_date)
+        self.assertEqual(json.loads(audit["new_value"])["date"], new_date)
+        page = self.client.get(f"/job/{self.job_id}").get_data(as_text=True)
+        self.assertIn(new_date, page)
+        self.assertIn("Main office", page)
+
+    def test_reschedule_rejects_invalid_past_foreign_contact_and_closed_events(self):
+        future = (date.today() + timedelta(days=2)).isoformat()
+        past = (date.today() - timedelta(days=1)).isoformat()
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                "INSERT INTO jobs (title, company) VALUES (?, ?)",
+                ("Different Job", "Different Company")
+            )
+            other_job_id = cursor.lastrowid
+            cursor = connection.execute(
+                "INSERT INTO job_contacts (job_id, name) VALUES (?, ?)",
+                (other_job_id, "Foreign Contact")
+            )
+            foreign_contact_id = cursor.lastrowid
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date, event_status)
+                   VALUES (?, 'interview', 'Upcoming interview', ?, 'scheduled')""",
+                (self.job_id, future)
+            )
+            event_id = cursor.lastrowid
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date, event_status)
+                   VALUES (?, 'interview', 'Completed interview', ?, 'completed')""",
+                (self.job_id, future)
+            )
+            completed_id = cursor.lastrowid
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date)
+                   VALUES (?, 'note', 'General note', ?)""",
+                (self.job_id, future)
+            )
+            note_id = cursor.lastrowid
+        valid = {"event_date": future, "event_time": "11:00"}
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{event_id}/schedule",
+            data={**valid, "event_date": past}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{event_id}/schedule",
+            data={**valid, "event_time": "28:99"}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{event_id}/schedule",
+            data={**valid, "contact_id": str(foreign_contact_id)}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{completed_id}/schedule",
+            data=valid
+        ).status_code, 409)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{note_id}/schedule",
+            data=valid
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/99999/timeline/{event_id}/schedule",
+            data=valid
+        ).status_code, 404)
+
     def test_interview_creation_defaults_to_scheduled_status(self):
         self.client.post(
             f"/job/{self.job_id}/timeline",
