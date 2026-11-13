@@ -47,6 +47,19 @@
 <div class="stat"><b>{{ counts.get('review',0) }}</b>Fit Review</div>
 <div class="stat"><b>{{ counts.get('reject',0) }}</b>Rejected</div>
 </div>
+<section class="job-search-metrics" aria-label="Job search performance">
+  <div class="job-search-metrics-heading">
+    <h2>Job search results</h2>
+    <span>Based on applications with a submitted date</span>
+  </div>
+  <div class="job-search-metrics-grid">
+    <div class="job-search-metric"><strong>{{job_search_metrics.applications_sent}}</strong><span>Applications sent</span></div>
+    <div class="job-search-metric"><strong>{{job_search_metrics.interviewed}}</strong><span>Reached interview</span></div>
+    <div class="job-search-metric"><strong>{% if job_search_metrics.interview_rate is not none %}{{ '%.1f'|format(job_search_metrics.interview_rate) }}%{% else %}N/A{% endif %}</strong><span>Interview rate</span></div>
+    <div class="job-search-metric"><strong>{{job_search_metrics.offers}}</strong><span>Offers received</span></div>
+    <div class="job-search-metric"><strong>{% if job_search_metrics.average_days_to_interview is not none %}{{ '%.1f'|format(job_search_metrics.average_days_to_interview) }}{% else %}N/A{% endif %}</strong><span>Days to first interview</span></div>
+  </div>
+</section>
 <div class="muted">{{ salary_counts.get('verify',0) }} salary verification · {{ salary_counts.get('overlap',0) }} salary overlap · {{ lifecycle_counts.stale }} stale · {{ lifecycle_counts.active }} active</div>
 
 <section class="pipeline-overview" aria-label="Application pipeline">
