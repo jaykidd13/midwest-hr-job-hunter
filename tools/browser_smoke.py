@@ -151,6 +151,15 @@ def main():
                                 failures.append(
                                     f"{viewport['name']} dashboard: missing application pipeline"
                                 )
+                            scorecard_panel = page.locator("#follow-up .scorecard-comparison-panel")
+                            if scorecard_panel.count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: missing interview scorecard comparison"
+                                )
+                            if "Interview scorecard comparison" not in scorecard_panel.inner_text():
+                                failures.append(
+                                    f"{viewport['name']} dashboard: scorecard comparison heading is not visible"
+                                )
                             followup_panel = page.locator("#follow-up .followup-panel")
                             if followup_panel.count() != 1:
                                 failures.append(
