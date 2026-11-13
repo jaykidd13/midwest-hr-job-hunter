@@ -389,6 +389,22 @@ ${{'{:,.0f}'.format(job.contract_total_min)}} to ${{'{:,.0f}'.format(job.contrac
               <option value="negative" {% if debrief and debrief.overall_impression == 'negative' %}selected{% endif %}>Negative</option>
             </select>
           </p>
+          <fieldset class="interview-scorecard">
+            <legend>Interview scorecard</legend>
+            <p class="muted">Rate each area from 1 (poor) to 5 (excellent). Leave anything unrated if you do not have enough information.</p>
+            <div class="interview-scorecard-grid">
+              {% for field, label in [('role_fit_score', 'Role fit'), ('manager_fit_score', 'Hiring manager'), ('culture_fit_score', 'Team and culture'), ('compensation_fit_score', 'Compensation'), ('growth_fit_score', 'Growth potential')] %}
+              <label>{{label}}
+                <select name="{{field}}">
+                  <option value="">Not rated</option>
+                  {% for score, score_label in [(1, '1 · Poor'), (2, '2 · Fair'), (3, '3 · Good'), (4, '4 · Very good'), (5, '5 · Excellent')] %}
+                  <option value="{{score}}" {% if debrief and debrief[field] == score %}selected{% endif %}>{{score_label}}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              {% endfor %}
+            </div>
+          </fieldset>
           <div class="interview-debrief-fields">
             <p><label>What went well?</label><br><textarea name="went_well" rows="3" maxlength="5000">{{debrief.went_well if debrief else ''}}</textarea></p>
             <p><label>Concerns or questions left unanswered</label><br><textarea name="concerns" rows="3" maxlength="5000">{{debrief.concerns if debrief else ''}}</textarea></p>
