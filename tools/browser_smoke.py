@@ -200,6 +200,22 @@ def main():
                                 failures.append(
                                     f"{viewport['name']} dashboard: job cards are not grouped in the redesigned list"
                                 )
+                            if page.locator(".job-card").count() < 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: no redesigned job cards are visible"
+                                )
+                            if page.locator(".job-card-main").count() < 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: job decision details are missing"
+                                )
+                            if page.locator(".job-card-stage select").count() < 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: application stage control is missing from job cards"
+                                )
+                            if page.locator(".job-save-form button").count() < 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: save action is missing from job cards"
+                                )
 
                             if page.locator(".pipeline-overview").count() != 1:
                                 failures.append(
@@ -267,7 +283,7 @@ def main():
                                     f"{viewport['name']} dashboard: missing application-stage sort option"
                                 )
                             if page.locator(".job-card").count():
-                                if page.locator(".job-salary strong").count() != page.locator(".job-card").count():
+                                if page.locator(".job-card-compensation strong").count() != page.locator(".job-card").count():
                                     failures.append(
                                         f"{viewport['name']} dashboard: job cards missing visible compensation"
                                     )

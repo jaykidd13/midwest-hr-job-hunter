@@ -190,72 +190,88 @@
 
 <div class="job-list">
 {% for j in jobs %}
-<div class="job">
-<div class="top job-card-top">
-  <div class="job-card-identity">
-    <h3 class="job-card-title"><a href="/job/{{j.id}}">{{j.title}}</a></h3>
-    <p class="job-employer-location"><strong>{{j.company}}</strong><span>{{j.location}}</span></p>
-    <p class="job-location-priority">{{ j.location_label }} · Tier {{ j.location_rank + 1 }}</p>
-    <p class="job-freshness"><b>{{ j.posting_recency_label }}</b>{% if j.posting_age_warning %}<span>{{ j.posting_age_warning }}</span>{% endif %}</p>
+<article class="job job-card" data-job-id="{{j.id}}">
+  <header class="job-card-header">
+    <div class="job-card-identity">
+      <h3 class="job-card-title"><a href="/job/{{j.id}}">{{j.title}}</a></h3>
+      <p class="job-employer-location"><strong>{{j.company}}</strong><span>{{j.location}}</span></p>
+      <div class="job-card-context">
+        <span class="job-location-priority">{{ j.location_label }} location fit</span>
+        <span class="job-freshness"><b>{{ j.posting_recency_label }}</b>{% if j.posting_age_warning %}<em>{{ j.posting_age_warning }}</em>{% endif %}</span>
+        {% if j.posted_date %}<span>Posted {{j.posted_date}}</span>{% endif %}
+        {% if j.source %}<span>Via {{j.source}}</span>{% endif %}
+      </div>
+    </div>
+    <div class="job-card-fit">
+      <div class="job-match-score"><span>Match score</span><strong>{{j.score}}<small>/100</small></strong></div>
+      <span class="tag {% if j.decision in ['strong_match','qualified'] %}good{% elif j.decision in ['review','salary_verification'] %}warn{% else %}bad{% endif %}">{{j.decision.replace('_',' ')}}</span>
+      {% if j.salary_status == 'overlap' %}<span class="tag warn">Salary overlap</span>{% endif %}
+      {% if j.salary_status == 'verify' %}<span class="tag warn">Verify salary</span>{% endif %}
+    </div>
+  </header>
+
+  <div class="job-card-main">
+    <div class="job-card-compensation">
+      <span class="job-field-label">Compensation</span>
+      <strong>{{j.salary or 'Salary undisclosed'}}</strong>
+      <small>{{j.employment_type or 'Employment type unspecified'}}</small>
+    </div>
+    <div class="job-card-eligibility">
+      <span class="job-field-label">Eligibility</span>
+      {% if j.decision == 'reject' or j.eligibility_rank == 2 %}
+      <strong class="eligibility-negative">Does not meet a target requirement</strong>
+      {% elif j.eligibility_rank == 1 %}
+      <strong class="eligibility-caution">Needs verification</strong>
+      {% else %}
+      <strong class="eligibility-positive">Meets current checks</strong>
+      {% endif %}
+      {% if j.gaps_parsed %}
+      <ul class="job-gap-list">{% for gap in j.gaps_parsed %}<li>{{gap}}</li>{% endfor %}</ul>
+      {% endif %}
+    </div>
+    <div class="job-card-stage">
+      <label for="application-status-{{j.id}}">Application stage</label>
+      <form class="inline-status-form" method="post" action="/job/{{j.id}}/application">
+        <select id="application-status-{{j.id}}" name="application_status" aria-label="Application stage for {{j.title}}">
+        {% for status in ['Interested', 'Preparing Application', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] %}
+        <option value="{{status}}" {% if (j.application_status or 'Interested') == status %}selected{% endif %}>{{status}}</option>
+        {% endfor %}
+        </select><span class="status-save-indicator" aria-live="polite"></span>
+      </form>
+    </div>
   </div>
-  <div class="job-card-fit">
-    <div class="job-match-score"><span>Match score</span><strong>{{j.score}}<small>/100</small></strong></div>
-    <span class="tag {% if j.decision in ['strong_match','qualified'] %}good{% elif j.decision in ['review','salary_verification'] %}warn{% else %}bad{% endif %}">{{j.decision.replace('_',' ')}}</span>
-    {% if j.salary_status == 'overlap' %}<span class="tag warn">Salary overlap</span>{% endif %}
-    {% if j.salary_status == 'verify' %}<span class="tag warn">Verify salary</span>{% endif %}
+
+  {% if j.application_date or j.follow_up_date %}
+  <div class="job-tracking-meta">
+    {% if j.application_date %}<span>Applied {{j.application_date}}</span>{% endif %}
+    {% if j.follow_up_date %}<span>Follow-up {{j.follow_up_date}}</span>{% endif %}
   </div>
-</div>
-<div class="job-card-quickfacts">
-  <div class="job-salary">
-    <span>Compensation</span>
-    <strong>{{j.salary or 'Salary undisclosed'}}</strong>
-    <small>{{j.employment_type or 'Employment type unspecified'}}</small>
-  </div>
-  <div class="job-application-stage">
-    <label for="application-status-{{j.id}}">Application stage</label>
-    <form class="inline-status-form" method="post" action="/job/{{j.id}}/application">
-      <select id="application-status-{{j.id}}" name="application_status" aria-label="Application stage for {{j.title}}">
-      {% for status in ['Interested', 'Preparing Application', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] %}
-      <option value="{{status}}" {% if (j.application_status or 'Interested') == status %}selected{% endif %}>{{status}}</option>
-      {% endfor %}
-      </select><span class="status-save-indicator" aria-live="polite"></span>
+  {% endif %}
+
+  <footer class="job-card-footer">
+    <div class="job-card-details">
+      <details class="job-secondary-details"><summary>Listing activity</summary>
+      {% if j.discovery_platform %}
+      <p class="muted"><b>Employer board status:</b>
+      {% if not j.is_active %}Inactive after {{j.missing_scan_count}} missed successful scans
+      {% elif j.missing_scan_count == 1 %}Missing from one successful scan
+      {% else %}Active{% endif %}</p>
+      {% else %}
+      <p class="muted"><b>Listing status:</b> Not linked to an employer board scan</p>
+      {% endif %}
+      </details>
+      <details class="job-secondary-details"><summary>More posting details</summary>
+        <p><b>Date posted:</b> {{j.posted_date or 'Not provided'}} · <b>Origin:</b> {{j.source or 'Not recorded'}}{% if j.source_type %} ({{j.source_type}}){% endif %}</p>
+        {% if j.added_at %}<p class="muted">Added to tracker: {{j.added_at}}</p>{% endif %}
+        {% if j.url %}<a href="{{j.url}}" target="_blank" rel="noopener">Open original posting</a>{% endif %}
+      </details>
+    </div>
+    <form class="job-save-form" method="post" action="/job/{{j.id}}/save">
+      <input type="hidden" name="saved" value="{{ 0 if j.is_saved else 1 }}">
+      <button type="submit">{{ 'Remove from saved' if j.is_saved else 'Save job' }}</button>
     </form>
-  </div>
-</div>
-{% if j.application_date or j.follow_up_date %}
-<div class="job-tracking-meta">
-  {% if j.application_date %}<span>Applied {{j.application_date}}</span>{% endif %}
-  {% if j.follow_up_date %}<span>Follow-up {{j.follow_up_date}}</span>{% endif %}
-</div>
-{% endif %}
-<details class="job-secondary-details"><summary>Listing activity</summary>
-{% if j.discovery_platform %}
-<div class="muted"><b>Employer board status:</b>
-{% if not j.is_active %}Inactive after {{j.missing_scan_count}} missed successful scans
-{% elif j.missing_scan_count == 1 %}Missing from one successful scan
-{% else %}Active{% endif %}
-</div>
-{% else %}
-<div class="muted"><b>Listing status:</b> Not linked to an employer board scan</div>
-{% endif %}
-</details>
-{% if j.decision == 'reject' or j.eligibility_rank == 2 %}
-<p class="tag bad">Fails a target eligibility requirement</p>
-{% if j.gaps_parsed %}<ul class="muted" style="margin:4px 0 0 16px;padding:0;font-size:12px;">{% for gap in j.gaps_parsed %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
-{% elif j.eligibility_rank == 1 %}
-<p class="tag warn">Eligibility needs verification</p>
-{% else %}
-<p class="tag good">Meets current eligibility checks</p>
-{% endif %}
-<details class="job-secondary-details"><summary>Posting details</summary>
-<p><b>Date posted:</b> {{j.posted_date or 'Not provided'}} · <b>Origin:</b> {{j.source or 'Not recorded'}}{% if j.source_type %} ({{j.source_type}}){% endif %}</p>
-{% if j.added_at %}<p class="muted">Added to tracker: {{j.added_at}}</p>{% endif %}
-{% if j.url %}<a href="{{j.url}}" target="_blank" rel="noopener">Original posting</a>{% endif %}</details>
- <form method="post" action="/job/{{j.id}}/save" style="display:inline-block;margin:10px 8px 0 0">
-   <input type="hidden" name="saved" value="{{ 0 if j.is_saved else 1 }}">
-   <button type="submit">{{ 'Remove from saved' if j.is_saved else 'Save job' }}</button>
- </form>
-</div>
+  </footer>
+</article>
 {% else %}
 <p class="empty-job-state">No jobs match this filter. Import a CSV to build your shortlist.</p>
 {% endfor %}

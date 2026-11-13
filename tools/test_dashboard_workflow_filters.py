@@ -75,6 +75,13 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.assertIn('type="search" name="q"', page)
         self.assertIn('<div class="shortlist-heading">', page)
         self.assertIn('<div class="job-list">', page)
+        self.assertIn('class="job-card-main"', page)
+        self.assertIn('class="job-card-compensation"', page)
+        self.assertIn('class="job-card-eligibility"', page)
+        self.assertIn('class="job-card-stage"', page)
+        self.assertIn('Via Employer site', page)
+        self.assertIn('Open original posting', page)
+        self.assertIn('class="job-save-form"', page)
 
     def test_dashboard_compares_interview_scorecards_by_role(self):
         with app_module.db() as connection:
