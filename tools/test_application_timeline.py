@@ -401,7 +401,12 @@ class ApplicationTimelineTests(unittest.TestCase):
             "overall_impression": "positive",
             "went_well": "Clear discussion of employee relations experience.",
             "concerns": "Need clarity on team size.",
-            "next_steps": "Recruiter will follow up next Tuesday."
+            "next_steps": "Recruiter will follow up next Tuesday.",
+            "role_fit_score": "4",
+            "manager_fit_score": "3",
+            "culture_fit_score": "5",
+            "compensation_fit_score": "2",
+            "growth_fit_score": "4"
         }
         response = self.client.post(
             f"/job/{self.job_id}/timeline/{event_id}/debrief", data=payload
@@ -426,6 +431,35 @@ class ApplicationTimelineTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["overall_impression"], "mixed")
         self.assertEqual(rows[0]["next_steps"], "Second round expected.")
+        self.assertEqual(rows[0]["role_fit_score"], 4)
+        self.assertEqual(rows[0]["manager_fit_score"], 3)
+        self.assertEqual(rows[0]["culture_fit_score"], 5)
+
+    def test_existing_interview_debrief_table_gets_scorecard_columns(self):
+        legacy_db = self.root / "legacy_debrief.db"
+        with patch.object(app_module, "DB", legacy_db):
+            with app_module.db() as connection:
+                connection.execute(
+                    """CREATE TABLE interview_debriefs (
+                       id INTEGER PRIMARY KEY AUTOINCREMENT,
+                       job_id INTEGER NOT NULL,
+                       event_id INTEGER NOT NULL UNIQUE,
+                       overall_impression TEXT NOT NULL,
+                       went_well TEXT, concerns TEXT, next_steps TEXT,
+                       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )"""
+                )
+            app_module.init_db()
+            with app_module.db() as connection:
+                columns = {
+                    row["name"] for row in connection.execute(
+                        "PRAGMA table_info(interview_debriefs)"
+                    )
+                }
+        self.assertTrue({
+            "role_fit_score", "manager_fit_score", "culture_fit_score",
+            "compensation_fit_score", "growth_fit_score"
+        }.issubset(columns))
 
     def test_interview_debrief_schedules_follow_up_and_records_timeline_change(self):
         event_id = self._create_interview_event(
@@ -516,6 +550,14 @@ class ApplicationTimelineTests(unittest.TestCase):
         self.assertEqual(self.client.post(
             f"/job/{self.job_id}/timeline/{completed_id}/debrief",
             data={"overall_impression": "invented"}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{completed_id}/debrief",
+            data={**payload, "role_fit_score": "6"}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{completed_id}/debrief",
+            data={**payload, "manager_fit_score": "excellent"}
         ).status_code, 400)
         self.assertEqual(self.client.post(
             f"/job/{self.job_id}/timeline/{completed_id}/debrief",
