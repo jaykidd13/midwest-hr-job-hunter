@@ -457,6 +457,39 @@ def main():
                                     f"{viewport['name']} job detail: completed interview status "
                                     f"not saved (HTTP {response_status}, label={status_label!r})"
                                 )
+                            debrief = page.locator(
+                                ".timeline-item:has(.interview-debrief)"
+                            ).filter(has_text=event_title).locator(".interview-debrief")
+                            if debrief.count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} job detail: completed interview debrief missing"
+                                )
+                            else:
+                                debrief.locator("summary").click()
+                                debrief.locator("[name='overall_impression']").select_option("positive")
+                                debrief.locator("[name='went_well']").fill(
+                                    "Strong examples and clear answers."
+                                )
+                                debrief.locator("[name='next_steps']").fill(
+                                    "Recruiter promised an update next week."
+                                )
+                                with page.expect_response(
+                                    lambda response: response.request.method == "POST"
+                                    and "/debrief" in response.url
+                                ) as debrief_response:
+                                    debrief.locator("button[type='submit']").click()
+                                page.wait_for_load_state("networkidle")
+                                saved_debrief = page.locator(
+                                    ".timeline-item:has(.interview-debrief)"
+                                ).filter(has_text=event_title).locator(".interview-debrief")
+                                saved_went_well = saved_debrief.locator(
+                                    "[name='went_well']"
+                                ).input_value()
+                                if debrief_response.value.status != 302 or saved_went_well != "Strong examples and clear answers.":
+                                    failures.append(
+                                        f"{viewport['name']} job detail: interview debrief not saved "
+                                        f"(HTTP {debrief_response.value.status}, value={saved_went_well!r})"
+                                    )
                         detail_overflow = page.evaluate(
                             "document.documentElement.scrollWidth > "
                             "document.documentElement.clientWidth + 1"

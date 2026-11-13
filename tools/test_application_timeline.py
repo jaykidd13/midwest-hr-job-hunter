@@ -35,6 +35,26 @@ class ApplicationTimelineTests(unittest.TestCase):
             )
             self.job_id = cursor.lastrowid
 
+    def _create_interview_event(self, event_date, event_status):
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date, event_status)
+                   VALUES (?, 'interview', 'Test interview', ?, ?)""",
+                (self.job_id, event_date, event_status)
+            )
+            return cursor.lastrowid
+
+    def _create_timeline_event(self, event_type, title, event_date):
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date)
+                   VALUES (?, ?, ?, ?)""",
+                (self.job_id, event_type, title, event_date)
+            )
+            return cursor.lastrowid
+
     def tearDown(self):
         app_module.app.config["TESTING"] = self.old_testing
         self.db_patch.stop()
@@ -372,6 +392,81 @@ class ApplicationTimelineTests(unittest.TestCase):
                 (self.job_id,)
             ).fetchone()
         self.assertEqual(event["event_status"], "scheduled")
+
+    def test_completed_interview_debrief_saves_and_updates_without_duplicates(self):
+        event_id = self._create_interview_event(
+            event_date=date.today().isoformat(), event_status="completed"
+        )
+        payload = {
+            "overall_impression": "positive",
+            "went_well": "Clear discussion of employee relations experience.",
+            "concerns": "Need clarity on team size.",
+            "next_steps": "Recruiter will follow up next Tuesday."
+        }
+        response = self.client.post(
+            f"/job/{self.job_id}/timeline/{event_id}/debrief", data=payload
+        )
+        self.assertEqual(response.status_code, 302)
+        page = self.client.get(f"/job/{self.job_id}").get_data(as_text=True)
+        self.assertIn("Interview debrief", page)
+        self.assertIn(payload["went_well"], page)
+        self.assertIn(payload["concerns"], page)
+        self.assertIn(payload["next_steps"], page)
+        self.assertIn('value="positive" selected', page)
+
+        updated = {**payload, "overall_impression": "mixed", "next_steps": "Second round expected."}
+        response = self.client.post(
+            f"/job/{self.job_id}/timeline/{event_id}/debrief", data=updated
+        )
+        self.assertEqual(response.status_code, 302)
+        with app_module.db() as connection:
+            rows = connection.execute(
+                "SELECT * FROM interview_debriefs WHERE event_id=?", (event_id,)
+            ).fetchall()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["overall_impression"], "mixed")
+        self.assertEqual(rows[0]["next_steps"], "Second round expected.")
+
+    def test_interview_debrief_rejects_scheduled_cancelled_wrong_event_and_invalid_data(self):
+        scheduled_id = self._create_interview_event(
+            event_date=(date.today() + timedelta(days=1)).isoformat(),
+            event_status="scheduled"
+        )
+        cancelled_id = self._create_interview_event(
+            event_date=date.today().isoformat(), event_status="cancelled"
+        )
+        other_id = self._create_timeline_event(
+            event_type="recruiter_contact", title="Recruiter call",
+            event_date=date.today().isoformat()
+        )
+        completed_id = self._create_interview_event(
+            event_date=date.today().isoformat(), event_status="completed"
+        )
+        payload = {"overall_impression": "positive"}
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{scheduled_id}/debrief", data=payload
+        ).status_code, 409)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{cancelled_id}/debrief", data=payload
+        ).status_code, 409)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{other_id}/debrief", data=payload
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{completed_id}/debrief",
+            data={"overall_impression": "invented"}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{completed_id}/debrief",
+            data={**payload, "went_well": "x" * 5001}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id + 999}/timeline/{completed_id}/debrief",
+            data=payload
+        ).status_code, 404)
+        with app_module.db() as connection:
+            count = connection.execute("SELECT COUNT(*) FROM interview_debriefs").fetchone()[0]
+        self.assertEqual(count, 0)
 
     def test_interview_can_be_marked_completed_and_removed_from_agenda(self):
         event_date = (date.today() + timedelta(days=2)).isoformat()

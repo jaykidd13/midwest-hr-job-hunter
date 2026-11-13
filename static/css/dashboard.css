@@ -454,3 +454,13 @@ body#top { max-width:none; margin:0; padding:0; }
 .job-search-metric span{font-size:11px;color:var(--muted)}
 @media(max-width:760px){.job-search-metrics-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:480px){.job-search-metrics{padding:10px}.job-search-metrics-heading{align-items:flex-start;flex-direction:column;gap:3px}.job-search-metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.interview-debrief{margin-top:9px;font-size:12px}
+.interview-debrief summary{cursor:pointer;font-weight:650}
+.interview-debrief summary span{margin-left:8px;color:var(--muted);font-weight:400}
+.interview-debrief form{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+.interview-debrief-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.interview-debrief-fields p{min-width:0}
+.interview-debrief-fields textarea{box-sizing:border-box;width:100%;max-width:100%;padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit}
+.interview-debrief-wide{grid-column:1/-1}
+@media(max-width:560px){.interview-debrief-fields{grid-template-columns:1fr}.interview-debrief-wide{grid-column:auto}}

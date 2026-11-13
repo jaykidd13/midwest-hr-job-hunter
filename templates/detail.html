@@ -377,6 +377,27 @@ ${{'{:,.0f}'.format(job.contract_total_min)}} to ${{'{:,.0f}'.format(job.contrac
         {% if event.contact_name %}<span>With {{event.contact_name}}{% if event.contact_role %}, {{event.contact_role}}{% endif %}</span>{% endif %}
       </p>
       {% endif %}
+      {% if event.event_type in ['interview', 'phone_screen'] and event.event_status == 'completed' %}
+      {% set debrief = interview_debrief_by_event.get(event.id) %}
+      <details class="interview-debrief" {% if debrief %}open{% endif %}>
+        <summary>Interview debrief{% if debrief and debrief.updated_at %}<span>Updated {{debrief.updated_at[:10]}}</span>{% endif %}</summary>
+        <form method="post" action="/job/{{job.id}}/timeline/{{event.id}}/debrief">
+          <p><label>Overall impression</label><br>
+            <select name="overall_impression" required>
+              <option value="positive" {% if debrief and debrief.overall_impression == 'positive' %}selected{% endif %}>Positive</option>
+              <option value="mixed" {% if debrief and debrief.overall_impression == 'mixed' %}selected{% endif %}>Mixed</option>
+              <option value="negative" {% if debrief and debrief.overall_impression == 'negative' %}selected{% endif %}>Negative</option>
+            </select>
+          </p>
+          <div class="interview-debrief-fields">
+            <p><label>What went well?</label><br><textarea name="went_well" rows="3" maxlength="5000">{{debrief.went_well if debrief else ''}}</textarea></p>
+            <p><label>Concerns or questions left unanswered</label><br><textarea name="concerns" rows="3" maxlength="5000">{{debrief.concerns if debrief else ''}}</textarea></p>
+            <p class="interview-debrief-wide"><label>Next steps and commitments</label><br><textarea name="next_steps" rows="3" maxlength="5000">{{debrief.next_steps if debrief else ''}}</textarea></p>
+          </div>
+          <button type="submit">Save debrief</button>
+        </form>
+      </details>
+      {% endif %}
       {% if event.notes %}<p>{{event.notes}}</p>{% endif %}
       {% if event.previous_value or event.new_value %}
       <p class="timeline-change">
