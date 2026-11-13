@@ -2531,10 +2531,13 @@ def add_application_timeline_event(job_id):
             date.fromisoformat(event_date)
         except ValueError:
             return "Invalid timeline date.", 400
-    if (event_time or event_location or event_format or contact_value) and not event_date:
-        return "Interview details require an event date.", 400
-    if (event_time or event_location or event_format or contact_value) and event_type not in {"interview", "phone_screen"}:
+    has_interview_logistics = bool(event_time or event_location or event_format)
+    if (has_interview_logistics or contact_value) and not event_date:
+        return "Contact or interview details require an event date.", 400
+    if has_interview_logistics and event_type not in {"interview", "phone_screen"}:
         return "Scheduling details can only be added to interviews or phone screens.", 400
+    if contact_value and event_type not in {"interview", "phone_screen", "recruiter_contact"}:
+        return "Contacts can only be linked to interviews, phone screens, or recruiter contact entries.", 400
     if contact_value:
         try:
             contact_id = int(contact_value)
