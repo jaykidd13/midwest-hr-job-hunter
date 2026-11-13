@@ -246,7 +246,7 @@ body#top { max-width:none; margin:0; padding:0; }
   background:rgba(243,245,249,.96); backdrop-filter:blur(12px);
 }
 .dashboard-shell .search-form {
-  display:grid; grid-template-columns:minmax(220px,1fr) auto auto auto;
+  display:grid; grid-template-columns:minmax(220px,1fr) auto auto auto auto auto;
   align-items:end; gap:9px; padding:11px;
 }
 .dashboard-shell .search-form input[type="search"] { min-width:0; }
