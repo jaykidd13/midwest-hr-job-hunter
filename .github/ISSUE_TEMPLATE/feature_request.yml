@@ -1,0 +1,48 @@
+name: Feature request
+description: Propose an improvement or new capability.
+title: "[Feature]: "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: What user problem or workflow limitation does this address?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the desired behavior, not just the implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: area
+    attributes:
+      label: Product area
+      options:
+        - Dashboard and navigation
+        - Job discovery
+        - Qualification and compensation
+        - Application tracking
+        - Employer research
+        - Resume tools
+        - Integrations
+        - Reliability and performance
+        - Accessibility
+        - Developer experience
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Data and automation considerations
+      options:
+        - label: This request does not require submitting job applications automatically.
+        - label: Any external data collection or integration can be implemented with appropriate permissions and source terms.
