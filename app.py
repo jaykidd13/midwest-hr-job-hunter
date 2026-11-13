@@ -247,6 +247,18 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_interview_debriefs_job
             ON interview_debriefs(job_id, event_id)
         """)
+        debrief_columns = {
+            row["name"] for row in c.execute("PRAGMA table_info(interview_debriefs)")
+        }
+        for name in [
+            "role_fit_score", "manager_fit_score", "culture_fit_score",
+            "compensation_fit_score", "growth_fit_score"
+        ]:
+            if name not in debrief_columns:
+                c.execute(
+                    f"ALTER TABLE interview_debriefs ADD COLUMN {name} INTEGER "
+                    f"CHECK ({name} BETWEEN 1 AND 5)"
+                )
         c.execute("""
             CREATE TABLE IF NOT EXISTS resumes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2669,6 +2681,22 @@ def save_interview_debrief(job_id, event_id):
         "concerns": request.form.get("concerns", "").strip(),
         "next_steps": request.form.get("next_steps", "").strip()
     }
+    score_fields = {}
+    for name in (
+        "role_fit_score", "manager_fit_score", "culture_fit_score",
+        "compensation_fit_score", "growth_fit_score"
+    ):
+        raw_score = request.form.get(name, "").strip()
+        if not raw_score:
+            score_fields[name] = None
+            continue
+        try:
+            score = int(raw_score)
+        except ValueError:
+            return "Interview scorecard ratings must be whole numbers from 1 to 5.", 400
+        if score < 1 or score > 5:
+            return "Interview scorecard ratings must be from 1 to 5.", 400
+        score_fields[name] = score
     follow_up_date = request.form.get("follow_up_date", "").strip()
     if follow_up_date:
         try:
@@ -2702,17 +2730,27 @@ def save_interview_debrief(job_id, event_id):
 
         c.execute(
             """INSERT INTO interview_debriefs
-               (job_id, event_id, overall_impression, went_well, concerns, next_steps)
-               VALUES (?, ?, ?, ?, ?, ?)
+               (job_id, event_id, overall_impression, went_well, concerns, next_steps,
+                role_fit_score, manager_fit_score, culture_fit_score,
+                compensation_fit_score, growth_fit_score)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(event_id) DO UPDATE SET
                    overall_impression=excluded.overall_impression,
                    went_well=excluded.went_well,
                    concerns=excluded.concerns,
                    next_steps=excluded.next_steps,
+                   role_fit_score=excluded.role_fit_score,
+                   manager_fit_score=excluded.manager_fit_score,
+                   culture_fit_score=excluded.culture_fit_score,
+                   compensation_fit_score=excluded.compensation_fit_score,
+                   growth_fit_score=excluded.growth_fit_score,
                    updated_at=CURRENT_TIMESTAMP""",
             (
                 job_id, event_id, overall_impression,
-                fields["went_well"], fields["concerns"], fields["next_steps"]
+                fields["went_well"], fields["concerns"], fields["next_steps"],
+                score_fields["role_fit_score"], score_fields["manager_fit_score"],
+                score_fields["culture_fit_score"], score_fields["compensation_fit_score"],
+                score_fields["growth_fit_score"]
             )
         )
         if follow_up_date:
