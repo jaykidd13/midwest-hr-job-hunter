@@ -65,6 +65,52 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.base_patch.stop()
         self.temp.cleanup()
 
+    def test_job_search_performance_metrics_use_submitted_applications_and_non_cancelled_interviews(self):
+        today = date.today()
+        applications = [
+            ("Applied one", "Metrics Employer A", "Applied", (today - timedelta(days=10)).isoformat()),
+            ("Interviewing two", "Metrics Employer B", "Interviewing", (today - timedelta(days=5)).isoformat()),
+            ("Applied three", "Metrics Employer C", "Applied", (today - timedelta(days=8)).isoformat()),
+            ("Offer four", "Metrics Employer D", "Offer", (today - timedelta(days=20)).isoformat()),
+        ]
+        with app_module.db() as connection:
+            job_ids = []
+            for title, company, status, application_date in applications:
+                cursor = connection.execute(
+                    """INSERT INTO jobs
+                       (title, company, application_status, application_date)
+                       VALUES (?, ?, ?, ?)""",
+                    (title, company, status, application_date)
+                )
+                job_ids.append(cursor.lastrowid)
+            connection.executemany(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date, event_status)
+                   VALUES (?, ?, ?, ?, ?)""",
+                [
+                    (job_ids[0], "interview", "Cancelled early interview",
+                     (today - timedelta(days=7)).isoformat(), "cancelled"),
+                    (job_ids[0], "interview", "First completed interview",
+                     (today - timedelta(days=4)).isoformat(), "completed"),
+                    (job_ids[1], "phone_screen", "Upcoming phone screen",
+                     (today + timedelta(days=2)).isoformat(), "scheduled"),
+                    (job_ids[2], "interview", "Before application interview",
+                     (today - timedelta(days=9)).isoformat(), "completed"),
+                    (job_ids[3], "interview", "Offer interview",
+                     (today - timedelta(days=10)).isoformat(), "completed"),
+                ]
+            )
+
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        # The fixture already contains two dated applications, bringing the total to six.
+        self.assertIn("6</strong><span>Applications sent", page)
+        self.assertIn("3</strong><span>Reached interview", page)
+        self.assertIn("50.0%</strong><span>Interview rate", page)
+        self.assertIn("1</strong><span>Offers received", page)
+        self.assertIn("7.7</strong><span>Days to first interview", page)
+
     def test_application_stage_filter_combines_with_search_and_saved_filter(self):
         response = self.client.get(
             "/?application=Applied&q=Acme&saved=1&lifecycle=active&page_size=10"
