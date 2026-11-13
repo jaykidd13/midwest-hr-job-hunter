@@ -48,6 +48,23 @@
 <div class="stat"><b>{{ counts.get('reject',0) }}</b>Rejected</div>
 </div>
 <div class="muted">{{ salary_counts.get('verify',0) }} salary verification · {{ salary_counts.get('overlap',0) }} salary overlap · {{ lifecycle_counts.stale }} stale · {{ lifecycle_counts.active }} active</div>
+
+<section class="pipeline-overview" aria-label="Application pipeline">
+  <div class="pipeline-heading">
+    <h2>Application pipeline</h2>
+    <span>All tracked jobs</span>
+  </div>
+  <div class="pipeline-stages">
+    {% for stage in ['Interested', 'Preparing Application', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] %}
+    <a class="pipeline-stage {% if selected_application == stage %}is-active{% endif %}"
+       href="{{ url_for('index', sort=sort_order, decision=selected or None, application=stage, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size) }}"
+       aria-current="{% if selected_application == stage %}true{% else %}false{% endif %}">
+      <span>{{stage}}</span>
+      <strong>{{application_counts.get(stage, 0)}}</strong>
+    </a>
+    {% endfor %}
+  </div>
+</section>
 <div class="filters" id="saved-job-shortcut"><b>Saved jobs:</b>
 <a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, page_size=page_size) }}">All jobs</a>
 <a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved='1', page_size=page_size) }}">Saved (<span data-saved-count>{{ saved_count }}</span>)</a>
@@ -84,6 +101,8 @@
       <option value="salary" {% if sort_order == 'salary' %}selected{% endif %}>Highest salary</option>
       <option value="score" {% if sort_order == 'score' %}selected{% endif %}>Match score</option>
       <option value="location" {% if sort_order == 'location' %}selected{% endif %}>Location priority</option>
+      <option value="application" {% if sort_order == 'application' %}selected{% endif %}>Application stage</option>
+      <option value="application" {% if sort_order == 'application' %}selected{% endif %}>Application stage</option>
     </select>
   </label>
 
@@ -152,30 +171,37 @@
 
 {% for j in jobs %}
 <div class="job">
-<div class="top">
-<div>
-<b><a href="/job/{{j.id}}">{{j.title}}</a></b>
-<div>{{j.company}} · {{j.location}}</div>
-<div class="muted">Location priority: {{ j.location_label }} · Tier {{ j.location_rank + 1 }}</div>
-<div class="muted"><b>Freshness:</b> {{ j.posting_recency_label }}</div>
-{% if j.posting_age_warning %}
-<div class="muted"><b>{{ j.posting_age_warning }}</b></div>
-{% endif %}
+<div class="top job-card-top">
+  <div class="job-card-identity">
+    <h3 class="job-card-title"><a href="/job/{{j.id}}">{{j.title}}</a></h3>
+    <p class="job-employer-location"><strong>{{j.company}}</strong><span>{{j.location}}</span></p>
+    <p class="job-location-priority">{{ j.location_label }} · Tier {{ j.location_rank + 1 }}</p>
+    <p class="job-freshness"><b>{{ j.posting_recency_label }}</b>{% if j.posting_age_warning %}<span>{{ j.posting_age_warning }}</span>{% endif %}</p>
+  </div>
+  <div class="job-card-fit">
+    <div class="job-match-score"><span>Match score</span><strong>{{j.score}}<small>/100</small></strong></div>
+    <span class="tag {% if j.decision in ['strong_match','qualified'] %}good{% elif j.decision in ['review','salary_verification'] %}warn{% else %}bad{% endif %}">{{j.decision.replace('_',' ')}}</span>
+    {% if j.salary_status == 'overlap' %}<span class="tag warn">Salary overlap</span>{% endif %}
+    {% if j.salary_status == 'verify' %}<span class="tag warn">Verify salary</span>{% endif %}
+  </div>
 </div>
-<div>
-<span class="tag">Score {{j.score}}/100</span>
-<span class="tag {% if j.decision in ['strong_match','qualified'] %}good{% elif j.decision in ['review','salary_verification'] %}warn{% else %}bad{% endif %}">{{j.decision.replace('_',' ')}}</span>
-<form class="inline-status-form" method="post" action="/job/{{j.id}}/application">
-<select name="application_status" aria-label="Application status">
-{% for status in ['Interested', 'Preparing Application', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] %}
-<option value="{{status}}" {% if (j.application_status or 'Interested') == status %}selected{% endif %}>{{status}}</option>
-{% endfor %}
-</select><span class="status-save-indicator" aria-live="polite"></span></form>
-{% if j.salary_status == 'overlap' %}<span class="tag warn">Salary overlap</span>{% endif %}
-{% if j.salary_status == 'verify' %}<span class="tag warn">Verify salary</span>{% endif %}
+<div class="job-card-quickfacts">
+  <div class="job-salary">
+    <span>Compensation</span>
+    <strong>{{j.salary or 'Salary undisclosed'}}</strong>
+    <small>{{j.employment_type or 'Employment type unspecified'}}</small>
+  </div>
+  <div class="job-application-stage">
+    <label for="application-status-{{j.id}}">Application stage</label>
+    <form class="inline-status-form" method="post" action="/job/{{j.id}}/application">
+      <select id="application-status-{{j.id}}" name="application_status" aria-label="Application stage for {{j.title}}">
+      {% for status in ['Interested', 'Preparing Application', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] %}
+      <option value="{{status}}" {% if (j.application_status or 'Interested') == status %}selected{% endif %}>{{status}}</option>
+      {% endfor %}
+      </select><span class="status-save-indicator" aria-live="polite"></span>
+    </form>
+  </div>
 </div>
-</div>
-<p class="job-compensation">{{j.salary or 'Salary undisclosed'}} · {{j.employment_type or 'Employment type unspecified'}}</p>
 {% if j.application_date or j.follow_up_date %}
 <div class="job-tracking-meta">
   {% if j.application_date %}<span>Applied {{j.application_date}}</span>{% endif %}
