@@ -339,6 +339,30 @@
     {% endfor %}
   </div>
 </div>
+
+<section class="followup-history" aria-labelledby="followup-history-heading">
+  <h3 id="followup-history-heading">Recent follow-up activity</h3>
+  {% for item in follow_up_history %}
+  <div class="followup-history-item">
+    <div>
+      {% if item.action == 'completed' %}
+      <strong>Completed</strong>
+      {% else %}
+      <strong>Snoozed 7 days</strong>
+      {% endif %}
+      {% if item.current_job_id %}
+      <a href="/job/{{item.current_job_id}}">{{item.job_title}}</a>
+      {% else %}
+      <span>{{item.job_title}}</span>
+      {% endif %}
+      <div class="muted">{{item.company}} · Due {{item.previous_due_date}}</div>
+    </div>
+    <time datetime="{{item.recorded_at}}">{{item.recorded_at}}</time>
+  </div>
+  {% else %}
+  <p class="muted">Completed and snoozed reminders will appear here.</p>
+  {% endfor %}
+</section>
 </details>
 
 </section>
