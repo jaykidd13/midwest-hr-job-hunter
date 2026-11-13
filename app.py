@@ -1050,6 +1050,20 @@ def index():
                ORDER BY h.recorded_at DESC, h.id DESC
                LIMIT 20"""
         ).fetchall()
+        upcoming_interviews = c.execute(
+            """SELECT e.id, e.job_id, e.event_type, e.title, e.notes,
+                      e.event_date, j.title AS job_title, j.company,
+                      j.application_status
+               FROM application_events e
+               JOIN jobs j ON j.id = e.job_id
+               WHERE e.event_type IN ('interview', 'phone_screen')
+                 AND e.event_date >= ?
+                 AND COALESCE(j.application_status, 'Interested')
+                     NOT IN ('Rejected', 'Withdrawn')
+               ORDER BY e.event_date ASC, e.id ASC
+               LIMIT 30""",
+            (date.today().isoformat(),)
+        ).fetchall()
 
     today = date.today()
     follow_up_groups = {
@@ -1305,6 +1319,7 @@ def index():
         selected_application=application_filter,
         follow_up_groups=follow_up_groups,
         follow_up_history=follow_up_history,
+        upcoming_interviews=upcoming_interviews,
         search_query=search_query,
         sort_order=sort_order,
         page=page,
