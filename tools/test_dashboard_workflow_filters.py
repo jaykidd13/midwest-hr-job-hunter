@@ -65,6 +65,17 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.base_patch.stop()
         self.temp.cleanup()
 
+    def test_dashboard_filters_are_progressively_disclosed_and_search_stays_primary(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        self.assertIn('<details class="dashboard-filter-panel">', page)
+        self.assertIn("<strong>More filters</strong>", page)
+        self.assertIn('class="dashboard-search-area"', page)
+        self.assertIn('type="search" name="q"', page)
+        self.assertIn('<div class="shortlist-heading">', page)
+        self.assertIn('<div class="job-list">', page)
+
     def test_dashboard_compares_interview_scorecards_by_role(self):
         with app_module.db() as connection:
             first_job = connection.execute(
