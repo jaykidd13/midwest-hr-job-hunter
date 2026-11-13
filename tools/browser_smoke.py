@@ -339,6 +339,20 @@ def main():
                                 failures.append(
                                     f"{viewport['name']} job detail: interview logistics or linked contact missing"
                                 )
+                        status_form = event_card.locator(".timeline-status-form")
+                        if status_form.count() != 1:
+                            failures.append(
+                                f"{viewport['name']} job detail: scheduled interview actions missing"
+                            )
+                        else:
+                            status_form.locator("button[value='completed']").click()
+                            page.wait_for_load_state("networkidle")
+                            if page.locator(".timeline-item").filter(
+                                has_text=event_title
+                            ).locator(".timeline-event-status").inner_text() != "Completed":
+                                failures.append(
+                                    f"{viewport['name']} job detail: completed interview status not saved"
+                                )
                         detail_overflow = page.evaluate(
                             "document.documentElement.scrollWidth > "
                             "document.documentElement.clientWidth + 1"
