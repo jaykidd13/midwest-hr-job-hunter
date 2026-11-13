@@ -2205,12 +2205,37 @@ def detail(job_id):
             'SELECT * FROM jobs WHERE id=?', (job_id,)
         ).fetchone()
         events = c.execute(
-            """SELECT * FROM application_events
+            """SELECT event_type, title, notes, event_date,
+                      previous_value, new_value, recorded_at, id
+               FROM application_events
+               WHERE job_id=?
+               UNION ALL
+               SELECT
+                   CASE action
+                       WHEN 'completed' THEN 'follow_up_completed'
+                       ELSE 'follow_up_snoozed'
+                   END AS event_type,
+                   CASE action
+                       WHEN 'completed' THEN 'Follow-up completed'
+                       ELSE 'Follow-up snoozed'
+                   END AS title,
+                   CASE
+                       WHEN new_due_date IS NULL
+                           THEN 'Previous due date: ' || previous_due_date || '. Reminder cleared.'
+                       ELSE 'Previous due date: ' || previous_due_date ||
+                            '. New due date: ' || new_due_date || '.'
+                   END AS notes,
+                   substr(recorded_at, 1, 10) AS event_date,
+                   previous_due_date AS previous_value,
+                   new_due_date AS new_value,
+                   recorded_at,
+                   id
+               FROM follow_up_history
                WHERE job_id=?
                ORDER BY COALESCE(event_date, substr(recorded_at, 1, 10)) DESC,
                         recorded_at DESC, id DESC
                LIMIT 100""",
-            (job_id,)
+            (job_id, job_id)
         ).fetchall()
     if not job:
         return 'Job not found', 404
