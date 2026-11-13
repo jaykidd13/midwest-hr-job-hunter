@@ -1,3 +1,4 @@
+import html
 import re
 import tempfile
 import unittest
@@ -77,6 +78,23 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.assertIn('<option value="Applied" selected>', page)
         self.assertIn("Applied 2026-11-01", page)
         self.assertIn("Follow-up 2026-11-20", page)
+
+    def test_filter_links_preserve_active_search_and_pagination_settings(self):
+        response = self.client.get(
+            "/?decision=strong_match&saved=1&lifecycle=active&q=Acme&page_size=10"
+        )
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        match = re.search(
+            r'<a href="([^"]*decision=strong_match[^"]*)">Strong Match</a>',
+            page,
+        )
+        self.assertIsNotNone(match)
+        href = html.unescape(match.group(1))
+        self.assertIn("saved=1", href)
+        self.assertIn("lifecycle=active", href)
+        self.assertIn("page_size=10", href)
+        self.assertIn("q=Acme", href)
 
     def test_ajax_status_update_preserves_saved_application_dates(self):
         with app_module.db() as conn:
