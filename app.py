@@ -2513,7 +2513,8 @@ def detail(job_id):
         application_events=events, job_contacts=contacts,
         interview_prep_by_event=interview_prep_by_event,
         interview_prep_checklist=INTERVIEW_PREP_CHECKLIST,
-        interview_debrief_by_event=interview_debrief_by_event
+        interview_debrief_by_event=interview_debrief_by_event,
+        today_date=date.today().isoformat()
     )
 
 
@@ -2668,6 +2669,14 @@ def save_interview_debrief(job_id, event_id):
         "concerns": request.form.get("concerns", "").strip(),
         "next_steps": request.form.get("next_steps", "").strip()
     }
+    follow_up_date = request.form.get("follow_up_date", "").strip()
+    if follow_up_date:
+        try:
+            parsed_follow_up_date = date.fromisoformat(follow_up_date)
+        except ValueError:
+            return "Enter a valid follow-up date.", 400
+        if parsed_follow_up_date < date.today():
+            return "A follow-up reminder cannot be scheduled in the past.", 400
     if any(len(value) > 5000 for value in fields.values()):
         return "Interview debrief fields must be 5,000 characters or fewer.", 400
 
@@ -2706,6 +2715,25 @@ def save_interview_debrief(job_id, event_id):
                 fields["went_well"], fields["concerns"], fields["next_steps"]
             )
         )
+        if follow_up_date:
+            job = c.execute(
+                "SELECT follow_up_date FROM jobs WHERE id=?", (job_id,)
+            ).fetchone()
+            if job is None:
+                return "Job not found.", 404
+            previous_follow_up_date = (job["follow_up_date"] or "").strip()
+            if previous_follow_up_date != follow_up_date:
+                c.execute(
+                    "UPDATE jobs SET follow_up_date=? WHERE id=?",
+                    (follow_up_date, job_id)
+                )
+                record_application_event(
+                    c, job_id, "follow_up_date_changed",
+                    "Follow-up date updated",
+                    f"{previous_follow_up_date or 'Not set'} -> {follow_up_date}",
+                    follow_up_date,
+                    previous_follow_up_date or None, follow_up_date
+                )
 
     return redirect(url_for("detail", job_id=job_id) + f"#timeline-event-{event_id}")
 
