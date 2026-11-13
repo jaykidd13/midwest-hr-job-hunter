@@ -77,6 +77,113 @@ class ApplicationTimelineTests(unittest.TestCase):
         self.assertIn("First-round interview", page)
         self.assertIn("Meeting with the HR Director.", page)
 
+    def test_interview_preparation_saves_notes_and_checklist(self):
+        event_date = (date.today() + timedelta(days=3)).isoformat()
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date, event_status)
+                   VALUES (?, 'interview', 'Hiring manager interview', ?, 'scheduled')""",
+                (self.job_id, event_date)
+            )
+            event_id = cursor.lastrowid
+        response = self.client.post(
+            f"/job/{self.job_id}/timeline/{event_id}/prep",
+            data={
+                "company_research": "Expanding its Michigan operations.",
+                "talking_points": "Built recruiting processes at TAC.",
+                "star_examples": "Reduced time-to-hire from 37.6 to 9.9 days.",
+                "questions_to_ask": "What are the first 90-day priorities?",
+                "compensation_notes": "Target range discussed during screening.",
+                "completed_tasks": ["company_research", "star_examples", "questions"]
+            }
+        )
+        self.assertEqual(response.status_code, 302)
+        with app_module.db() as connection:
+            prep = connection.execute(
+                "SELECT * FROM interview_preparations WHERE event_id=?",
+                (event_id,)
+            ).fetchone()
+        self.assertEqual(prep["company_research"], "Expanding its Michigan operations.")
+        self.assertEqual(prep["talking_points"], "Built recruiting processes at TAC.")
+        self.assertEqual(
+            json.loads(prep["completed_tasks"]),
+            ["company_research", "questions", "star_examples"]
+        )
+        page = self.client.get(f"/job/{self.job_id}").get_data(as_text=True)
+        self.assertIn("Expanding its Michigan operations.", page)
+        self.assertIn("Prepare relevant examples and accomplishments", page)
+
+    def test_interview_preparation_updates_existing_record_without_duplicates(self):
+        event_date = (date.today() + timedelta(days=3)).isoformat()
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date, event_status)
+                   VALUES (?, 'phone_screen', 'Recruiter screen', ?, 'scheduled')""",
+                (self.job_id, event_date)
+            )
+            event_id = cursor.lastrowid
+        url = f"/job/{self.job_id}/timeline/{event_id}/prep"
+        self.client.post(url, data={"company_research": "First version"})
+        self.client.post(url, data={"company_research": "Updated version"})
+        with app_module.db() as connection:
+            rows = connection.execute(
+                "SELECT company_research FROM interview_preparations WHERE event_id=?",
+                (event_id,)
+            ).fetchall()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["company_research"], "Updated version")
+
+    def test_interview_preparation_rejects_invalid_checklist_and_closed_or_wrong_events(self):
+        event_date = (date.today() + timedelta(days=3)).isoformat()
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date, event_status)
+                   VALUES (?, 'interview', 'Scheduled interview', ?, 'scheduled')""",
+                (self.job_id, event_date)
+            )
+            scheduled_id = cursor.lastrowid
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date, event_status)
+                   VALUES (?, 'interview', 'Completed interview', ?, 'completed')""",
+                (self.job_id, event_date)
+            )
+            completed_id = cursor.lastrowid
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date)
+                   VALUES (?, 'note', 'General note', ?)""",
+                (self.job_id, event_date)
+            )
+            note_id = cursor.lastrowid
+        url = f"/job/{self.job_id}/timeline/{scheduled_id}/prep"
+        self.assertEqual(self.client.post(
+            url, data={"company_research": "x" * 5001}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            url, data={"completed_tasks": ["not-a-checklist-item"]}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{completed_id}/prep",
+            data={"company_research": "No longer editable"}
+        ).status_code, 409)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/{note_id}/prep",
+            data={"company_research": "Not an interview"}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline/99999/prep",
+            data={"company_research": "Missing event"}
+        ).status_code, 404)
+        with app_module.db() as connection:
+            total = connection.execute(
+                "SELECT COUNT(*) AS total FROM interview_preparations"
+            ).fetchone()["total"]
+        self.assertEqual(total, 0)
+
     def test_scheduled_interview_can_be_rescheduled_and_old_values_are_audited(self):
         old_date = (date.today() + timedelta(days=2)).isoformat()
         new_date = (date.today() + timedelta(days=5)).isoformat()

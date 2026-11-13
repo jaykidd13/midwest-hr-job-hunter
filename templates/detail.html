@@ -344,6 +344,28 @@ ${{'{:,.0f}'.format(job.contract_total_min)}} to ${{'{:,.0f}'.format(job.contrac
           <button type="submit">Save schedule</button>
         </form>
       </details>
+      {% if event.event_status == 'scheduled' %}
+      {% set preparation = interview_prep_by_event.get(event.id) %}
+      <details class="interview-prep">
+        <summary>Interview preparation{% if preparation and preparation.updated_at %}<span>Updated {{preparation.updated_at[:10]}}</span>{% endif %}</summary>
+        <form method="post" action="/job/{{job.id}}/timeline/{{event.id}}/prep">
+          <div class="interview-prep-fields">
+            <p><label>Company research</label><br><textarea name="company_research" rows="3" maxlength="5000" placeholder="Recent news, products, customers, leadership, and culture">{{preparation.company_research if preparation else ''}}</textarea></p>
+            <p><label>Role-specific talking points</label><br><textarea name="talking_points" rows="3" maxlength="5000" placeholder="Why your experience fits this role">{{preparation.talking_points if preparation else ''}}</textarea></p>
+            <p><label>Examples and accomplishments</label><br><textarea name="star_examples" rows="3" maxlength="5000" placeholder="Specific situations, actions, and results to discuss">{{preparation.star_examples if preparation else ''}}</textarea></p>
+            <p><label>Questions for the interviewer</label><br><textarea name="questions_to_ask" rows="3" maxlength="5000" placeholder="Team, expectations, priorities, and next steps">{{preparation.questions_to_ask if preparation else ''}}</textarea></p>
+            <p class="interview-prep-wide"><label>Compensation and availability notes</label><br><textarea name="compensation_notes" rows="2" maxlength="5000" placeholder="Salary range, schedule, notice period, and constraints">{{preparation.compensation_notes if preparation else ''}}</textarea></p>
+          </div>
+          <fieldset class="interview-prep-checklist">
+            <legend>Preparation checklist</legend>
+            {% for task in interview_prep_checklist %}
+            <label><input type="checkbox" name="completed_tasks" value="{{task.id}}" {% if preparation and task.id in preparation.completed_tasks %}checked{% endif %}> {{task.label}}</label>
+            {% endfor %}
+          </fieldset>
+          <button type="submit">Save preparation</button>
+        </form>
+      </details>
+      {% endif %}
       {% endif %}
       {% endif %}
       {% if event.event_time or event.event_format or event.event_location or event.contact_name %}

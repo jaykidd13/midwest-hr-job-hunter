@@ -423,3 +423,17 @@ body#top { max-width:none; margin:0; padding:0; }
 .interview-schedule-edit summary{cursor:pointer;font-weight:650}
 .interview-schedule-edit form{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
 .interview-agenda-edit{display:inline-block;margin-top:8px;font-size:12px;font-weight:650}
+
+.interview-prep{margin-top:9px;font-size:12px}
+.interview-prep summary{cursor:pointer;font-weight:650}
+.interview-prep summary span{margin-left:8px;color:var(--muted);font-weight:400}
+.interview-prep form{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+.interview-prep-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.interview-prep-fields p{min-width:0}
+.interview-prep-fields textarea{box-sizing:border-box;width:100%;max-width:100%;padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit}
+.interview-prep-wide{grid-column:1/-1}
+.interview-prep-checklist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:8px}
+.interview-prep-checklist legend{font-weight:650;padding:0 5px}
+.interview-prep-checklist label{display:flex;align-items:flex-start;gap:7px}
+.interview-prep-checklist input{margin-top:2px}
+@media(max-width:560px){.interview-prep-fields{grid-template-columns:1fr}.interview-prep-wide{grid-column:auto}.interview-prep-checklist{grid-template-columns:1fr}}

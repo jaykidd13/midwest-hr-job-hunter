@@ -28,6 +28,35 @@ app = Flask(__name__)
 # intentionally ephemeral so no predictable signing key is shipped in source.
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
 MAX_RESUME_BYTES = 10 * 1024 * 1024
+INTERVIEW_PREP_CHECKLIST = [
+    {
+        "id": "company_research",
+        "label": "Research the employer and recent news"
+    },
+    {
+        "id": "role_review",
+        "label": "Review the job description and requirements"
+    },
+    {
+        "id": "star_examples",
+        "label": "Prepare relevant examples and accomplishments"
+    },
+    {
+        "id": "questions",
+        "label": "Prepare questions for the interviewer"
+    },
+    {
+        "id": "logistics",
+        "label": "Confirm the time, location, and interviewer"
+    },
+    {
+        "id": "technology",
+        "label": "Test video, phone, or travel arrangements"
+    }
+]
+INTERVIEW_PREP_TASK_IDS = {item["id"] for item in INTERVIEW_PREP_CHECKLIST}
+
+
 app.config['MAX_CONTENT_LENGTH'] = MAX_RESUME_BYTES + 65536
 
 
@@ -184,6 +213,24 @@ def init_db():
             ON follow_up_history(recorded_at DESC, id DESC)
         """)
 
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS interview_preparations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id INTEGER NOT NULL,
+                event_id INTEGER NOT NULL UNIQUE,
+                company_research TEXT,
+                talking_points TEXT,
+                star_examples TEXT,
+                questions_to_ask TEXT,
+                compensation_notes TEXT,
+                completed_tasks TEXT NOT NULL DEFAULT '[]',
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        c.execute("""
+            CREATE INDEX IF NOT EXISTS idx_interview_preparations_job
+            ON interview_preparations(job_id, event_id)
+        """)
         c.execute("""
             CREATE TABLE IF NOT EXISTS resumes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2326,8 +2373,27 @@ def detail(job_id):
                LIMIT 100""",
             (job_id, job_id)
         ).fetchall()
+        preparation_rows = c.execute(
+            "SELECT * FROM interview_preparations WHERE job_id=?",
+            (job_id,)
+        ).fetchall()
     if not job:
         return 'Job not found', 404
+
+    interview_prep_by_event = {}
+    for row in preparation_rows:
+        preparation = dict(row)
+        try:
+            completed_tasks = json.loads(preparation.get("completed_tasks") or "[]")
+        except (TypeError, ValueError):
+            completed_tasks = []
+        if not isinstance(completed_tasks, list):
+            completed_tasks = []
+        preparation["completed_tasks"] = [
+            task_id for task_id in completed_tasks
+            if task_id in INTERVIEW_PREP_TASK_IDS
+        ]
+        interview_prep_by_event[preparation["event_id"]] = preparation
 
     def evaluation_items(raw):
         try:
@@ -2345,7 +2411,9 @@ def detail(job_id):
     gaps = evaluation_items(job['gaps'])
     return render_template(
         'detail.html', job=job, reasons=reasons, gaps=gaps,
-        application_events=events, job_contacts=contacts
+        application_events=events, job_contacts=contacts,
+        interview_prep_by_event=interview_prep_by_event,
+        interview_prep_checklist=INTERVIEW_PREP_CHECKLIST
     )
 
 
@@ -2485,6 +2553,68 @@ def update_interview_status(job_id, event_id):
 
     return redirect(url_for("detail", job_id=job_id) + "#application-timeline")
 
+
+
+
+@app.route('/job/<int:job_id>/timeline/<int:event_id>/prep', methods=['POST'])
+def save_interview_preparation(job_id, event_id):
+    fields = {
+        "company_research": request.form.get("company_research", "").strip(),
+        "talking_points": request.form.get("talking_points", "").strip(),
+        "star_examples": request.form.get("star_examples", "").strip(),
+        "questions_to_ask": request.form.get("questions_to_ask", "").strip(),
+        "compensation_notes": request.form.get("compensation_notes", "").strip()
+    }
+    if any(len(value) > 5000 for value in fields.values()):
+        return "Interview preparation fields must be 5,000 characters or fewer.", 400
+    completed_tasks = request.form.getlist("completed_tasks")
+    if not set(completed_tasks).issubset(INTERVIEW_PREP_TASK_IDS):
+        return "Invalid interview preparation checklist item.", 400
+    checklist_json = json.dumps(sorted(set(completed_tasks)))
+
+    with db() as c:
+        event = c.execute(
+            """SELECT event_type, event_date, event_status
+               FROM application_events WHERE id=? AND job_id=?""",
+            (event_id, job_id)
+        ).fetchone()
+        if event is None:
+            return "Interview event not found.", 404
+        if event["event_type"] not in {"interview", "phone_screen"}:
+            return "Preparation notes can only be saved for interviews or phone screens.", 400
+        current_status = event["event_status"]
+        if current_status is None:
+            current_status = (
+                "completed"
+                if event["event_date"] and event["event_date"] < date.today().isoformat()
+                else "scheduled"
+            )
+        if current_status != "scheduled":
+            return "Preparation notes can only be updated for scheduled interviews.", 409
+
+        c.execute(
+            """INSERT INTO interview_preparations
+               (job_id, event_id, company_research, talking_points,
+                star_examples, questions_to_ask, compensation_notes,
+                completed_tasks)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(event_id) DO UPDATE SET
+                   company_research=excluded.company_research,
+                   talking_points=excluded.talking_points,
+                   star_examples=excluded.star_examples,
+                   questions_to_ask=excluded.questions_to_ask,
+                   compensation_notes=excluded.compensation_notes,
+                   completed_tasks=excluded.completed_tasks,
+                   updated_at=CURRENT_TIMESTAMP""",
+            (
+                job_id, event_id, fields["company_research"],
+                fields["talking_points"], fields["star_examples"],
+                fields["questions_to_ask"], fields["compensation_notes"],
+                checklist_json
+            )
+        )
+
+    return redirect(url_for("detail", job_id=job_id) + f"#timeline-event-{event_id}")
 
 
 @app.route('/job/<int:job_id>/timeline/<int:event_id>/schedule', methods=['POST'])
