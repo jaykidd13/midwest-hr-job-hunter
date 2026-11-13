@@ -386,6 +386,28 @@ body#top { max-width:none; margin:0; padding:0; }
 }
 
 
+/* Interview scorecard comparison */
+.scorecard-comparison-panel{margin:0 0 16px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.scorecard-comparison-panel>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none}
+.scorecard-comparison-panel>summary::-webkit-details-marker{display:none}
+.scorecard-comparison-panel>summary:after{content:"＋";color:var(--muted);font-size:1.1rem}
+.scorecard-comparison-panel[open]>summary:after{content:"−"}
+.scorecard-comparison-panel>summary span{color:var(--muted);font-size:11px}
+.scorecard-comparison-panel>p{margin:8px 0 12px;font-size:12px}
+.scorecard-comparison-list{display:grid;gap:9px}
+.scorecard-comparison-item{padding:11px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft)}
+.scorecard-comparison-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.scorecard-comparison-top>div{display:grid;gap:3px;min-width:0}
+.scorecard-comparison-top a{color:#1d3d73;text-decoration:none;overflow-wrap:anywhere}
+.scorecard-comparison-top a:hover{text-decoration:underline}
+.scorecard-comparison-top span{color:var(--muted);font-size:11px}
+.scorecard-comparison-top>b{flex:0 0 auto;font-size:18px;font-variant-numeric:tabular-nums}
+.scorecard-category-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-top:10px}
+.scorecard-category-grid>div{display:grid;gap:3px;min-width:0;padding:7px;border-radius:7px;background:var(--surface)}
+.scorecard-category-grid span{color:var(--muted);font-size:10px}
+.scorecard-category-grid strong{font-size:12px;overflow-wrap:anywhere}
+@media(max-width:560px){.scorecard-comparison-panel{padding:11px}.scorecard-category-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.scorecard-comparison-top>b{font-size:16px}}
+
 /* Upcoming interview agenda */
 .interview-agenda{margin:0 0 18px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .interview-agenda-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
