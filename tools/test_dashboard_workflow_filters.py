@@ -238,6 +238,12 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         )
         self.assertEqual(completed.status_code, 302)
 
+        with app_module.db() as conn:
+            conn.execute(
+                "UPDATE jobs SET follow_up_date=? WHERE id=?",
+                (date.today().isoformat(), job_id),
+            )
+
         snoozed = self.client.post(
             f"/job/{job_id}/follow-up", data={"action": "snooze_7"}
         )
@@ -259,7 +265,9 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.assertEqual(events[0]["previous_due_date"], "2026-11-20")
         self.assertIsNone(events[0]["new_due_date"])
         self.assertEqual(events[1]["action"], "snoozed")
-        self.assertEqual(events[1]["previous_due_date"], "")
+        self.assertEqual(
+            events[1]["previous_due_date"], date.today().isoformat()
+        )
         self.assertEqual(
             events[1]["new_due_date"],
             (date.today() + timedelta(days=7)).isoformat(),
