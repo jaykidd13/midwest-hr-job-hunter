@@ -1,0 +1,157 @@
+import sqlite3
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest.mock import patch
+
+import app as app_module
+
+
+class ApplicationTimelineTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.base_patch = patch.object(app_module, "BASE", self.root)
+        self.db_patch = patch.object(app_module, "DB", self.root / "test.db")
+        self.base_patch.start()
+        self.db_patch.start()
+        app_module.init_db()
+        self.old_testing = app_module.app.config.get("TESTING")
+        app_module.app.config.update(TESTING=True)
+        self.client = app_module.app.test_client()
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO jobs
+                   (title, company, location, score, decision, salary_status,
+                    application_status, follow_up_date)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    "HR Generalist", "Example Employer", "Michigan",
+                    85, "strong_match", "pass", "Interested",
+                    date.today().isoformat()
+                )
+            )
+            self.job_id = cursor.lastrowid
+
+    def tearDown(self):
+        app_module.app.config["TESTING"] = self.old_testing
+        self.db_patch.stop()
+        self.base_patch.stop()
+        self.temp.cleanup()
+
+    def test_detail_page_renders_timeline_form_and_empty_state(self):
+        response = self.client.get(f"/job/{self.job_id}")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn('id="application-timeline"', html)
+        self.assertIn('action="/job/%s/timeline"' % self.job_id, html)
+        self.assertIn("Phone screen", html)
+        self.assertIn("Interview", html)
+        self.assertIn("Application activity will appear here", html)
+
+    def test_manual_interview_event_is_saved_and_rendered(self):
+        response = self.client.post(
+            f"/job/{self.job_id}/timeline",
+            data={
+                "event_type": "interview",
+                "event_date": "2026-11-18",
+                "title": "First-round interview",
+                "notes": "Meeting with the HR Director. Discuss recruiting needs."
+            }
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.headers["Location"].endswith("#application-timeline"))
+
+        with app_module.db() as connection:
+            event = connection.execute(
+                "SELECT * FROM application_events WHERE job_id=?",
+                (self.job_id,)
+            ).fetchone()
+        self.assertEqual(event["event_type"], "interview")
+        self.assertEqual(event["event_date"], "2026-11-18")
+        self.assertEqual(event["title"], "First-round interview")
+
+        page = self.client.get(f"/job/{self.job_id}").get_data(as_text=True)
+        self.assertIn("First-round interview", page)
+        self.assertIn("Meeting with the HR Director.", page)
+
+    def test_application_stage_change_is_recorded_only_when_changed(self):
+        for _ in range(2):
+            response = self.client.post(
+                f"/job/{self.job_id}/application",
+                data={
+                    "application_status": "Applied",
+                    "application_date": "2026-11-13",
+                    "follow_up_date": "",
+                    "application_notes": ""
+                }
+            )
+            self.assertEqual(response.status_code, 302)
+
+        with app_module.db() as connection:
+            events = connection.execute(
+                """SELECT event_type, previous_value, new_value
+                   FROM application_events WHERE job_id=?
+                   ORDER BY id""",
+                (self.job_id,)
+            ).fetchall()
+        status_events = [event for event in events if event["event_type"] == "status_changed"]
+        application_date_events = [
+            event for event in events if event["event_type"] == "application_date_changed"
+        ]
+        self.assertEqual(len(status_events), 1)
+        self.assertEqual(status_events[0]["previous_value"], "Interested")
+        self.assertEqual(status_events[0]["new_value"], "Applied")
+        self.assertEqual(len(application_date_events), 1)
+
+    def test_follow_up_completion_also_enters_application_timeline(self):
+        response = self.client.post(
+            f"/job/{self.job_id}/follow-up",
+            data={"action": "complete"}
+        )
+        self.assertEqual(response.status_code, 302)
+        with app_module.db() as connection:
+            event = connection.execute(
+                """SELECT event_type, previous_value, new_value
+                   FROM application_events WHERE job_id=?""",
+                (self.job_id,)
+            ).fetchone()
+        self.assertEqual(event["event_type"], "follow_up_completed")
+        self.assertEqual(event["previous_value"], date.today().isoformat())
+        self.assertIsNone(event["new_value"])
+
+    def test_timeline_rejects_invalid_or_incomplete_entries(self):
+        invalid_type = self.client.post(
+            f"/job/{self.job_id}/timeline",
+            data={"event_type": "made_up", "title": "Test"}
+        )
+        missing_title = self.client.post(
+            f"/job/{self.job_id}/timeline",
+            data={"event_type": "note", "title": ""}
+        )
+        invalid_date = self.client.post(
+            f"/job/{self.job_id}/timeline",
+            data={"event_type": "note", "title": "Test", "event_date": "not-a-date"}
+        )
+        self.assertEqual(invalid_type.status_code, 400)
+        self.assertEqual(missing_title.status_code, 400)
+        self.assertEqual(invalid_date.status_code, 400)
+
+        with app_module.db() as connection:
+            count = connection.execute(
+                "SELECT COUNT(*) FROM application_events WHERE job_id=?",
+                (self.job_id,)
+            ).fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_missing_job_timeline_submission_returns_404(self):
+        response = self.client.post(
+            "/job/999999/timeline",
+            data={"event_type": "note", "title": "Test"}
+        )
+        self.assertEqual(response.status_code, 404)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
