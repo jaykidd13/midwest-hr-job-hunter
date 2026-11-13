@@ -240,15 +240,24 @@ def main():
                             )
                         page.locator("#timeline_event_type").select_option("interview")
                         page.locator("#timeline_event_date").fill("2026-11-18")
-                        page.locator("#timeline_title").fill("Browser smoke interview")
+                        event_title = f"Browser smoke interview {viewport['name']}"
+                        page.locator("#timeline_title").fill(event_title)
                         page.locator("#timeline_notes").fill("Timeline entry submitted in browser smoke test.")
                         page.locator(".timeline-entry-form button[type='submit']").click()
                         page.wait_for_load_state("networkidle")
                         if page.locator(".timeline-item").filter(
-                            has_text="Browser smoke interview"
+                            has_text=event_title
                         ).count() != 1:
                             failures.append(
                                 f"{viewport['name']} job detail: submitted timeline event not visible"
+                            )
+                        detail_overflow = page.evaluate(
+                            "document.documentElement.scrollWidth > "
+                            "document.documentElement.clientWidth + 1"
+                        )
+                        if detail_overflow:
+                            failures.append(
+                                f"{viewport['name']} job detail: horizontal overflow"
                             )
 
                     for error in page_errors:
