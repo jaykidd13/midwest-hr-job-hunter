@@ -1,0 +1,152 @@
+"""Real-browser smoke and responsive-layout checks for the Flask application."""
+
+import os
+import subprocess
+import sys
+import time
+import socket
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE_URL = "http://127.0.0.1:5055"
+PAGES = (
+    "/",
+    "/regional-employers",
+    "/hr-resources",
+    "/resumes",
+)
+
+
+def wait_for_server(process, timeout=30):
+    deadline = time.monotonic() + timeout
+    last_error = None
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(
+                "Flask server exited before becoming ready. "
+                f"Exit code: {process.returncode}"
+            )
+        try:
+            with socket.create_connection(("127.0.0.1", 5055), timeout=2):
+                return
+        except OSError as error:
+            last_error = error
+        time.sleep(0.25)
+    raise RuntimeError(f"Flask server did not become ready: {last_error}")
+
+
+def main():
+    environment = os.environ.copy()
+    environment["FLASK_SECRET_KEY"] = "browser-test-only-secret-key"
+    server = subprocess.Popen(
+        [sys.executable, str(ROOT / "app.py")],
+        cwd=ROOT,
+        env=environment,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.STDOUT,
+    )
+
+    failures = []
+    try:
+        wait_for_server(server)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                for viewport in (
+                    {"name": "desktop", "width": 1365, "height": 900},
+                    {"name": "mobile", "width": 390, "height": 844},
+                ):
+                    page = browser.new_page(
+                        viewport={
+                            "width": viewport["width"],
+                            "height": viewport["height"],
+                        }
+                    )
+                    page_errors = []
+                    page.on("pageerror", lambda error: page_errors.append(str(error)))
+
+                    for path in PAGES:
+                        response = page.goto(
+                            BASE_URL + path,
+                            wait_until="networkidle",
+                            timeout=30000,
+                        )
+                        if response is None or response.status != 200:
+                            status = response.status if response else "no response"
+                            failures.append(
+                                f"{viewport['name']} {path}: HTTP {status}"
+                            )
+                            continue
+
+                        if not page.locator("body").inner_text().strip():
+                            failures.append(
+                                f"{viewport['name']} {path}: empty page body"
+                            )
+
+                        overflow = page.evaluate(
+                            "document.documentElement.scrollWidth > "
+                            "document.documentElement.clientWidth + 1"
+                        )
+                        if overflow:
+                            details = page.evaluate("""() => ({
+                                widths: {
+                                    viewport: document.documentElement.clientWidth,
+                                    document: document.documentElement.scrollWidth
+                                },
+                                offenders: Array.from(document.querySelectorAll("body *"))
+                                    .map(element => {
+                                        const rect = element.getBoundingClientRect();
+                                        return {
+                                            tag: element.tagName,
+                                            id: element.id,
+                                            className: typeof element.className === "string"
+                                                ? element.className.slice(0, 100) : "",
+                                            left: Math.round(rect.left),
+                                            right: Math.round(rect.right),
+                                            width: Math.round(rect.width),
+                                            scrollWidth: element.scrollWidth,
+                                            text: (element.innerText || "").trim().slice(0, 60)
+                                        };
+                                    })
+                                    .filter(item => item.right > innerWidth + 1 || item.left < -1)
+                                    .sort((a, b) => b.right - a.right)
+                                    .slice(0, 12)
+                            })""")
+                            failures.append(
+                                f"{viewport['name']} {path}: horizontal overflow "
+                                f"{details}"
+                            )
+
+                    for error in page_errors:
+                        failures.append(
+                            f"{viewport['name']} JavaScript page error: {error}"
+                        )
+                    page.close()
+                    print(
+                        f"Checked {len(PAGES)} routes at "
+                        f"{viewport['name']} ({viewport['width']}px)"
+                    )
+            finally:
+                browser.close()
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait(timeout=5)
+
+    if failures:
+        print("Browser smoke checks failed:")
+        for failure in failures:
+            print(f" - {failure}")
+        return 1
+
+    print("Browser smoke checks passed: 4 routes, desktop and mobile.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
