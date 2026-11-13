@@ -65,6 +65,59 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.base_patch.stop()
         self.temp.cleanup()
 
+    def test_dashboard_compares_interview_scorecards_by_role(self):
+        with app_module.db() as connection:
+            first_job = connection.execute(
+                "SELECT id FROM jobs WHERE title='HR Generalist'"
+            ).fetchone()["id"]
+            second_job = connection.execute(
+                "SELECT id FROM jobs WHERE title='Recruiter'"
+            ).fetchone()["id"]
+            event_ids = []
+            for job_id, title in (
+                (first_job, "First completed interview"),
+                (first_job, "Second completed interview"),
+                (second_job, "Recruiter interview"),
+            ):
+                cursor = connection.execute(
+                    """INSERT INTO application_events
+                       (job_id, event_type, title, event_date, event_status)
+                       VALUES (?, 'interview', ?, ?, 'completed')""",
+                    (job_id, title, date.today().isoformat()),
+                )
+                event_ids.append(cursor.lastrowid)
+            connection.executemany(
+                """INSERT INTO interview_debriefs
+                   (job_id, event_id, overall_impression,
+                    role_fit_score, manager_fit_score, culture_fit_score,
+                    compensation_fit_score, growth_fit_score)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                [
+                    (first_job, event_ids[0], "Good", 5, 4, 3, 2, 1),
+                    (first_job, event_ids[1], "Strong", 4, 4, 4, 4, 4),
+                    (second_job, event_ids[2], "Excellent", 5, None, None, None, None),
+                ],
+            )
+
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        recruiter_position = page.index("Recruiter</a>", page.index("scorecard-comparison-panel"))
+        generalist_position = page.index("HR Generalist</a>", page.index("scorecard-comparison-panel"))
+        self.assertLess(recruiter_position, generalist_position)
+        self.assertIn("5.0/5", page[page.index("scorecard-comparison-panel"):])
+        self.assertIn("3.5/5", page[page.index("scorecard-comparison-panel"):])
+        self.assertIn("4.5/5", page[page.index("scorecard-comparison-panel"):])
+        self.assertIn("2 debriefs", page[page.index("scorecard-comparison-panel"):])
+        self.assertIn("Not rated", page[page.index("scorecard-comparison-panel"):])
+
+    def test_dashboard_scorecard_comparison_has_clear_empty_state(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        self.assertIn("Interview scorecard comparison", page)
+        self.assertIn("No completed interview scorecards have ratings yet.", page)
+
     def test_job_search_performance_metrics_use_submitted_applications_and_non_cancelled_interviews(self):
         today = date.today()
         applications = [
