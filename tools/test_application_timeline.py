@@ -105,6 +105,25 @@ class ApplicationTimelineTests(unittest.TestCase):
         self.assertEqual(status_events[0]["new_value"], "Applied")
         self.assertEqual(len(application_date_events), 1)
 
+    def test_previously_recorded_follow_up_history_appears_in_timeline(self):
+        with app_module.db() as connection:
+            connection.execute(
+                """INSERT INTO follow_up_history
+                   (job_id, job_title, company, action,
+                    previous_due_date, new_due_date)
+                   VALUES (?, ?, ?, 'completed', ?, NULL)""",
+                (
+                    self.job_id, "HR Generalist", "Example Employer",
+                    date.today().isoformat()
+                )
+            )
+
+        response = self.client.get(f"/job/{self.job_id}")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn("Follow-up completed", html)
+        self.assertIn("Reminder cleared.", html)
+
     def test_follow_up_completion_also_enters_application_timeline(self):
         response = self.client.post(
             f"/job/{self.job_id}/follow-up",
