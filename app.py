@@ -45,6 +45,22 @@ def db():
         conn.close()
 
 
+def record_application_event(
+    connection, job_id, event_type, title, notes="",
+    event_date=None, previous_value=None, new_value=None
+):
+    connection.execute(
+        """INSERT INTO application_events
+           (job_id, event_type, title, notes, event_date,
+            previous_value, new_value)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (
+            job_id, event_type, title, notes or "", event_date or None,
+            previous_value, new_value
+        )
+    )
+
+
 def canonical_job_url(url):
     """Remove tracking noise while preserving meaningful job identifiers."""
     try:
@@ -107,6 +123,23 @@ def init_db():
                 new_due_date TEXT,
                 recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
+        """)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS application_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id INTEGER NOT NULL,
+                event_type TEXT NOT NULL,
+                title TEXT NOT NULL,
+                notes TEXT,
+                event_date TEXT,
+                previous_value TEXT,
+                new_value TEXT,
+                recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        c.execute("""
+            CREATE INDEX IF NOT EXISTS idx_application_events_job_date
+            ON application_events(job_id, event_date DESC, id DESC)
         """)
         c.execute("""
             CREATE INDEX IF NOT EXISTS idx_follow_up_history_recorded
@@ -2171,6 +2204,14 @@ def detail(job_id):
         job = c.execute(
             'SELECT * FROM jobs WHERE id=?', (job_id,)
         ).fetchone()
+        events = c.execute(
+            """SELECT * FROM application_events
+               WHERE job_id=?
+               ORDER BY COALESCE(event_date, substr(recorded_at, 1, 10)) DESC,
+                        recorded_at DESC, id DESC
+               LIMIT 100""",
+            (job_id,)
+        ).fetchall()
     if not job:
         return 'Job not found', 404
 
@@ -2189,8 +2230,46 @@ def detail(job_id):
     reasons = evaluation_items(job['reasons'])
     gaps = evaluation_items(job['gaps'])
     return render_template(
-        'detail.html', job=job, reasons=reasons, gaps=gaps
+        'detail.html', job=job, reasons=reasons, gaps=gaps,
+        application_events=events
     )
+
+
+@app.route('/job/<int:job_id>/timeline', methods=['POST'])
+def add_application_timeline_event(job_id):
+    allowed_types = {
+        'note': 'Note',
+        'phone_screen': 'Phone screen',
+        'interview': 'Interview',
+        'recruiter_contact': 'Recruiter contact',
+        'offer': 'Offer update',
+        'other': 'Other'
+    }
+    event_type = request.form.get('event_type', 'note').strip()
+    title = request.form.get('title', '').strip()
+    notes = request.form.get('notes', '').strip()
+    event_date = request.form.get('event_date', '').strip()
+
+    if event_type not in allowed_types:
+        return "Invalid timeline event type.", 400
+    if not title:
+        return "A timeline title is required.", 400
+    if len(title) > 160 or len(notes) > 5000:
+        return "Timeline entry is too long.", 400
+    if event_date:
+        try:
+            date.fromisoformat(event_date)
+        except ValueError:
+            return "Invalid timeline date.", 400
+
+    with db() as c:
+        if c.execute("SELECT 1 FROM jobs WHERE id=?", (job_id,)).fetchone() is None:
+            return "Job not found.", 404
+        record_application_event(
+            c, job_id, event_type, title, notes, event_date
+        )
+
+    return redirect(url_for('detail', job_id=job_id) + '#application-timeline')
 
 
 
@@ -2233,15 +2312,53 @@ def update_application_tracking(job_id):
 
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
         with db() as c:
-            cursor = c.execute(
+            job = c.execute(
+                "SELECT application_status FROM jobs WHERE id=?", (job_id,)
+            ).fetchone()
+            if job is None:
+                return {'ok': False, 'error': 'Job not found.'}, 404
+            previous_status = job['application_status'] or 'Interested'
+            c.execute(
                 'UPDATE jobs SET application_status=? WHERE id=?',
                 (status, job_id)
             )
-            if cursor.rowcount == 0:
-                return {'ok': False, 'error': 'Job not found.'}, 404
+            if previous_status != status:
+                record_application_event(
+                    c, job_id, 'status_changed', 'Application stage changed',
+                    f"{previous_status} -> {status}",
+                    date.today().isoformat(), previous_status, status
+                )
         return {'ok': True, 'status': status}
 
+    application_date = request.form.get('application_date', '').strip()
+    follow_up_date = request.form.get('follow_up_date', '').strip()
+    application_notes = request.form.get('application_notes', '').strip()
+
+    for field_name, value in (
+        ('application date', application_date),
+        ('follow-up date', follow_up_date)
+    ):
+        if value:
+            try:
+                date.fromisoformat(value)
+            except ValueError:
+                return f"Invalid {field_name}.", 400
+
     with db() as c:
+        job = c.execute(
+            """SELECT application_status, application_date,
+                      follow_up_date, application_notes
+               FROM jobs WHERE id=?""",
+            (job_id,)
+        ).fetchone()
+        if job is None:
+            return "Job not found.", 404
+
+        previous_status = job['application_status'] or 'Interested'
+        previous_application_date = job['application_date'] or ''
+        previous_follow_up_date = job['follow_up_date'] or ''
+        previous_notes = job['application_notes'] or ''
+
         c.execute("""
             UPDATE jobs
             SET application_status=?,
@@ -2250,15 +2367,38 @@ def update_application_tracking(job_id):
                 application_notes=?
             WHERE id=?
         """, (
-            status,
-            request.form.get('application_date', '').strip(),
-            request.form.get('follow_up_date', '').strip(),
-            request.form.get('application_notes', '').strip(),
-            job_id
+            status, application_date, follow_up_date,
+            application_notes, job_id
         ))
 
-        if c.execute("SELECT changes()").fetchone()[0] == 0:
-            return "Job not found.", 404
+        event_date = date.today().isoformat()
+        if previous_status != status:
+            record_application_event(
+                c, job_id, 'status_changed', 'Application stage changed',
+                f"{previous_status} -> {status}", event_date,
+                previous_status, status
+            )
+        if previous_application_date != application_date:
+            record_application_event(
+                c, job_id, 'application_date_changed',
+                'Application date updated',
+                f"{previous_application_date or 'Not set'} -> {application_date or 'Cleared'}",
+                application_date or event_date,
+                previous_application_date or None, application_date or None
+            )
+        if previous_follow_up_date != follow_up_date:
+            record_application_event(
+                c, job_id, 'follow_up_date_changed',
+                'Follow-up date updated',
+                f"{previous_follow_up_date or 'Not set'} -> {follow_up_date or 'Cleared'}",
+                follow_up_date or event_date,
+                previous_follow_up_date or None, follow_up_date or None
+            )
+        if previous_notes != application_notes and application_notes:
+            record_application_event(
+                c, job_id, 'notes_updated', 'Application notes updated',
+                'The application notes field was edited.', event_date
+            )
 
     return redirect(f"/job/{job_id}")
 
@@ -2301,6 +2441,14 @@ def update_follow_up_action(job_id):
         c.execute(
             'UPDATE jobs SET follow_up_date=? WHERE id=?',
             (follow_up_date, job_id)
+        )
+        record_application_event(
+            c, job_id,
+            'follow_up_completed' if action == 'complete' else 'follow_up_snoozed',
+            'Follow-up completed' if action == 'complete' else 'Follow-up snoozed',
+            f"Previous due date: {previous_due_date}. "
+            + (f"New due date: {follow_up_date}." if follow_up_date else "Reminder cleared."),
+            date.today().isoformat(), previous_due_date, follow_up_date or None
         )
 
     return redirect('/#follow-up')
