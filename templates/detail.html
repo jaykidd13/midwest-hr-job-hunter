@@ -55,6 +55,25 @@ a{color:#145da0}
 .description-details summary{cursor:pointer;padding:12px;font-weight:600;color:#174b73;list-style-position:inside}
 .description-details[open] summary{border-bottom:1px solid #d7e0e8}
 .description-details pre{margin:0;border-radius:0 0 8px 8px;max-height:65vh;overflow:auto}
+
+.job-contacts>p{color:var(--muted);font-size:13px}
+.contact-form,.job-contact-card{padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.contact-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.contact-form-grid p{min-width:0}
+.contact-form-grid input,.contact-form-grid textarea{box-sizing:border-box;width:100%;max-width:100%;padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit}
+.contact-form-wide{grid-column:1/-1}
+.job-contact-list{display:grid;gap:10px;margin-top:14px}
+.job-contact-heading{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.job-contact-heading>div{display:grid;gap:3px;min-width:0}
+.job-contact-heading span,.job-contact-heading small{color:var(--muted);font-size:12px}
+.job-contact-details{display:flex;flex-wrap:wrap;gap:7px 14px;margin-top:9px;font-size:13px;overflow-wrap:anywhere}
+.job-contact-notes{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.job-contact-edit{margin-top:12px;font-size:13px}
+.job-contact-edit summary{cursor:pointer;font-weight:650}
+.job-contact-edit form{margin-top:10px}
+.contact-delete-form{margin-top:8px}
+.contact-delete-form button{padding:7px 10px;font-size:12px}
+@media(max-width:560px){.contact-form-grid{grid-template-columns:1fr}.contact-form-wide{grid-column:auto}.job-contact-heading{flex-direction:column;gap:4px}}
 </style>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
@@ -157,6 +176,57 @@ ${{'{:,.0f}'.format(job.contract_total_min)}} to ${{'{:,.0f}'.format(job.contrac
 <textarea id="application_notes" name="application_notes" rows="5" style="width:100%">{{job.application_notes or ''}}</textarea></p>
 <button type="submit">Save application progress</button>
 </form>
+</section>
+
+<section class="contract job-contacts" id="job-contacts">
+<h2>Recruiter and hiring contacts</h2>
+<p>Keep contact details tied to this specific opportunity. Details stay in this local job tracker.</p>
+<form method="post" action="/job/{{job.id}}/contacts" class="contact-form">
+  <div class="contact-form-grid">
+    <p><label for="contact_name">Name</label><br><input id="contact_name" name="name" maxlength="120" required></p>
+    <p><label for="contact_role">Role or relationship</label><br><input id="contact_role" name="role" maxlength="120" placeholder="Recruiter, HR Director, hiring manager"></p>
+    <p><label for="contact_email">Email</label><br><input id="contact_email" name="email" type="email" maxlength="254"></p>
+    <p><label for="contact_phone">Phone</label><br><input id="contact_phone" name="phone" type="tel" maxlength="40"></p>
+    <p class="contact-form-wide"><label for="contact_linkedin">LinkedIn profile</label><br><input id="contact_linkedin" name="linkedin_url" type="url" maxlength="500" placeholder="https://www.linkedin.com/in/..."></p>
+    <p class="contact-form-wide"><label for="contact_notes">Notes</label><br><textarea id="contact_notes" name="notes" rows="2" maxlength="2000" placeholder="Preferred contact method, context, or next step"></textarea></p>
+  </div>
+  <button type="submit">Add contact</button>
+</form>
+<div class="job-contact-list">
+{% for contact in job_contacts %}
+  <article class="job-contact-card">
+    <div class="job-contact-heading">
+      <div><strong>{{contact.name}}</strong>{% if contact.role %}<span>{{contact.role}}</span>{% endif %}</div>
+      <small>Added {{contact.created_at[:10]}}</small>
+    </div>
+    <div class="job-contact-details">
+      {% if contact.email %}<a href="mailto:{{contact.email}}">{{contact.email}}</a>{% endif %}
+      {% if contact.phone %}<a href="tel:{{contact.phone}}">{{contact.phone}}</a>{% endif %}
+      {% if contact.linkedin_url %}<a href="{{contact.linkedin_url}}" target="_blank" rel="noopener noreferrer">LinkedIn profile</a>{% endif %}
+    </div>
+    {% if contact.notes %}<p class="job-contact-notes">{{contact.notes}}</p>{% endif %}
+    <details class="job-contact-edit">
+      <summary>Edit contact</summary>
+      <form method="post" action="/job/{{job.id}}/contacts/{{contact.id}}">
+        <div class="contact-form-grid">
+          <p><label>Name</label><br><input name="name" maxlength="120" value="{{contact.name}}" required></p>
+          <p><label>Role or relationship</label><br><input name="role" maxlength="120" value="{{contact.role or ''}}"></p>
+          <p><label>Email</label><br><input name="email" type="email" maxlength="254" value="{{contact.email or ''}}"></p>
+          <p><label>Phone</label><br><input name="phone" type="tel" maxlength="40" value="{{contact.phone or ''}}"></p>
+          <p class="contact-form-wide"><label>LinkedIn profile</label><br><input name="linkedin_url" type="url" maxlength="500" value="{{contact.linkedin_url or ''}}"></p>
+          <p class="contact-form-wide"><label>Notes</label><br><textarea name="notes" rows="2" maxlength="2000">{{contact.notes or ''}}</textarea></p>
+        </div>
+        <button type="submit">Save contact</button>
+      </form>
+    </details>
+    <form method="post" action="/job/{{job.id}}/contacts/{{contact.id}}/delete" class="contact-delete-form" onsubmit="return confirm('Remove this contact from this job?')">
+      <button type="submit" class="secondary-button">Remove contact</button>
+    </form>
+  </article>
+{% else %}
+  <p class="muted">No contacts saved for this opportunity yet.</p>
+{% endfor %}
+</div>
 </section>
 
 <section class="contract application-timeline" id="application-timeline">

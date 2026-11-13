@@ -138,6 +138,24 @@ def init_db():
             )
         """)
         c.execute("""
+            CREATE TABLE IF NOT EXISTS job_contacts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                role TEXT,
+                email TEXT,
+                phone TEXT,
+                linkedin_url TEXT,
+                notes TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        c.execute("""
+            CREATE INDEX IF NOT EXISTS idx_job_contacts_job
+            ON job_contacts(job_id, name COLLATE NOCASE, id)
+        """)
+        c.execute("""
             CREATE INDEX IF NOT EXISTS idx_application_events_job_date
             ON application_events(job_id, event_date DESC, id DESC)
         """)
@@ -2219,6 +2237,10 @@ def detail(job_id):
         job = c.execute(
             'SELECT * FROM jobs WHERE id=?', (job_id,)
         ).fetchone()
+        contacts = c.execute(
+            "SELECT * FROM job_contacts WHERE job_id=? ORDER BY name COLLATE NOCASE, id",
+            (job_id,)
+        ).fetchall()
         events = c.execute(
             """SELECT event_type, title, notes, event_date,
                       previous_value, new_value, recorded_at, id,
@@ -2272,7 +2294,7 @@ def detail(job_id):
     gaps = evaluation_items(job['gaps'])
     return render_template(
         'detail.html', job=job, reasons=reasons, gaps=gaps,
-        application_events=events
+        application_events=events, job_contacts=contacts
     )
 
 
@@ -2312,6 +2334,97 @@ def add_application_timeline_event(job_id):
 
     return redirect(url_for('detail', job_id=job_id) + '#application-timeline')
 
+
+
+
+def validate_job_contact_form():
+    name = request.form.get("name", "").strip()
+    role = request.form.get("role", "").strip()
+    email = request.form.get("email", "").strip()
+    phone = request.form.get("phone", "").strip()
+    linkedin_url = request.form.get("linkedin_url", "").strip()
+    notes = request.form.get("notes", "").strip()
+    if not name:
+        return None, "A contact name is required."
+    if len(name) > 120 or len(role) > 120:
+        return None, "Name and role must be 120 characters or fewer."
+    if len(email) > 254 or len(phone) > 40 or len(linkedin_url) > 500 or len(notes) > 2000:
+        return None, "One or more contact fields exceed the allowed length."
+    if email and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        return None, "Enter a valid email address."
+    if linkedin_url:
+        parsed = urlparse(linkedin_url)
+        if parsed.scheme != "https" or parsed.hostname not in {"linkedin.com", "www.linkedin.com"}:
+            return None, "LinkedIn URL must use https://www.linkedin.com."
+    return {
+        "name": name, "role": role, "email": email, "phone": phone,
+        "linkedin_url": linkedin_url, "notes": notes
+    }, None
+
+
+@app.route('/job/<int:job_id>/contacts', methods=['POST'])
+def add_job_contact(job_id):
+    values, error = validate_job_contact_form()
+    if error:
+        return error, 400
+    with db() as c:
+        if c.execute("SELECT 1 FROM jobs WHERE id=?", (job_id,)).fetchone() is None:
+            return "Job not found.", 404
+        c.execute(
+            """INSERT INTO job_contacts
+               (job_id, name, role, email, phone, linkedin_url, notes)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (job_id, values["name"], values["role"], values["email"],
+             values["phone"], values["linkedin_url"], values["notes"])
+        )
+        record_application_event(
+            c, job_id, "contact_added", "Contact added: " + values["name"],
+            values["role"]
+        )
+    return redirect(url_for("detail", job_id=job_id) + "#job-contacts")
+
+
+@app.route('/job/<int:job_id>/contacts/<int:contact_id>', methods=['POST'])
+def update_job_contact(job_id, contact_id):
+    values, error = validate_job_contact_form()
+    if error:
+        return error, 400
+    with db() as c:
+        contact = c.execute(
+            "SELECT id, name FROM job_contacts WHERE id=? AND job_id=?",
+            (contact_id, job_id)
+        ).fetchone()
+        if contact is None:
+            return "Contact not found.", 404
+        c.execute(
+            """UPDATE job_contacts
+               SET name=?, role=?, email=?, phone=?, linkedin_url=?, notes=?,
+                   updated_at=CURRENT_TIMESTAMP
+               WHERE id=? AND job_id=?""",
+            (values["name"], values["role"], values["email"], values["phone"],
+             values["linkedin_url"], values["notes"], contact_id, job_id)
+        )
+        record_application_event(
+            c, job_id, "contact_updated", "Contact updated: " + values["name"],
+            "Previous name: " + contact["name"]
+        )
+    return redirect(url_for("detail", job_id=job_id) + "#job-contacts")
+
+
+@app.route('/job/<int:job_id>/contacts/<int:contact_id>/delete', methods=['POST'])
+def delete_job_contact(job_id, contact_id):
+    with db() as c:
+        contact = c.execute(
+            "SELECT name FROM job_contacts WHERE id=? AND job_id=?",
+            (contact_id, job_id)
+        ).fetchone()
+        if contact is None:
+            return "Contact not found.", 404
+        c.execute("DELETE FROM job_contacts WHERE id=? AND job_id=?", (contact_id, job_id))
+        record_application_event(
+            c, job_id, "contact_removed", "Contact removed: " + contact["name"]
+        )
+    return redirect(url_for("detail", job_id=job_id) + "#job-contacts")
 
 
 @app.route('/export.csv')
