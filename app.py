@@ -1141,6 +1141,7 @@ def index():
                       e.event_format, c.name AS contact_name,
                       c.role AS contact_role, j.title AS job_title, j.company,
                       j.application_status,
+                      p.completed_tasks AS prep_completed_tasks,
                       COALESCE(
                           e.event_status,
                           CASE WHEN e.event_date < ? THEN 'completed' ELSE 'scheduled' END
@@ -1149,6 +1150,8 @@ def index():
                JOIN jobs j ON j.id = e.job_id
                LEFT JOIN job_contacts c
                  ON c.id=e.contact_id AND c.job_id=e.job_id
+               LEFT JOIN interview_preparations p
+                 ON p.event_id=e.id AND p.job_id=e.job_id
                WHERE e.event_type IN ('interview', 'phone_screen')
                  AND e.event_date >= ?
                  AND COALESCE(
@@ -1165,6 +1168,24 @@ def index():
                 date.today().isoformat()
             )
         ).fetchall()
+        upcoming_interviews = [dict(row) for row in upcoming_interviews]
+        for interview in upcoming_interviews:
+            try:
+                completed_tasks = json.loads(
+                    interview.get("prep_completed_tasks") or "[]"
+                )
+            except (TypeError, ValueError):
+                completed_tasks = []
+            if not isinstance(completed_tasks, list):
+                completed_tasks = []
+            completed_tasks = set(completed_tasks).intersection(
+                INTERVIEW_PREP_TASK_IDS
+            )
+            interview["prep_completed_count"] = len(completed_tasks)
+            interview["prep_total_count"] = len(INTERVIEW_PREP_CHECKLIST)
+            interview["prep_percent"] = round(
+                len(completed_tasks) * 100 / len(INTERVIEW_PREP_CHECKLIST)
+            ) if INTERVIEW_PREP_CHECKLIST else 0
 
     today = date.today()
     follow_up_groups = {
