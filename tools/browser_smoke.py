@@ -4,8 +4,7 @@ import os
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
+import socket
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -30,10 +29,9 @@ def wait_for_server(process, timeout=30):
                 f"Exit code: {process.returncode}"
             )
         try:
-            with urllib.request.urlopen(BASE_URL, timeout=2) as response:
-                if response.status == 200:
-                    return
-        except (OSError, urllib.error.URLError) as error:
+            with socket.create_connection(("127.0.0.1", 5055), timeout=2):
+                return
+        except OSError as error:
             last_error = error
         time.sleep(0.25)
     raise RuntimeError(f"Flask server did not become ready: {last_error}")
