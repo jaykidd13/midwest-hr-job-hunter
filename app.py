@@ -232,6 +232,22 @@ def init_db():
             ON interview_preparations(job_id, event_id)
         """)
         c.execute("""
+            CREATE TABLE IF NOT EXISTS interview_debriefs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id INTEGER NOT NULL,
+                event_id INTEGER NOT NULL UNIQUE,
+                overall_impression TEXT NOT NULL,
+                went_well TEXT,
+                concerns TEXT,
+                next_steps TEXT,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        c.execute("""
+            CREATE INDEX IF NOT EXISTS idx_interview_debriefs_job
+            ON interview_debriefs(job_id, event_id)
+        """)
+        c.execute("""
             CREATE TABLE IF NOT EXISTS resumes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 original_filename TEXT NOT NULL,
@@ -2452,6 +2468,10 @@ def detail(job_id):
             "SELECT * FROM interview_preparations WHERE job_id=?",
             (job_id,)
         ).fetchall()
+        debrief_rows = c.execute(
+            "SELECT * FROM interview_debriefs WHERE job_id=?",
+            (job_id,)
+        ).fetchall()
     if not job:
         return 'Job not found', 404
 
@@ -2469,6 +2489,10 @@ def detail(job_id):
             if task_id in INTERVIEW_PREP_TASK_IDS
         ]
         interview_prep_by_event[preparation["event_id"]] = preparation
+
+    interview_debrief_by_event = {
+        row["event_id"]: dict(row) for row in debrief_rows
+    }
 
     def evaluation_items(raw):
         try:
@@ -2488,7 +2512,8 @@ def detail(job_id):
         'detail.html', job=job, reasons=reasons, gaps=gaps,
         application_events=events, job_contacts=contacts,
         interview_prep_by_event=interview_prep_by_event,
-        interview_prep_checklist=INTERVIEW_PREP_CHECKLIST
+        interview_prep_checklist=INTERVIEW_PREP_CHECKLIST,
+        interview_debrief_by_event=interview_debrief_by_event
     )
 
 
@@ -2632,6 +2657,57 @@ def update_interview_status(job_id, event_id):
     return redirect(url_for("detail", job_id=job_id) + "#application-timeline")
 
 
+@app.route('/job/<int:job_id>/timeline/<int:event_id>/debrief', methods=['POST'])
+def save_interview_debrief(job_id, event_id):
+    overall_impression = request.form.get("overall_impression", "").strip()
+    if overall_impression not in {"positive", "mixed", "negative"}:
+        return "Choose a valid overall interview impression.", 400
+
+    fields = {
+        "went_well": request.form.get("went_well", "").strip(),
+        "concerns": request.form.get("concerns", "").strip(),
+        "next_steps": request.form.get("next_steps", "").strip()
+    }
+    if any(len(value) > 5000 for value in fields.values()):
+        return "Interview debrief fields must be 5,000 characters or fewer.", 400
+
+    with db() as c:
+        event = c.execute(
+            """SELECT event_type, event_date, event_status
+               FROM application_events WHERE id=? AND job_id=?""",
+            (event_id, job_id)
+        ).fetchone()
+        if event is None:
+            return "Interview event not found.", 404
+        if event["event_type"] not in {"interview", "phone_screen"}:
+            return "Debriefs can only be saved for interviews or phone screens.", 400
+        current_status = event["event_status"]
+        if current_status is None:
+            current_status = (
+                "completed"
+                if event["event_date"] and event["event_date"] < date.today().isoformat()
+                else "scheduled"
+            )
+        if current_status != "completed":
+            return "Complete the interview before saving a debrief.", 409
+
+        c.execute(
+            """INSERT INTO interview_debriefs
+               (job_id, event_id, overall_impression, went_well, concerns, next_steps)
+               VALUES (?, ?, ?, ?, ?, ?)
+               ON CONFLICT(event_id) DO UPDATE SET
+                   overall_impression=excluded.overall_impression,
+                   went_well=excluded.went_well,
+                   concerns=excluded.concerns,
+                   next_steps=excluded.next_steps,
+                   updated_at=CURRENT_TIMESTAMP""",
+            (
+                job_id, event_id, overall_impression,
+                fields["went_well"], fields["concerns"], fields["next_steps"]
+            )
+        )
+
+    return redirect(url_for("detail", job_id=job_id) + f"#timeline-event-{event_id}")
 
 
 @app.route('/job/<int:job_id>/timeline/<int:event_id>/prep', methods=['POST'])
