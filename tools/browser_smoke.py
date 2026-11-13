@@ -178,6 +178,52 @@ def main():
                                 failures.append(
                                     f"{viewport['name']} dashboard: expected 4 section tabs, found {tabs.count()}"
                                 )
+                            else:
+                                tab_names = ["shortlist", "follow-up", "employer-discovery", "import"]
+                                if tabs.first.get_attribute("role") != "tab":
+                                    failures.append(
+                                        f"{viewport['name']} dashboard: section navigation is not exposed as tabs"
+                                    )
+                                for tab_name in tab_names:
+                                    tab = page.locator(f'[data-tab-link="{tab_name}"]')
+                                    if tab.count() != 1 or tab.get_attribute("aria-controls") is None:
+                                        failures.append(
+                                            f"{viewport['name']} dashboard: missing accessible tab control for {tab_name}"
+                                        )
+                                visible_panels = page.locator("[data-dashboard-tab]:visible")
+                                if visible_panels.count() != 1 or visible_panels.get_attribute("data-dashboard-tab") != "shortlist":
+                                    failures.append(
+                                        f"{viewport['name']} dashboard: shortlist should be the single initially visible tab panel"
+                                    )
+                                follow_tab = page.locator('[data-tab-link="follow-up"]')
+                                follow_tab.click()
+                                if (
+                                    page.locator("#follow-up").is_hidden()
+                                    or follow_tab.get_attribute("aria-selected") != "true"
+                                    or page.locator("#shortlist-panel").is_visible()
+                                ):
+                                    failures.append(
+                                        f"{viewport['name']} dashboard: follow-up tab did not activate its panel"
+                                    )
+                                follow_tab.press("ArrowRight")
+                                discovery_tab = page.locator('[data-tab-link="employer-discovery"]')
+                                if (
+                                    not discovery_tab.evaluate("(element) => element === document.activeElement")
+                                    or discovery_tab.get_attribute("aria-selected") != "true"
+                                    or page.locator("#employer-discovery-panel").is_hidden()
+                                ):
+                                    failures.append(
+                                        f"{viewport['name']} dashboard: arrow-key tab navigation failed"
+                                    )
+                                page.locator('[data-tab-link="import"]').click()
+                                if (
+                                    page.locator("#import-jobs-panel").is_hidden()
+                                    or page.locator('#import-jobs-panel form[action="/import"]').count() != 1
+                                ):
+                                    failures.append(
+                                        f"{viewport['name']} dashboard: import tab does not reveal the import form"
+                                    )
+                                page.locator('[data-tab-link="shortlist"]').click()
                             if page.locator(".dashboard-header-actions a").count() != 2:
                                 failures.append(
                                     f"{viewport['name']} dashboard: expected 2 header actions"
