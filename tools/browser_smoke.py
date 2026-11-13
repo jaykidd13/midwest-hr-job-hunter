@@ -127,6 +127,10 @@ def main():
                                 failures.append(
                                     f"{viewport['name']} dashboard: missing follow-up summary counts"
                                 )
+                            if page.locator("#follow-up .followup-history").count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: missing recent follow-up activity history"
+                                )
                             if page.locator(".pipeline-stage").count() != 7:
                                 failures.append(
                                     f"{viewport['name']} dashboard: expected 7 application pipeline stages"
