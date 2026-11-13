@@ -90,13 +90,33 @@ def main():
                             "document.documentElement.clientWidth + 1"
                         )
                         if overflow:
-                            widths = page.evaluate(
-                                "({viewport: document.documentElement.clientWidth, "
-                                "document: document.documentElement.scrollWidth})"
-                            )
+                            details = page.evaluate("""() => ({
+                                widths: {
+                                    viewport: document.documentElement.clientWidth,
+                                    document: document.documentElement.scrollWidth
+                                },
+                                offenders: Array.from(document.querySelectorAll("body *"))
+                                    .map(element => {
+                                        const rect = element.getBoundingClientRect();
+                                        return {
+                                            tag: element.tagName,
+                                            id: element.id,
+                                            className: typeof element.className === "string"
+                                                ? element.className.slice(0, 100) : "",
+                                            left: Math.round(rect.left),
+                                            right: Math.round(rect.right),
+                                            width: Math.round(rect.width),
+                                            scrollWidth: element.scrollWidth,
+                                            text: (element.innerText || "").trim().slice(0, 60)
+                                        };
+                                    })
+                                    .filter(item => item.right > innerWidth + 1 || item.left < -1)
+                                    .sort((a, b) => b.right - a.right)
+                                    .slice(0, 12)
+                            })""")
                             failures.append(
                                 f"{viewport['name']} {path}: horizontal overflow "
-                                f"{widths}"
+                                f"{details}"
                             )
 
                     for error in page_errors:
