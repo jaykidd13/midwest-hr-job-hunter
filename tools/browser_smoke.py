@@ -473,14 +473,22 @@ def main():
                                 debrief.locator("[name='next_steps']").fill(
                                     "Recruiter promised an update next week."
                                 )
-                                debrief.locator("button[type='submit']").click()
+                                with page.expect_response(
+                                    lambda response: response.request.method == "POST"
+                                    and "/debrief" in response.url
+                                ) as debrief_response:
+                                    debrief.locator("button[type='submit']").click()
                                 page.wait_for_load_state("networkidle")
                                 saved_debrief = page.locator(
                                     ".timeline-item:has(.interview-debrief)"
                                 ).filter(has_text=event_title).locator(".interview-debrief")
-                                if "Strong examples and clear answers." not in saved_debrief.inner_text():
+                                saved_went_well = saved_debrief.locator(
+                                    "[name='went_well']"
+                                ).input_value()
+                                if debrief_response.value.status != 302 or saved_went_well != "Strong examples and clear answers.":
                                     failures.append(
-                                        f"{viewport['name']} job detail: interview debrief not saved"
+                                        f"{viewport['name']} job detail: interview debrief not saved "
+                                        f"(HTTP {debrief_response.value.status}, value={saved_went_well!r})"
                                     )
                         detail_overflow = page.evaluate(
                             "document.documentElement.scrollWidth > "
