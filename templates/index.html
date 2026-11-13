@@ -3,35 +3,7 @@
 <head>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Midwest HR Job Hunter</title>
-<style>
-body{font:16px Arial,sans-serif;max-width:1100px;margin:20px auto;padding:0 14px;color:#222}
-h1{margin-bottom:4px}
-.muted{color:#666}
-.stats{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
-.stat{border:1px solid #ddd;border-radius:9px;padding:12px;min-width:105px}
-.stat b{font-size:22px;display:block}
-.filters a{display:inline-block;margin:4px 8px 4px 0}
-.job,.source{border:1px solid #ddd;border-radius:10px;padding:14px;margin:12px 0}
-.top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.tag{display:inline-block;background:#eee;border-radius:20px;padding:4px 9px;font-size:13px;margin:2px}
-.good{background:#e3f4e8}
-.warn{background:#fff0cf}
-.bad{background:#f8dddd}
-input,button{padding:10px;margin:5px 0}
-button{cursor:pointer}
-a{color:#145da0}
-.source-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
-.source{margin:0;padding:10px}
-.source small{display:block;color:#666;margin-top:4px}
-.followup-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:12px 0 22px}
-.followup-column{border:1px solid #ddd;border-radius:10px;padding:12px}
-.followup-item{border-top:1px solid #eee;padding:10px 0}
-.followup-item:first-of-type{border-top:0}
-.search-form{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
-.search-form input{flex:1;min-width:180px}
-.pagination{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:18px 0}
-.pagination a{padding:8px 12px;border:1px solid #ddd;border-radius:7px;text-decoration:none}
-</style>
+
 <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
 </head>
@@ -49,11 +21,18 @@ a{color:#145da0}
   </div>
 </nav>
 
-<h1>Midwest HR Job Hunter</h1>
-<p><a href="/export.csv">↓ Export all jobs to CSV</a></p>
-<p><a href="/regional-employers">Regional Employer Research Queue</a></p>
-
-<div class="muted">Qualification-first job tracking · $70,000 compensation threshold · No applications submitted automatically</div>
+<main class="dashboard-shell">
+<header class="dashboard-header">
+  <div class="dashboard-heading">
+    <p class="dashboard-eyebrow">JOB SEARCH WORKSPACE</p>
+    <h1>Job search dashboard</h1>
+    <p class="dashboard-intro">Qualification-first tracking · $70,000 compensation threshold · No applications submitted automatically</p>
+  </div>
+  <div class="dashboard-header-actions">
+    <a class="dashboard-action dashboard-action-secondary" href="/regional-employers">Employer research</a>
+    <a class="dashboard-action dashboard-action-primary" href="/export.csv">Export CSV</a>
+  </div>
+</header>
 
 <nav class="dashboard-quick-nav" aria-label="Dashboard sections">
   <a href="#job-shortlist" data-tab-link="shortlist">Job shortlist</a>
@@ -435,6 +414,8 @@ Never scanned: {{scan_diagnostics.never}}
 
 
 </section>
+
+</main>
 
 <script>
 (function () {
