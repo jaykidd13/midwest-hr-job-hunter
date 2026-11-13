@@ -603,6 +603,37 @@ class ApplicationTimelineTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 404)
 
+    def test_dashboard_interview_agenda_shows_saved_preparation_progress(self):
+        event_date = (date.today() + timedelta(days=2)).isoformat()
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date, event_status)
+                   VALUES (?, 'interview', 'Prepared interview', ?, 'scheduled')""",
+                (self.job_id, event_date)
+            )
+            event_id = cursor.lastrowid
+            connection.execute(
+                """INSERT INTO interview_preparations
+                   (job_id, event_id, company_research, completed_tasks)
+                   VALUES (?, ?, ?, ?)""",
+                (
+                    self.job_id, event_id, "Research completed",
+                    json.dumps(["company_research", "questions"])
+                )
+            )
+            connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date, event_status)
+                   VALUES (?, 'phone_screen', 'Unprepared phone screen', ?, 'scheduled')""",
+                (self.job_id, event_date)
+            )
+        html = self.client.get("/").get_data(as_text=True)
+        self.assertIn("2/6 complete", html)
+        self.assertIn("0/6 complete", html)
+        self.assertIn('aria-valuenow="2"', html)
+        self.assertIn('aria-valuenow="0"', html)
+
     def test_dashboard_interview_agenda_shows_only_upcoming_active_interviews(self):
         today = date.today()
         tomorrow = (today + timedelta(days=1)).isoformat()
