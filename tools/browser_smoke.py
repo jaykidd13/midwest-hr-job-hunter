@@ -357,7 +357,7 @@ def main():
                             ).filter(has_text=event_title).locator(
                                 ".timeline-event-status"
                             ).inner_text()
-                            if response_status != 302 or status_label != "Completed":
+                            if response_status != 302 or status_label.strip() != "Completed":
                                 failures.append(
                                     f"{viewport['name']} job detail: completed interview status "
                                     f"not saved (HTTP {response_status}, label={status_label!r})"
