@@ -336,6 +336,27 @@ def main():
                                 f"role={updated_role.all_inner_texts()}"
                             )
 
+                        page.locator("#timeline_event_type").select_option("recruiter_contact")
+                        page.locator("#timeline_event_date").fill(date.today().isoformat())
+                        contact_options = page.locator("#timeline_contact_id option")
+                        page.locator("#timeline_contact_id").select_option(
+                            index=contact_options.count() - 1
+                        )
+                        interaction_title = f"Browser recruiter call {viewport['name']}"
+                        page.locator("#timeline_title").fill(interaction_title)
+                        page.locator("#timeline_notes").fill(
+                            "Discussed process and next steps with recruiter."
+                        )
+                        page.locator(".timeline-entry-form button[type='submit']").click()
+                        page.wait_for_load_state("networkidle")
+                        interaction_card = page.locator(".timeline-item").filter(
+                            has_text=interaction_title
+                        )
+                        if interaction_card.count() != 1 or f"Browser Recruiter {viewport['name']}" not in interaction_card.inner_text():
+                            failures.append(
+                                f"{viewport['name']} job detail: recruiter interaction not linked to saved contact"
+                            )
+
                         page.locator("#timeline_event_type").select_option("interview")
                         page.locator("#timeline_event_date").fill("2026-11-18")
                         page.locator("#timeline_event_time").fill("14:30")
