@@ -66,12 +66,14 @@ def main():
             timeline_job_id = cursor.lastrowid
             connection.execute(
                 """INSERT INTO application_events
-                   (job_id, event_type, title, notes, event_date)
-                   VALUES (?, 'interview', ?, ?, ?)""",
+                   (job_id, event_type, title, notes, event_date,
+                    event_time, event_location, event_format)
+                   VALUES (?, 'interview', ?, ?, ?, ?, ?, ?)""",
                 (
                     timeline_job_id, "Browser smoke interview agenda",
                     "Upcoming interview agenda browser fixture.",
-                    (date.today() + timedelta(days=2)).isoformat()
+                    (date.today() + timedelta(days=2)).isoformat(),
+                    "13:45", "Conference room A", "In person"
                 )
             )
         with sync_playwright() as playwright:
@@ -157,6 +159,11 @@ def main():
                             if page.locator("#follow-up .interview-agenda").count() != 1:
                                 failures.append(
                                     f"{viewport['name']} dashboard: missing upcoming interview agenda"
+                                )
+                            agenda_text = page.locator("#follow-up .interview-agenda").inner_text()
+                            if "13:45" not in agenda_text or "Conference room A" not in agenda_text or "In person" not in agenda_text:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: interview logistics missing from agenda"
                                 )
                             if page.locator("#follow-up .interview-agenda-item").filter(
                                 has_text="Browser smoke interview agenda"
