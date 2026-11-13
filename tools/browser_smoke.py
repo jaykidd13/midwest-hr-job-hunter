@@ -380,7 +380,12 @@ def main():
                             saved_prep = page.locator(
                                 ".timeline-item:has(.interview-prep)"
                             ).filter(has_text=event_title).locator(".interview-prep")
-                            if "Research notes saved by browser test." not in saved_prep.inner_text():
+                            saved_prep.locator("summary").click()
+                            saved_research = saved_prep.locator("[name='company_research']").input_value()
+                            saved_check = saved_prep.locator(
+                                "[name='completed_tasks'][value='company_research']"
+                            ).is_checked()
+                            if saved_research != "Research notes saved by browser test." or not saved_check:
                                 failures.append(
                                     f"{viewport['name']} job detail: interview preparation was not saved"
                                 )
