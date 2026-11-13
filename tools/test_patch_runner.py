@@ -21,7 +21,7 @@ class PatchRunnerTests(unittest.TestCase):
 
     def test_rejects_absolute_path(self):
         with self.assertRaises(runner.PatchError):
-            runner.safe_path("/tmp/app.py")
+            runner.safe_path(str(Path(tempfile.gettempdir()) / "app.py"))
 
     def test_rejects_database_target(self):
         with self.assertRaises(runner.PatchError):

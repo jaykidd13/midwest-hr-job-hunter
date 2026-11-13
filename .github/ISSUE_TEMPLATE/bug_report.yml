@@ -1,0 +1,62 @@
+name: Bug report
+description: Report a reproducible defect in Midwest HR Job Hunter.
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: "Report only information safe to share. Do not include personal employment records, credentials, tokens, or private job-search data."
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the defect and its impact.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open ...\n2. Select ...\n3. Observe ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Dashboard
+        - Job discovery
+        - Qualification and salary screening
+        - Applications and follow-up
+        - Employer research
+        - Resume management
+        - Import and export
+        - Termux or installation
+        - CI or development tooling
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Device, OS, browser, and Python version if known.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant error output
+      description: Remove personal data and secrets before sharing.
+      render: text

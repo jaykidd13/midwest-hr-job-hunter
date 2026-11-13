@@ -218,7 +218,7 @@ def detail(job_id):"""
     ast.parse(app)
 
     from jinja2 import Environment
-    Environment().from_string(template)
+    Environment(autoescape=True).from_string(template)
 
     print("PASS: Database migration added")
     print("PASS: Saved-job filter installed")
