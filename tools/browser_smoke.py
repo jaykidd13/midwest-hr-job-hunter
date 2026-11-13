@@ -183,6 +183,24 @@ def main():
                                     f"{viewport['name']} dashboard: expected 2 header actions"
                                 )
 
+                            filter_panel = page.locator(".dashboard-filter-panel")
+                            if filter_panel.count() != 1 or filter_panel.get_attribute("open") is not None:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: advanced filters should be available but initially collapsed"
+                                )
+                            if not page.locator(".dashboard-search-area").is_visible():
+                                failures.append(
+                                    f"{viewport['name']} dashboard: primary search controls are not visible"
+                                )
+                            if page.locator(".shortlist-heading").count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: missing shortlist heading and result summary"
+                                )
+                            if page.locator(".job-list").count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: job cards are not grouped in the redesigned list"
+                                )
+
                             if page.locator(".pipeline-overview").count() != 1:
                                 failures.append(
                                     f"{viewport['name']} dashboard: missing application pipeline"
