@@ -339,6 +339,25 @@ def main():
                                 failures.append(
                                     f"{viewport['name']} job detail: interview logistics or linked contact missing"
                                 )
+                        edit_schedule = event_card.locator(".interview-schedule-edit")
+                        if edit_schedule.count() != 1:
+                            failures.append(
+                                f"{viewport['name']} job detail: scheduled interview edit form missing"
+                            )
+                        else:
+                            edit_schedule.locator("summary").click()
+                            edit_schedule.locator("[name='event_time']").fill("16:15")
+                            edit_schedule.locator("[name='event_location']").fill("Updated meeting room")
+                            edit_schedule.locator("button[type='submit']").click()
+                            page.wait_for_load_state("networkidle")
+                            updated_event = page.locator(
+                                ".timeline-item:has(.timeline-event-logistics)"
+                            ).filter(has_text=event_title)
+                            updated_logistics = updated_event.locator(".timeline-event-logistics").inner_text()
+                            if "16:15" not in updated_logistics or "Updated meeting room" not in updated_logistics:
+                                failures.append(
+                                    f"{viewport['name']} job detail: rescheduled interview details not saved"
+                                )
                         status_form = event_card.locator(".timeline-status-form")
                         if status_form.count() != 1:
                             failures.append(
