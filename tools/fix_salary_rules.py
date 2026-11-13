@@ -127,8 +127,8 @@ compile(source, str(SOURCE), "exec")
 
 # Test the new parser before changing the project.
 namespace = {}
-# Intentional: execute the in-memory, syntax-checked source to test its parser before writing it.  # nosec B102
-exec(compile(source, str(SOURCE), "exec"), namespace)
+# Intentional in-memory test of syntax-checked source; nosec B102
+exec(compile(source, str(SOURCE), "exec"), namespace)  # nosec B102
 extract = namespace["extract_description_salary"]
 
 tests = {
