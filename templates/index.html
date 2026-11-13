@@ -62,7 +62,7 @@
     <select name="application" onchange="this.form.submit()">
       <option value="">All stages</option>
       {% for stage in ['Interested', 'Preparing Application', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] %}
-      <option value="{{stage}}" {% if selected_application == stage %}selected{% endif %}>{{stage}}</option>
+      <option value="{{stage}}" {% if selected_application == stage %}selected{% endif %}>{{stage}} ({{application_counts.get(stage, 0)}})</option>
       {% endfor %}
     </select>
   </label>
@@ -106,13 +106,7 @@
 <a href="{{ url_for('index', sort=sort_order,  decision='reject', application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size) }}">Reject</a>
 </div>
 
-<div class="filters">
-<b>Application stage:</b>
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size) }}">All stages</a>
-{% for stage in ['Interested', 'Preparing Application', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] %}
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=stage, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size) }}">{{stage}} ({{application_counts.get(stage, 0)}})</a>
-{% endfor %}
-</div>
+
 
 <div class="filters">
 <b>Listing status:</b>
