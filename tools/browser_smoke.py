@@ -1,5 +1,6 @@
 """Real-browser smoke and responsive-layout checks for the Flask application."""
 
+import json
 import os
 import sqlite3
 import subprocess
