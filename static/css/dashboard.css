@@ -710,3 +710,44 @@ body#top { max-width:none; margin:0; padding:0; }
  .job-card-details { flex-direction:column; gap:7px; }
  .job-save-form button { min-height:40px; }
 }
+
+
+/* Keep section tabs below the sticky application navigation and expose a
+   clear selected and keyboard-focus state. */
+.dashboard-quick-nav {
+  top: 68px;
+  z-index: 90;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.dashboard-quick-nav::-webkit-scrollbar { display: none; }
+.dashboard-quick-nav a[role="tab"] {
+  flex: 0 0 auto;
+  color: #526078;
+  background: #fff;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.dashboard-quick-nav a[role="tab"].active,
+.dashboard-quick-nav a[role="tab"][aria-selected="true"] {
+  border-color: #cbd9f5;
+  background: #edf3ff;
+  color: #234fa8;
+}
+.dashboard-quick-nav a[role="tab"]:focus-visible {
+  outline: 3px solid rgba(49,94,232,.38);
+  outline-offset: 2px;
+}
+.dashboard-quick-nav a[role="tab"]:hover {
+  color: #234fa8;
+  background: #f5f7fc;
+}
+.dashboard-quick-nav a[role="tab"].active:hover { background: #e8efff; }
+@media(max-width:760px) {
+  .dashboard-quick-nav { top: 96px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .dashboard-quick-nav { scroll-behavior: auto; }
+}
