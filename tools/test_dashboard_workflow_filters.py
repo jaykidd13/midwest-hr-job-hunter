@@ -121,7 +121,7 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         page = response.get_data(as_text=True)
         titles = re.findall(
-            r'<h3 class="job-card-title"><a href="/job/\\d+">([^<]+)</a></h3>',
+            r'<h3 class="job-card-title"><a href="/job/\d+">([^<]+)</a></h3>',
             page,
         )
         self.assertEqual(
