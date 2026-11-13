@@ -293,6 +293,70 @@ class ApplicationTimelineTests(unittest.TestCase):
             data=valid
         ).status_code, 404)
 
+    def test_recruiter_contact_timeline_entry_can_link_saved_contact(self):
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                "INSERT INTO job_contacts (job_id, name, role) VALUES (?, ?, ?)",
+                (self.job_id, "Casey Recruiter", "Talent Acquisition")
+            )
+            contact_id = cursor.lastrowid
+        response = self.client.post(
+            f"/job/{self.job_id}/timeline",
+            data={
+                "event_type": "recruiter_contact",
+                "event_date": date.today().isoformat(),
+                "contact_id": str(contact_id),
+                "title": "Recruiter follow-up call",
+                "notes": "Discussed interview timeline and next steps."
+            }
+        )
+        self.assertEqual(response.status_code, 302)
+        with app_module.db() as connection:
+            event = connection.execute(
+                """SELECT event_type, contact_id FROM application_events
+                   WHERE job_id=? AND title='Recruiter follow-up call'""",
+                (self.job_id,)
+            ).fetchone()
+        self.assertEqual(event["event_type"], "recruiter_contact")
+        self.assertEqual(event["contact_id"], contact_id)
+        page = self.client.get(f"/job/{self.job_id}").get_data(as_text=True)
+        self.assertIn("With Casey Recruiter", page)
+        self.assertIn("Discussed interview timeline and next steps.", page)
+
+    def test_contact_link_on_general_note_is_rejected_and_requires_a_date(self):
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                "INSERT INTO job_contacts (job_id, name) VALUES (?, ?)",
+                (self.job_id, "Jordan Recruiter")
+            )
+            contact_id = cursor.lastrowid
+        base = {
+            "event_type": "note", "title": "General note",
+            "contact_id": str(contact_id)
+        }
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline",
+            data={**base, "event_date": date.today().isoformat()}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline",
+            data={**base, "event_date": ""}
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            f"/job/{self.job_id}/timeline",
+            data={
+                "event_type": "recruiter_contact",
+                "title": "Call without date",
+                "contact_id": str(contact_id)
+            }
+        ).status_code, 400)
+        with app_module.db() as connection:
+            total = connection.execute(
+                "SELECT COUNT(*) AS total FROM application_events WHERE job_id=?",
+                (self.job_id,)
+            ).fetchone()["total"]
+        self.assertEqual(total, 0)
+
     def test_interview_creation_defaults_to_scheduled_status(self):
         self.client.post(
             f"/job/{self.job_id}/timeline",

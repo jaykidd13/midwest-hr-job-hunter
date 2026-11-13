@@ -271,13 +271,14 @@ ${{'{:,.0f}'.format(job.contract_total_min)}} to ${{'{:,.0f}'.format(job.contrac
              maxlength="240" placeholder="Office address, Teams, Zoom, or phone details">
     </p>
     <p class="timeline-scheduling-wide">
-      <label for="timeline_contact_id">Interviewer or recruiter</label><br>
+      <label for="timeline_contact_id">Link to contact (optional)</label><br>
       <select id="timeline_contact_id" name="contact_id">
         <option value="">No linked contact</option>
         {% for contact in job_contacts %}
         <option value="{{contact.id}}">{{contact.name}}{% if contact.role %} · {{contact.role}}{% endif %}</option>
         {% endfor %}
       </select>
+      <small class="muted">For interviews, phone screens, or recruiter contact entries. A date is required.</small>
     </p>
   </div>
   <p>
