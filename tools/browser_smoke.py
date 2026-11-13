@@ -292,13 +292,17 @@ def main():
                         contact_card.locator("details summary").click()
                         edit_form = contact_card.locator("details form")
                         edit_form.locator("[name='role']").fill("Senior Recruiter")
-                        edit_form.locator("button[type='submit']").click()
-                        page.wait_for_load_state("networkidle")
-                        if page.locator(".job-contact-card").filter(
-                            has_text="Senior Recruiter"
-                        ).count() != 1:
+                        with page.expect_navigation(wait_until="networkidle"):
+                            edit_form.locator("button[type='submit']").click()
+                        updated_card = page.locator(".job-contact-card").filter(
+                            has_text=f"Browser Recruiter {viewport['name']}"
+                        )
+                        updated_role = updated_card.locator(".job-contact-heading span")
+                        if updated_card.count() != 1 or updated_role.count() != 1 or updated_role.inner_text() != "Senior Recruiter":
                             failures.append(
-                                f"{viewport['name']} job detail: contact edit not saved"
+                                f"{viewport['name']} job detail: contact edit not saved; "
+                                f"cards={page.locator('.job-contact-card').count()}, "
+                                f"role={updated_role.all_inner_texts()}"
                             )
 
                         page.locator("#timeline_event_type").select_option("interview")
