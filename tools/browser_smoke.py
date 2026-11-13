@@ -110,6 +110,30 @@ def main():
                                     f"{viewport['name']} dashboard: expected 2 header actions"
                                 )
 
+                            stage_filter = page.locator(
+                                '.search-form select[name="application"]'
+                            )
+                            if stage_filter.count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: expected one server-side application stage filter"
+                                )
+                            if page.locator("#application-status-filter").count():
+                                failures.append(
+                                    f"{viewport['name']} dashboard: obsolete client-side status filter remains"
+                                )
+                            if stage_filter.count() == 1:
+                                try:
+                                    with page.expect_navigation(wait_until="networkidle"):
+                                        stage_filter.select_option("Applied")
+                                    if stage_filter.input_value() != "Applied":
+                                        failures.append(
+                                            f"{viewport['name']} dashboard: application stage selection was not retained"
+                                        )
+                                except Exception as error:
+                                    failures.append(
+                                        f"{viewport['name']} dashboard: application stage filter failed: {error}"
+                                    )
+
                         overflow = page.evaluate(
                             "document.documentElement.scrollWidth > "
                             "document.documentElement.clientWidth + 1"

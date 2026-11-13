@@ -49,18 +49,25 @@
 </div>
 <div class="muted">{{ salary_counts.get('verify',0) }} salary verification · {{ salary_counts.get('overlap',0) }} salary overlap · {{ lifecycle_counts.stale }} stale · {{ lifecycle_counts.active }} active</div>
 <div class="filters" id="saved-job-shortcut"><b>Saved jobs:</b>
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle) }}">All jobs</a>
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved='1') }}">Saved (<span data-saved-count>{{ saved_count }}</span>)</a>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, page_size=page_size) }}">All jobs</a>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved='1', page_size=page_size) }}">Saved (<span data-saved-count>{{ saved_count }}</span>)</a>
 </div>
 <div class="dashboard-search-area"><form class="search-form" method="get" action="/">
   {% if selected %}<input type="hidden" name="decision" value="{{selected}}">{% endif %}
-  {% if selected_application %}<input type="hidden" name="application" value="{{selected_application}}">{% endif %}
   <input type="hidden" name="lifecycle" value="{{selected_lifecycle}}">
   {% if saved_filter %}<input type="hidden" name="saved" value="{{saved_filter}}">{% endif %}
   <input type="search" name="q" value="{{search_query}}" placeholder="Search title, company, location, source, or description">
   <button type="submit">Search</button>
+  <label class="application-stage-control">Application stage
+    <select name="application" onchange="this.form.submit()">
+      <option value="">All stages</option>
+      {% for stage in ['Interested', 'Preparing Application', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] %}
+      <option value="{{stage}}" {% if selected_application == stage %}selected{% endif %}>{{stage}} ({{application_counts.get(stage, 0)}})</option>
+      {% endfor %}
+    </select>
+  </label>
   {% if search_query %}
-  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, lifecycle=selected_lifecycle)}}">Clear search</a>
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size)}}">Clear search</a>
   {% endif %}
 
   <label class="page-size-control">Jobs per page
@@ -90,30 +97,24 @@
 
 <div class="filters">
 <b>Qualification filter:</b>
-<a href="{{ url_for('index', sort=sort_order,  application=selected_application or None, q=search_query or None) }}">All</a>
-<a href="{{ url_for('index', sort=sort_order,  decision='strong_match', application=selected_application or None, q=search_query or None) }}">Strong Match</a>
-<a href="{{ url_for('index', sort=sort_order,  decision='qualified', application=selected_application or None, q=search_query or None) }}">Qualified</a>
-<a href="{{ url_for('index', sort=sort_order,  decision='review', application=selected_application or None, q=search_query or None) }}">Fit Review</a>
-<a href="{{ url_for('index', sort=sort_order,  decision='salary_overlap_review', application=selected_application or None, q=search_query or None) }}">Salary Overlap</a>
-<a href="{{ url_for('index', sort=sort_order,  decision='salary_verification', application=selected_application or None, q=search_query or None) }}">Salary Verification</a>
-<a href="{{ url_for('index', sort=sort_order,  decision='reject', application=selected_application or None, q=search_query or None) }}">Reject</a>
+<a href="{{ url_for('index', sort=sort_order,  application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size) }}">All</a>
+<a href="{{ url_for('index', sort=sort_order,  decision='strong_match', application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size) }}">Strong Match</a>
+<a href="{{ url_for('index', sort=sort_order,  decision='qualified', application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size) }}">Qualified</a>
+<a href="{{ url_for('index', sort=sort_order,  decision='review', application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size) }}">Fit Review</a>
+<a href="{{ url_for('index', sort=sort_order,  decision='salary_overlap_review', application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size) }}">Salary Overlap</a>
+<a href="{{ url_for('index', sort=sort_order,  decision='salary_verification', application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size) }}">Salary Verification</a>
+<a href="{{ url_for('index', sort=sort_order,  decision='reject', application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size) }}">Reject</a>
 </div>
 
-<div class="filters">
-<b>Application stage:</b>
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, q=search_query or None) }}">All stages</a>
-{% for stage in ['Interested', 'Preparing Application', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] %}
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=stage, q=search_query or None) }}">{{stage}} ({{application_counts.get(stage, 0)}})</a>
-{% endfor %}
-</div>
+
 
 <div class="filters">
 <b>Listing status:</b>
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='active') }}">Active ({{lifecycle_counts.active}})</a>
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='missing') }}">Missing one scan ({{lifecycle_counts.missing}})</a>
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='stale') }}">Stale listings ({{lifecycle_counts.stale}})</a>
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='inactive') }}">Inactive ({{lifecycle_counts.inactive}})</a>
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='all') }}">All listings</a>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='active', saved=saved_filter or None, page_size=page_size) }}">Active ({{lifecycle_counts.active}})</a>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='missing', saved=saved_filter or None, page_size=page_size) }}">Missing one scan ({{lifecycle_counts.missing}})</a>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='stale', saved=saved_filter or None, page_size=page_size) }}">Stale listings ({{lifecycle_counts.stale}})</a>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='inactive', saved=saved_filter or None, page_size=page_size) }}">Inactive ({{lifecycle_counts.inactive}})</a>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='all', saved=saved_filter or None, page_size=page_size) }}">All listings</a>
 </div>
 
 
@@ -149,20 +150,6 @@
   </label>
 </div>
 
-<div class="status-filter-control">
-  <label for="application-status-filter">Application status</label>
-  <select id="application-status-filter">
-    <option value="all">All statuses</option>
-    <option value="Interested">Interested</option>
-    <option value="Preparing Application">Preparing Application</option>
-    <option value="Applied">Applied</option>
-    <option value="Interviewing">Interviewing</option>
-    <option value="Offer">Offer</option>
-    <option value="Rejected">Rejected</option>
-    <option value="Withdrawn">Withdrawn</option>
-  </select>
-  <span id="status-filter-count" aria-live="polite"></span>
-</div>
 {% for j in jobs %}
 <div class="job">
 <div class="top">
@@ -188,7 +175,13 @@
 {% if j.salary_status == 'verify' %}<span class="tag warn">Verify salary</span>{% endif %}
 </div>
 </div>
-<p>{{j.salary or 'Salary undisclosed'}} · {{j.employment_type or 'Employment type unspecified'}}</p>
+<p class="job-compensation">{{j.salary or 'Salary undisclosed'}} · {{j.employment_type or 'Employment type unspecified'}}</p>
+{% if j.application_date or j.follow_up_date %}
+<div class="job-tracking-meta">
+  {% if j.application_date %}<span>Applied {{j.application_date}}</span>{% endif %}
+  {% if j.follow_up_date %}<span>Follow-up {{j.follow_up_date}}</span>{% endif %}
+</div>
+{% endif %}
 <details class="job-secondary-details"><summary>Listing activity</summary>
 {% if j.discovery_platform %}
 <div class="muted"><b>Employer board status:</b>
