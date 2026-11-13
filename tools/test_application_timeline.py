@@ -35,6 +35,26 @@ class ApplicationTimelineTests(unittest.TestCase):
             )
             self.job_id = cursor.lastrowid
 
+    def _create_interview_event(self, event_date, event_status):
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date, event_status)
+                   VALUES (?, 'interview', 'Test interview', ?, ?)""",
+                (self.job_id, event_date, event_status)
+            )
+            return cursor.lastrowid
+
+    def _create_timeline_event(self, event_type, title, event_date):
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO application_events
+                   (job_id, event_type, title, event_date)
+                   VALUES (?, ?, ?, ?)""",
+                (self.job_id, event_type, title, event_date)
+            )
+            return cursor.lastrowid
+
     def tearDown(self):
         app_module.app.config["TESTING"] = self.old_testing
         self.db_patch.stop()
