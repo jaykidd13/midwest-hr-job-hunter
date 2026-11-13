@@ -42,10 +42,10 @@
 </nav>
 <section id="shortlist-panel" data-dashboard-tab="shortlist">
 <div class="stats">
-<div class="stat"><b>{{ total_jobs }}</b>Tracked</div>
-<div class="stat"><b>{{ counts.get('strong_match',0) }}</b>Strong Match</div>
-<div class="stat"><b>{{ counts.get('review',0) }}</b>Fit Review</div>
-<div class="stat"><b>{{ counts.get('reject',0) }}</b>Rejected</div>
+<div class="stat"><b>{{ total_jobs }}</b><span>Tracked jobs</span></div>
+<div class="stat"><b>{{ counts.get('strong_match',0) }}</b><span>Strong matches</span></div>
+<div class="stat"><b>{{ counts.get('review',0) }}</b><span>Fit review</span></div>
+<div class="stat"><b>{{ counts.get('reject',0) }}</b><span>Rejected</span></div>
 </div>
 <section class="job-search-metrics" aria-label="Job search performance">
   <div class="job-search-metrics-heading">
@@ -124,6 +124,12 @@
 
 
 
+<details class="dashboard-filter-panel">
+<summary>
+  <span><strong>More filters</strong><small>Qualification and listing status</small></span>
+  <span class="filter-panel-hint">Show filters</span>
+</summary>
+<div class="dashboard-filter-content">
 <p class="muted">Qualification counts show each job's fit decision. Salary Overlap and Verify Salary are separate checks, so they can include jobs also counted as rejected, qualified, or under review.</p>
 
 <div class="filters">
@@ -147,15 +153,16 @@
 <a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='inactive', saved=saved_filter or None, page_size=page_size) }}">Inactive ({{lifecycle_counts.inactive}})</a>
 <a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle='all', saved=saved_filter or None, page_size=page_size) }}">All listings</a>
 </div>
+</div>
+</details>
 
-
-
-<h2 id="job-shortlist">Job shortlist</h2>
+<div class="shortlist-heading">
+  <div>
+    <h2 id="job-shortlist">Job shortlist</h2>
 <p class="muted">Ranked by eligibility, location preference, posting recency, then qualification score. Unverified information is flagged for review.</p>
-
-
-
-<p class="muted">Showing {{ ((page - 1) * page_size) + (1 if total_jobs else 0) }} to {{ [page * page_size, total_jobs]|min }} of {{total_jobs}} matching jobs.</p>
+  </div>
+  <p class="shortlist-result-count">Showing {{ ((page - 1) * page_size) + (1 if total_jobs else 0) }} to {{ [page * page_size, total_jobs]|min }} of {{total_jobs}} jobs</p>
+</div>
 
 {% if total_pages > 1 %}
 <div class="pagination">
@@ -181,6 +188,7 @@
   </label>
 </div>
 
+<div class="job-list">
 {% for j in jobs %}
 <div class="job">
 <div class="top job-card-top">
@@ -249,8 +257,9 @@
  </form>
 </div>
 {% else %}
-<p>No jobs match this filter. Import a CSV to build your shortlist.</p>
+<p class="empty-job-state">No jobs match this filter. Import a CSV to build your shortlist.</p>
 {% endfor %}
+</div>
 
 {% if total_pages > 1 %}
 <div class="pagination">
