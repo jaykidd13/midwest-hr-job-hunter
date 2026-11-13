@@ -294,7 +294,7 @@ ${{'{:,.0f}'.format(job.contract_total_min)}} to ${{'{:,.0f}'.format(job.contrac
 </form>
 <div class="timeline-list" aria-label="Application activity history">
   {% for event in application_events %}
-  <article class="timeline-item">
+  <article class="timeline-item" id="timeline-event-{{event.id}}">
     <div class="timeline-marker" aria-hidden="true"></div>
     <div class="timeline-content">
       <div class="timeline-item-heading">
@@ -312,6 +312,38 @@ ${{'{:,.0f}'.format(job.contract_total_min)}} to ${{'{:,.0f}'.format(job.contrac
         <button type="submit" name="status" value="completed">Mark completed</button>
         <button type="submit" name="status" value="cancelled" class="secondary-button">Cancel interview</button>
       </form>
+      {% endif %}
+      {% if event.event_status == 'scheduled' %}
+      <details class="interview-schedule-edit">
+        <summary>Edit or reschedule</summary>
+        <form method="post" action="/job/{{job.id}}/timeline/{{event.id}}/schedule">
+          <div class="timeline-scheduling-grid">
+            <p><label>Date</label><br><input type="date" name="event_date" value="{{event.event_date}}" required></p>
+            <p><label>Start time</label><br><input type="time" name="event_time" value="{{event.event_time or ''}}"></p>
+            <p><label>Format</label><br>
+              <select name="event_format">
+                <option value="" {% if not event.event_format %}selected{% endif %}>Not specified</option>
+                <option value="Video" {% if event.event_format == 'Video' %}selected{% endif %}>Video</option>
+                <option value="Phone" {% if event.event_format == 'Phone' %}selected{% endif %}>Phone</option>
+                <option value="In person" {% if event.event_format == 'In person' %}selected{% endif %}>In person</option>
+                <option value="Other" {% if event.event_format == 'Other' %}selected{% endif %}>Other</option>
+              </select>
+            </p>
+            <p><label>Interviewer or recruiter</label><br>
+              <select name="contact_id">
+                <option value="" {% if not event.contact_id %}selected{% endif %}>No linked contact</option>
+                {% for contact in job_contacts %}
+                <option value="{{contact.id}}" {% if event.contact_id == contact.id %}selected{% endif %}>{{contact.name}}{% if contact.role %} · {{contact.role}}{% endif %}</option>
+                {% endfor %}
+              </select>
+            </p>
+            <p class="timeline-scheduling-wide"><label>Location or meeting link</label><br>
+              <input type="text" name="event_location" maxlength="240" value="{{event.event_location or ''}}">
+            </p>
+          </div>
+          <button type="submit">Save schedule</button>
+        </form>
+      </details>
       {% endif %}
       {% endif %}
       {% if event.event_time or event.event_format or event.event_location or event.contact_name %}
