@@ -418,3 +418,8 @@ body#top { max-width:none; margin:0; padding:0; }
 .timeline-event-status.status-cancelled{color:var(--muted)}
 .timeline-status-form,.interview-agenda-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
 .timeline-status-form button,.interview-agenda-actions button{padding:6px 9px;font-size:12px}
+
+.interview-schedule-edit{margin-top:8px;font-size:12px}
+.interview-schedule-edit summary{cursor:pointer;font-weight:650}
+.interview-schedule-edit form{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+.interview-agenda-edit{display:inline-block;margin-top:8px;font-size:12px;font-weight:650}
