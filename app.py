@@ -47,16 +47,19 @@ def db():
 
 def record_application_event(
     connection, job_id, event_type, title, notes="",
-    event_date=None, previous_value=None, new_value=None
+    event_date=None, previous_value=None, new_value=None,
+    event_time=None, event_location=None, event_format=None, contact_id=None
 ):
     connection.execute(
         """INSERT INTO application_events
            (job_id, event_type, title, notes, event_date,
-            previous_value, new_value)
-           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            previous_value, new_value, event_time, event_location,
+            event_format, contact_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             job_id, event_type, title, notes or "", event_date or None,
-            previous_value, new_value
+            previous_value, new_value, event_time or None,
+            event_location or None, event_format or None, contact_id
         )
     )
 
@@ -137,6 +140,20 @@ def init_db():
                 recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        event_columns = {
+            row["name"] for row in c.execute("PRAGMA table_info(application_events)")
+        }
+        for name, definition in [
+            ("event_time", "TEXT"),
+            ("event_location", "TEXT"),
+            ("event_format", "TEXT"),
+            ("contact_id", "INTEGER"),
+        ]:
+            if name not in event_columns:
+                c.execute(
+                    f"ALTER TABLE application_events ADD COLUMN {name} {definition}"
+                )
+
         c.execute("""
             CREATE TABLE IF NOT EXISTS job_contacts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1070,10 +1087,14 @@ def index():
         ).fetchall()
         upcoming_interviews = c.execute(
             """SELECT e.id, e.job_id, e.event_type, e.title, e.notes,
-                      e.event_date, j.title AS job_title, j.company,
+                      e.event_date, e.event_time, e.event_location,
+                      e.event_format, c.name AS contact_name,
+                      c.role AS contact_role, j.title AS job_title, j.company,
                       j.application_status
                FROM application_events e
                JOIN jobs j ON j.id = e.job_id
+               LEFT JOIN job_contacts c
+                 ON c.id=e.contact_id AND c.job_id=e.job_id
                WHERE e.event_type IN ('interview', 'phone_screen')
                  AND e.event_date >= ?
                  AND COALESCE(j.application_status, 'Interested')
@@ -2242,11 +2263,15 @@ def detail(job_id):
             (job_id,)
         ).fetchall()
         events = c.execute(
-            """SELECT event_type, title, notes, event_date,
-                      previous_value, new_value, recorded_at, id,
-                      COALESCE(event_date, substr(recorded_at, 1, 10)) AS sort_date
-               FROM application_events
-               WHERE job_id=?
+            """SELECT e.event_type, e.title, e.notes, e.event_date,
+                      e.previous_value, e.new_value, e.recorded_at, e.id,
+                      COALESCE(e.event_date, substr(e.recorded_at, 1, 10)) AS sort_date,
+                      e.event_time, e.event_location, e.event_format,
+                      e.contact_id, c.name AS contact_name, c.role AS contact_role
+               FROM application_events e
+               LEFT JOIN job_contacts c
+                 ON c.id=e.contact_id AND c.job_id=e.job_id
+               WHERE e.job_id=?
                UNION ALL
                SELECT
                    CASE action
@@ -2268,7 +2293,10 @@ def detail(job_id):
                    new_due_date AS new_value,
                    recorded_at,
                    id,
-                   substr(recorded_at, 1, 10) AS sort_date
+                   substr(recorded_at, 1, 10) AS sort_date,
+                   NULL AS event_time, NULL AS event_location,
+                   NULL AS event_format, NULL AS contact_id,
+                   NULL AS contact_name, NULL AS contact_role
                FROM follow_up_history
                WHERE job_id=?
                ORDER BY sort_date DESC, recorded_at DESC, id DESC
@@ -2312,6 +2340,10 @@ def add_application_timeline_event(job_id):
     title = request.form.get('title', '').strip()
     notes = request.form.get('notes', '').strip()
     event_date = request.form.get('event_date', '').strip()
+    event_time = request.form.get('event_time', '').strip()
+    event_location = request.form.get('event_location', '').strip()
+    event_format = request.form.get('event_format', '').strip()
+    contact_value = request.form.get('contact_id', '').strip()
 
     if event_type not in allowed_types:
         return "Invalid timeline event type.", 400
@@ -2319,17 +2351,44 @@ def add_application_timeline_event(job_id):
         return "A timeline title is required.", 400
     if len(title) > 160 or len(notes) > 5000:
         return "Timeline entry is too long.", 400
+    if len(event_location) > 240:
+        return "Interview location must be 240 characters or fewer.", 400
+    if event_format not in {"", "In person", "Video", "Phone", "Other"}:
+        return "Invalid interview format.", 400
+    if event_time:
+        try:
+            datetime.strptime(event_time, "%H:%M")
+        except ValueError:
+            return "Invalid interview time.", 400
     if event_date:
         try:
             date.fromisoformat(event_date)
         except ValueError:
             return "Invalid timeline date.", 400
+    if (event_time or event_location or event_format or contact_value) and not event_date:
+        return "Interview details require an event date.", 400
+    if (event_time or event_location or event_format or contact_value) and event_type not in {"interview", "phone_screen"}:
+        return "Scheduling details can only be added to interviews or phone screens.", 400
+    if contact_value:
+        try:
+            contact_id = int(contact_value)
+        except ValueError:
+            return "Invalid contact selection.", 400
+    else:
+        contact_id = None
 
     with db() as c:
         if c.execute("SELECT 1 FROM jobs WHERE id=?", (job_id,)).fetchone() is None:
             return "Job not found.", 404
+        if contact_id is not None and c.execute(
+            "SELECT 1 FROM job_contacts WHERE id=? AND job_id=?",
+            (contact_id, job_id)
+        ).fetchone() is None:
+            return "Selected contact does not belong to this job.", 400
         record_application_event(
-            c, job_id, event_type, title, notes, event_date
+            c, job_id, event_type, title, notes, event_date,
+            event_time=event_time, event_location=event_location,
+            event_format=event_format, contact_id=contact_id
         )
 
     return redirect(url_for('detail', job_id=job_id) + '#application-timeline')
