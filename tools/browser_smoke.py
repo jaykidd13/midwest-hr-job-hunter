@@ -345,13 +345,22 @@ def main():
                                 f"{viewport['name']} job detail: scheduled interview actions missing"
                             )
                         else:
-                            status_form.locator("button[value='completed']").click()
+                            with page.expect_response(
+                                lambda response: response.request.method == "POST"
+                                and "/status" in response.url
+                            ) as status_response:
+                                status_form.locator("button[value='completed']").click()
                             page.wait_for_load_state("networkidle")
-                            if page.locator(".timeline-item").filter(
-                                has_text=event_title
-                            ).locator(".timeline-event-status").inner_text() != "Completed":
+                            response_status = status_response.value.status
+                            status_label = page.locator(
+                                ".timeline-item:has(.timeline-event-status)"
+                            ).filter(has_text=event_title).locator(
+                                ".timeline-event-status"
+                            ).inner_text()
+                            if response_status != 302 or status_label != "Completed":
                                 failures.append(
-                                    f"{viewport['name']} job detail: completed interview status not saved"
+                                    f"{viewport['name']} job detail: completed interview status "
+                                    f"not saved (HTTP {response_status}, label={status_label!r})"
                                 )
                         detail_overflow = page.evaluate(
                             "document.documentElement.scrollWidth > "
