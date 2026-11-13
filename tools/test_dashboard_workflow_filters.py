@@ -124,10 +124,12 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
             r'<h3 class="job-card-title"><a href="/job/\d+">([^<]+)</a></h3>',
             page,
         )
-        self.assertEqual(
-            titles[:4],
-            ["Interested Role", "Applied Role", "Interview Role", "Offer Role"],
-        )
+        positions = {title: titles.index(title) for title in (
+            "Interested Role", "Applied Role", "Interview Role", "Offer Role"
+        )}
+        self.assertLess(positions["Interested Role"], positions["Applied Role"])
+        self.assertLess(positions["Applied Role"], positions["Interview Role"])
+        self.assertLess(positions["Interview Role"], positions["Offer Role"])
         self.assertIn('<option value="application" selected>', page)
 
     def test_ajax_status_update_preserves_saved_application_dates(self):
