@@ -467,6 +467,9 @@ def main():
                             else:
                                 debrief.locator("summary").click()
                                 debrief.locator("[name='overall_impression']").select_option("positive")
+                                debrief.locator("[name='role_fit_score']").select_option("4")
+                                debrief.locator("[name='manager_fit_score']").select_option("3")
+                                debrief.locator("[name='culture_fit_score']").select_option("5")
                                 debrief.locator("[name='went_well']").fill(
                                     "Strong examples and clear answers."
                                 )
@@ -494,7 +497,19 @@ def main():
                                 saved_follow_up = saved_debrief.locator(
                                     "[name='follow_up_date']"
                                 ).input_value()
-                                if debrief_response.value.status != 302 or saved_went_well != "Strong examples and clear answers." or saved_follow_up != debrief_follow_up:
+                                saved_role_fit = saved_debrief.locator(
+                                    "[name='role_fit_score']"
+                                ).input_value()
+                                saved_manager_fit = saved_debrief.locator(
+                                    "[name='manager_fit_score']"
+                                ).input_value()
+                                if (
+                                    debrief_response.value.status != 302
+                                    or saved_went_well != "Strong examples and clear answers."
+                                    or saved_follow_up != debrief_follow_up
+                                    or saved_role_fit != "4"
+                                    or saved_manager_fit != "3"
+                                ):
                                     failures.append(
                                         f"{viewport['name']} job detail: interview debrief not saved "
                                         f"(HTTP {debrief_response.value.status}, value={saved_went_well!r})"
