@@ -115,6 +115,45 @@ a{color:#145da0}
   </div>
 </div>
 
+<section class="contract resume-match" aria-labelledby="resume-match-heading">
+<h2 id="resume-match-heading">Resume fit review</h2>
+{% if master_resume %}
+<p>Compared with your master resume: <b>{{master_resume.display_name or master_resume.original_filename}}</b></p>
+{% if resume_match.status == 'needs_attention' %}
+<p><b>Review needed:</b> {{resume_match.reason}}</p>
+{% elif resume_match.status == 'not_hr_role' %}
+<p>{{resume_match.reason}}</p>
+{% elif resume_match.status == 'no_recognized_requirements' %}
+<p>No supported requirement categories were identified in the available job description.</p>
+{% else %}
+<div class="resume-match-summary">
+  <span><b>{{resume_match.counts.supported}}</b> Supported</span>
+  <span><b>{{resume_match.counts.partially_supported}}</b> Partially supported</span>
+  <span><b>{{resume_match.counts.not_evidenced}}</b> Not evidenced</span>
+</div>
+<div class="resume-match-list">
+{% for item in resume_match.requirements %}
+  <article class="resume-match-item">
+    <div><b>{{item.requirement}}</b> <span>{{item.status|replace('_', ' ')|title}}</span></div>
+    {% if item.job_evidence %}<p><b>Posting evidence:</b> {{item.job_evidence|join('; ')}}</p>{% endif %}
+    {% if item.resume_evidence %}
+    <p><b>Resume evidence:</b> {{item.resume_evidence|join('; ')}}</p>
+    {% elif item.status == 'not_evidenced' %}
+    <p>No supporting wording was identified in the master resume.</p>
+    {% endif %}
+  </article>
+{% endfor %}
+</div>
+{% endif %}
+{% for limitation in resume_match.limitations %}
+<p class="muted"><small>{{limitation}}</small></p>
+{% endfor %}
+{% else %}
+<p>No master resume is selected. <a href="{{url_for('resume_manager')}}">Choose a master resume</a> to compare this job with your experience.</p>
+{% endif %}
+<p class="muted"><small>This is an evidence-based comparison, not an ATS score or a prediction of hiring success. Missing resume evidence does not prove you lack the experience.</small></p>
+</section>
+
 <section class="contract">
 <h2>Listing history</h2>
 {% if job.discovery_platform %}
