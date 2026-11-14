@@ -12,6 +12,7 @@ import sqlite3, csv, io, json
 from contextlib import contextmanager
 from pathlib import Path
 from resume_analysis import analyze_resume_text
+from resume_job_match import compare_resume_to_job
 from datetime import datetime, date, timedelta
 from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
 from qualification import evaluate_job, extract_description_salary, is_internship_job
@@ -2525,6 +2526,10 @@ def detail(job_id):
             "SELECT * FROM interview_debriefs WHERE job_id=?",
             (job_id,)
         ).fetchall()
+        master_resume = c.execute(
+            """SELECT id, display_name, original_filename, extracted_text
+               FROM resumes WHERE is_master=1 LIMIT 1"""
+        ).fetchone()
     if not job:
         return 'Job not found', 404
 
@@ -2561,8 +2566,16 @@ def detail(job_id):
 
     reasons = evaluation_items(job['reasons'])
     gaps = evaluation_items(job['gaps'])
+    resume_match = None
+    if master_resume:
+        resume_match = compare_resume_to_job(
+            master_resume['extracted_text'] or '',
+            job['description'] or '',
+            job['title'] or ''
+        )
     return render_template(
         'detail.html', job=job, reasons=reasons, gaps=gaps,
+        master_resume=master_resume, resume_match=resume_match,
         application_events=events, job_contacts=contacts,
         interview_prep_by_event=interview_prep_by_event,
         interview_prep_checklist=INTERVIEW_PREP_CHECKLIST,

@@ -57,6 +57,70 @@ class DetailEvaluationDisplayTests(unittest.TestCase):
 
 
 
+    def test_master_resume_is_compared_with_job_requirements(self):
+        resume_text = (
+            "Human Resources professional with employee relations, "
+            "workplace investigations, full-cycle recruiting, and onboarding experience."
+        )
+        description = (
+            "HR Generalist responsible for employee relations, investigations, "
+            "recruiting, onboarding, benefits administration, and OSHA compliance."
+        )
+        with sqlite3.connect(app_module.DB) as connection:
+            connection.execute(
+                """INSERT INTO resumes
+                   (original_filename, stored_filename, display_name,
+                    extracted_text, parse_status, is_master)
+                   VALUES (?, ?, ?, ?, 'parsed', 1)""",
+                ("Master.docx", "master.docx", "Current Resume", resume_text)
+            )
+            cursor = connection.execute(
+                """INSERT INTO jobs
+                   (title, company, location, description, score,
+                    decision, salary_status)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    "HR Generalist", "Test Employer", "Michigan",
+                    description, 85, "strong_match", "pass"
+                )
+            )
+            job_id = cursor.lastrowid
+
+        response = self.client.get(f"/job/{job_id}")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+
+        self.assertIn("Resume fit review", html)
+        self.assertIn("Current Resume", html)
+        self.assertIn("Employee relations", html)
+        self.assertIn("Supported", html)
+        self.assertIn("Not evidenced", html)
+        self.assertIn(
+            "Missing resume evidence does not prove you lack the experience.",
+            html,
+        )
+
+    def test_resume_fit_review_prompts_for_master_resume_when_none_selected(self):
+        with sqlite3.connect(app_module.DB) as connection:
+            cursor = connection.execute(
+                """INSERT INTO jobs
+                   (title, company, location, description, score,
+                    decision, salary_status)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    "HR Specialist", "Test Employer", "Michigan",
+                    "Employee relations and recruiting.", 80,
+                    "strong_match", "pass"
+                )
+            )
+            job_id = cursor.lastrowid
+
+        response = self.client.get(f"/job/{job_id}")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn("No master resume is selected.", html)
+        self.assertIn('href="/resumes"', html)
+
     def test_description_is_collapsed_by_default_and_preserved(self):
         description = (
             "First description paragraph.\n"
