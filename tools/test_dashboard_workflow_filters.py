@@ -82,6 +82,13 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.assertIn('Via Employer site', page)
         self.assertIn('Open original posting', page)
         self.assertIn('class="job-save-form"', page)
+        self.assertIn('role="tablist"', page)
+        self.assertIn('role="tab"', page)
+        self.assertIn('aria-controls="follow-up"', page)
+        self.assertIn('role="tabpanel"', page)
+        self.assertIn("link.setAttribute('aria-selected', String(active))", page)
+        self.assertIn("event.key === 'ArrowRight'", page)
+        self.assertIn("event.key === 'Home'", page)
 
     def test_dashboard_compares_interview_scorecards_by_role(self):
         with app_module.db() as connection:

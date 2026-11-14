@@ -34,13 +34,13 @@
   </div>
 </header>
 
-<nav class="dashboard-quick-nav" aria-label="Dashboard sections">
-  <a href="#job-shortlist" data-tab-link="shortlist">Job shortlist</a>
-  <a href="#follow-up" data-tab-link="follow-up">Follow-ups</a>
-  <a href="#employer-discovery" data-tab-link="employer-discovery">Employer discovery</a>
-  <a href="#import-jobs" data-tab-link="import">Import jobs</a>
+<nav class="dashboard-quick-nav" role="tablist" aria-label="Dashboard sections" aria-orientation="horizontal">
+  <a id="tab-shortlist" href="#job-shortlist" role="tab" aria-controls="shortlist-panel" aria-selected="true" tabindex="0" class="active" data-tab-link="shortlist">Job shortlist</a>
+  <a id="tab-follow-up" href="#follow-up" role="tab" aria-controls="follow-up" aria-selected="false" tabindex="-1" data-tab-link="follow-up">Follow-ups</a>
+  <a id="tab-employer-discovery" href="#employer-discovery" role="tab" aria-controls="employer-discovery-panel" aria-selected="false" tabindex="-1" data-tab-link="employer-discovery">Employer discovery</a>
+  <a id="tab-import" href="#import-jobs" role="tab" aria-controls="import-jobs-panel" aria-selected="false" tabindex="-1" data-tab-link="import">Import jobs</a>
 </nav>
-<section id="shortlist-panel" data-dashboard-tab="shortlist">
+<section id="shortlist-panel" role="tabpanel" aria-labelledby="tab-shortlist" tabindex="0" data-dashboard-tab="shortlist">
 <div class="stats">
 <div class="stat"><b>{{ total_jobs }}</b><span>Tracked jobs</span></div>
 <div class="stat"><b>{{ counts.get('strong_match',0) }}</b><span>Strong matches</span></div>
@@ -297,7 +297,7 @@
 
 </section>
 
-<section id="follow-up" data-dashboard-tab="follow-up" hidden>
+<section id="follow-up" role="tabpanel" aria-labelledby="tab-follow-up" tabindex="0" data-dashboard-tab="follow-up" hidden>
 <details class="scorecard-comparison-panel">
   <summary>
     <strong>Interview scorecard comparison</strong>
@@ -478,7 +478,7 @@
 
 </section>
 
-<section id="employer-discovery-panel" data-dashboard-tab="employer-discovery" hidden>
+<section id="employer-discovery-panel" role="tabpanel" aria-labelledby="tab-employer-discovery" tabindex="0" data-dashboard-tab="employer-discovery" hidden>
 <h2 id="employer-discovery">Live employer discovery</h2>
 <p class="muted">
 Add public employer career boards from Greenhouse, Lever, Ashby, SmartRecruiters, or Phenom. Scans import listings
@@ -583,7 +583,7 @@ Never scanned: {{scan_diagnostics.never}}
 
 </section>
 
-<section id="import-jobs-panel" data-dashboard-tab="import" hidden>
+<section id="import-jobs-panel" role="tabpanel" aria-labelledby="tab-import" tabindex="0" data-dashboard-tab="import" hidden>
 <h2 id="import-jobs">Import job listings</h2>
 <p class="muted">CSV columns required: title, company, location, salary, description, url. Optional: employment_type, source, posted_date, source_type, relocation_status, relocation_evidence, visa_sponsorship_status, visa_evidence, work_location.</p>
 <form action="/import" method="post" enctype="multipart/form-data">
@@ -605,53 +605,48 @@ Never scanned: {{scan_diagnostics.never}}
   const links = Array.from(document.querySelectorAll('[data-tab-link]'));
   const panels = Array.from(document.querySelectorAll('[data-dashboard-tab]'));
   const valid = ['shortlist', 'follow-up', 'employer-discovery', 'import'];
+  const hashes = {
+    shortlist: 'job-shortlist',
+    'follow-up': 'follow-up',
+    'employer-discovery': 'employer-discovery',
+    import: 'import-jobs'
+  };
+  const hashTabs = Object.fromEntries(
+    Object.entries(hashes).map(([tab, hash]) => [hash, tab])
+  );
 
   function activate(name, updateHash) {
     if (!valid.includes(name)) name = 'shortlist';
-
-    panels.forEach(panel => {
-      panel.hidden = panel.dataset.dashboardTab !== name;
-    });
-
+    panels.forEach(panel => { panel.hidden = panel.dataset.dashboardTab !== name; });
     links.forEach(link => {
       const active = link.dataset.tabLink === name;
       link.classList.toggle('active', active);
-      link.setAttribute('aria-current', active ? 'page' : 'false');
+      link.setAttribute('aria-selected', String(active));
+      link.tabIndex = active ? 0 : -1;
     });
-
-    try {
-      sessionStorage.setItem('midwestDashboardTab', name);
-    } catch (_) {}
-
-    if (updateHash) {
-      const hashes = {
-        shortlist: 'job-shortlist',
-        'follow-up': 'follow-up',
-        'employer-discovery': 'employer-discovery',
-        import: 'import-jobs'
-      };
-      history.replaceState(null, '', '#' + hashes[name]);
-    }
+    try { sessionStorage.setItem('midwestDashboardTab', name); } catch (_) {}
+    if (updateHash) history.replaceState(null, '', '#' + hashes[name]);
   }
 
-  const hashTabs = {
-    'job-shortlist': 'shortlist',
-    'follow-up': 'follow-up',
-    'employer-discovery': 'employer-discovery',
-    'import-jobs': 'import'
-  };
-
   let saved = 'shortlist';
-  try {
-    saved = sessionStorage.getItem('midwestDashboardTab') || 'shortlist';
-  } catch (_) {}
-
+  try { saved = sessionStorage.getItem('midwestDashboardTab') || 'shortlist'; } catch (_) {}
   activate(hashTabs[location.hash.slice(1)] || saved, false);
 
-  links.forEach(link => {
+  links.forEach((link, index) => {
     link.addEventListener('click', event => {
       event.preventDefault();
       activate(link.dataset.tabLink, true);
+    });
+    link.addEventListener('keydown', event => {
+      let nextIndex = index;
+      if (event.key === 'ArrowRight') nextIndex = (index + 1) % links.length;
+      else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + links.length) % links.length;
+      else if (event.key === 'Home') nextIndex = 0;
+      else if (event.key === 'End') nextIndex = links.length - 1;
+      else return;
+      event.preventDefault();
+      links[nextIndex].focus();
+      links[nextIndex].click();
     });
   });
 
@@ -661,7 +656,6 @@ Never scanned: {{scan_diagnostics.never}}
       if (active) sessionStorage.setItem('midwestDashboardTab', active.dataset.dashboardTab);
     } catch (_) {}
   }, true);
-
   document.addEventListener('click', event => {
     const link = event.target.closest('a');
     if (!link || link.closest('.dashboard-quick-nav')) return;
