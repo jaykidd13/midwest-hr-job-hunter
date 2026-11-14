@@ -47,7 +47,7 @@ def normalize_job_title(value):
     words = _words(value)
     text = " ".join(words)
     for alias, replacement in _TITLE_ALIASES.items():
-        text = re.sub(r"\\b" + re.escape(alias) + r"\\b", replacement, text)
+        text = re.sub(r"\b" + re.escape(alias) + r"\b", replacement, text)
     return " ".join(text.split())
 
 
