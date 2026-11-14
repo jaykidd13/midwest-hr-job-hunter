@@ -16,6 +16,7 @@ from resume_job_match import compare_resume_to_job
 from datetime import datetime, date, timedelta
 from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
 from qualification import evaluate_job, extract_description_salary, is_internship_job
+from job_deduplication import is_reposted_job
 from sources import SOURCE_CATALOG, BLOCKED_DOMAINS, ROLE_SEARCHES
 from discovery import load_boards, scan_boards, is_relevant_job
 from pypdf import PdfReader
@@ -967,6 +968,16 @@ def save_job(job):
                 ))
 
                 return 'updated'
+
+        # A different requisition URL can still represent the same posting.
+        # Require matching employer, normalized title/location, and a highly
+        # similar substantive description before suppressing a repost.
+        existing_jobs = c.execute(
+            """SELECT id, title, company, location, description
+               FROM jobs"""
+        ).fetchall()
+        if is_reposted_job(job, [dict(row) for row in existing_jobs]):
+            return 'duplicate'
 
         insert_result = c.execute("""INSERT OR IGNORE INTO jobs
         (title,company,location,salary,employment_type,source,url,canonical_url,description,
