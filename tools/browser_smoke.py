@@ -179,6 +179,26 @@ def main():
                                     f"{viewport['name']} dashboard: expected 4 section tabs, found {tabs.count()}"
                                 )
                             else:
+                                tab_nav = page.locator(".dashboard-quick-nav")
+                                tab_nav_style = tab_nav.evaluate(
+                                    "(element) => ({position: getComputedStyle(element).position, top: getComputedStyle(element).top, background: getComputedStyle(element).backgroundColor})"
+                                )
+                                expected_tab_top = "96px" if viewport["name"] == "mobile" else "68px"
+                                if (
+                                    tab_nav_style["position"] != "sticky"
+                                    or tab_nav_style["top"] != expected_tab_top
+                                    or tab_nav_style["background"] in ("rgba(0, 0, 0, 0)", "transparent")
+                                ):
+                                    failures.append(
+                                        f"{viewport['name']} dashboard: section navigation is not visibly sticky beneath the application header ({tab_nav_style})"
+                                    )
+                                search_position = page.locator(".dashboard-search-area").evaluate(
+                                    "(element) => getComputedStyle(element).position"
+                                )
+                                if search_position == "sticky":
+                                    failures.append(
+                                        f"{viewport['name']} dashboard: search area should not compete with sticky navigation"
+                                    )
                                 tab_names = ["shortlist", "follow-up", "employer-discovery", "import"]
                                 if tabs.first.get_attribute("role") != "tab":
                                     failures.append(
