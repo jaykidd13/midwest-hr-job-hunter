@@ -1605,7 +1605,8 @@ def index():
         sources=SOURCE_CATALOG,
         role_searches=ROLE_SEARCHES,
         employer_boards=employer_boards,
-        scan_diagnostics=scan_diagnostics
+        scan_diagnostics=scan_diagnostics,
+        master_resume_available=master_resume_available
     )
 
 
