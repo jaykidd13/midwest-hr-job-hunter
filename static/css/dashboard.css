@@ -751,3 +751,28 @@ body#top { max-width:none; margin:0; padding:0; }
 @media(prefers-reduced-motion:reduce) {
   .dashboard-quick-nav { scroll-behavior: auto; }
 }
+
+
+/* The application header is the first sticky layer. Keep the section switcher
+   directly beneath it and leave the search controls in normal document flow. */
+.dashboard-quick-nav {
+  position: sticky;
+  top: 68px;
+  z-index: 90;
+  padding: 8px 0;
+  margin: 0 0 18px;
+  border-bottom: 1px solid var(--line, #dce3ed);
+  background: rgba(255,255,255,.97);
+  box-shadow: 0 5px 12px rgba(20,35,60,.06);
+}
+.dashboard-search-area {
+  position: static;
+  top: auto;
+  z-index: auto;
+  padding: 0;
+  border-bottom: 0;
+  background: transparent;
+}
+@media(max-width:760px) {
+  .dashboard-quick-nav { top: 96px; }
+}
