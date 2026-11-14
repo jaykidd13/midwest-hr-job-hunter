@@ -77,6 +77,61 @@ class JobDeduplicationTests(unittest.TestCase):
     def test_short_generic_descriptions_never_trigger_a_match(self):
         self.assertFalse(descriptions_match("HR role, apply today", "HR role, apply today"))
 
+    def test_save_job_repost_does_not_change_application_tracking(self):
+        import app as app_module
+        import sqlite3
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(app_module, "BASE", root), patch.object(
+                app_module, "DB", root / "jobs.db"
+            ):
+                app_module.init_db()
+                with app_module.db() as connection:
+                    connection.execute(
+                        """INSERT INTO jobs
+                           (title, company, location, salary, description,
+                            url, canonical_url, application_status,
+                            application_notes, follow_up_date)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            self.existing["title"], self.existing["company"],
+                            self.existing["location"], "$80,000",
+                            self.existing["description"],
+                            "https://jobs.example.test/posting/REQ-OLD",
+                            "https://jobs.example.test/posting/REQ-OLD",
+                            "Interviewing", "Recruiter called; prepare examples.",
+                            "2026-11-20",
+                        ),
+                    )
+
+                incoming = dict(self.incoming)
+                incoming.update({
+                    "salary": "$80,000",
+                    "employment_type": "Full-time",
+                    "source": "CSV import",
+                    "url": "https://jobs.example.test/posting/REQ-NEW",
+                })
+                self.assertEqual(app_module.save_job(incoming), "duplicate")
+
+                with sqlite3.connect(app_module.DB) as connection:
+                    row = connection.execute(
+                        """SELECT application_status, application_notes,
+                                  follow_up_date
+                           FROM jobs"""
+                    ).fetchone()
+                self.assertEqual(
+                    row,
+                    (
+                        "Interviewing",
+                        "Recruiter called; prepare examples.",
+                        "2026-11-20",
+                    ),
+                )
+
     def test_missing_identity_fields_never_trigger_a_match(self):
         incoming = dict(self.incoming, location="")
         self.assertFalse(is_reposted_job(incoming, [self.existing]))
