@@ -22,7 +22,7 @@ Build a separate, evidence-backed pipeline for company expansions, new facilitie
 
 The application seeds seventeen source-backed project records from official MEDC, Michigan Governor, company, SEC, Indiana, and Ohio sources. Seed data preserves reported qualifiers such as "at least", "up to", and "approximately" rather than displaying every investment as an exact amount. These are project signals, not job listings. Each seeded record includes its source URL and publication or approval date, and the seed operation is idempotent.
 
-- Niowave: Clinton County / Lansing region, at least 73 jobs, more than $85 million in investment. Lifecycle stage: construction, corroborated by Niowave's October 22, 2026 company release, which documents progress at the active construction site and targets operations in 2028.
+- Niowave: Clinton County / Lansing region, at least 73 jobs, more than $85 million in investment. Lifecycle stage: construction, corroborated by Niowave's October 22, 2026 company release, which documents progress at the active construction site and targets operations in 2028. Official careers page: https://niowaveinc.com/careers/
 - Prism Controls: Vergennes Township, 28 jobs, $3,824,583 investment.
 - Geotab: Madison Heights, at least 26 jobs, approximately $1.8 million investment.
 - Taylor Entrance Systems: West Branch, 92 projected jobs, up to $41.94 million investment.
