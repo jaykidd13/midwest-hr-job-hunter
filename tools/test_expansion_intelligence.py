@@ -760,5 +760,23 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.assertEqual(target["expansion_projects"][0]["project_id"], project_id)
 
 
+    def test_shoulder_innovations_seed_is_a_single_project_record(self):
+        with app_module.db() as connection:
+            rows = connection.execute(
+                "SELECT * FROM expansion_projects WHERE company=?",
+                ("Shoulder Innovations",),
+            ).fetchall()
+
+        self.assertEqual(len(rows), 1)
+        project = rows[0]
+        self.assertEqual(
+            project["project_name"],
+            "Byron Township headquarters and distribution center",
+        )
+        self.assertEqual(project["lifecycle_stage"], "construction")
+        self.assertEqual(project["investment_amount"], 4935646)
+        self.assertEqual(project["projected_jobs"], 42)
+
+
 if __name__ == "__main__":
     unittest.main()
