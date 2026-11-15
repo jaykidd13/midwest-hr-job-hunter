@@ -46,6 +46,27 @@ STARTER_SOURCES = (
         "description": "State project announcements, incentives, investment, and projected employment.",
     },
     {
+        "name": "Indiana Economic Development Corporation News",
+        "region": "Indiana, including Fort Wayne",
+        "source_type": "State economic development",
+        "url": "https://iedc.in.gov/events/news",
+        "description": "State project announcements covering investment, new jobs, and company expansions.",
+    },
+    {
+        "name": "Greater Fort Wayne Inc. News",
+        "region": "Fort Wayne and Allen County",
+        "source_type": "Regional economic development",
+        "url": "https://www.greaterfortwayneinc.com/news/",
+        "description": "Local company expansions, business attraction, workforce initiatives, and project pipeline updates.",
+    },
+    {
+        "name": "City of Fort Wayne Economic Development News",
+        "region": "Fort Wayne and Allen County",
+        "source_type": "Local government",
+        "url": "https://www.cityoffortwayne.in.gov/m/newsflash?cat=8",
+        "description": "City redevelopment and economic development announcements, agreements, and project updates.",
+    },
+    {
         "name": "Illinois EDC Business Growth Tracker",
         "region": "Illinois, including Chicagoland",
         "source_type": "State economic development",
