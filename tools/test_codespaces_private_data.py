@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 IMPORTER = ROOT / "tools" / "import_private_data.py"
+EXPORTER = ROOT / "tools" / "export_private_data.py"
 STARTER = ROOT / "tools" / "codespaces_start.py"
 
 
@@ -57,6 +58,41 @@ class CodespacesPrivateDataTests(unittest.TestCase):
             capture_output=True,
             timeout=20,
         )
+
+    def test_exporter_creates_consistent_private_snapshot(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = root / "project"
+            resumes = project / "private_resumes"
+            resumes.mkdir(parents=True)
+            connection = sqlite3.connect(project / "jobs.db")
+            connection.executescript(
+                """
+                CREATE TABLE jobs (id INTEGER PRIMARY KEY, title TEXT);
+                CREATE TABLE resumes (
+                    id INTEGER PRIMARY KEY,
+                    stored_filename TEXT NOT NULL
+                );
+                INSERT INTO jobs(title) VALUES ('private test record');
+                INSERT INTO resumes(stored_filename) VALUES ('resume-test.pdf');
+                """
+            )
+            connection.commit()
+            connection.close()
+            (resumes / "resume-test.pdf").write_bytes(b"test resume")
+            archive = root / "export.tar.gz"
+            result = subprocess.run(
+                [sys.executable, str(EXPORTER), "--project", str(project),
+                 "--output", str(archive)],
+                cwd=ROOT,
+                text=True,
+                capture_output=True,
+                timeout=20,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(archive.is_file())
+            imported = self.run_importer(archive, root / "destination", "--dry-run")
+            self.assertEqual(imported.returncode, 0, imported.stderr)
 
     def test_dry_run_validates_without_importing(self):
         with tempfile.TemporaryDirectory() as temp:
