@@ -57,6 +57,13 @@ STARTER_SOURCES = (
 
 def calculate_hiring_potential(project, evidence_summaries=()):
     """Return a transparent 0-100 research-priority score and its reasons."""
+    stage = str(project.get("lifecycle_stage") or "").strip().lower()
+    if stage in {"cancelled", "completed"}:
+        return {
+            "score": 0,
+            "label": "Closed / completed",
+            "reasons": ["Project is cancelled or completed; it is not an active expansion signal"],
+        }
     score = 0
     reasons = []
     try:
@@ -83,7 +90,6 @@ def calculate_hiring_potential(project, evidence_summaries=()):
         "equipment_installation": 20, "initial_hiring": 25,
         "ramp_up": 25,
     }
-    stage = str(project.get("lifecycle_stage") or "").strip().lower()
     points = stage_points.get(stage, 0)
     if points:
         score += points
@@ -110,6 +116,12 @@ def calculate_hiring_potential(project, evidence_summaries=()):
         score += 8
         reasons.append("At least one evidence record is marked medium confidence")
 
+    if stage == "delayed":
+        score = max(0, score - 15)
+        reasons.append("Delayed project: confirm the revised timeline")
+    elif stage == "steady_state":
+        score = max(0, score - 10)
+        reasons.append("Steady-state operations: near-term hiring signal may be weaker")
     score = min(100, score)
     label = "High research priority" if score >= 65 else (
         "Moderate research priority" if score >= 40 else "Watch"
@@ -269,6 +281,8 @@ def expansion_dashboard():
             errors.append("Career pages must use a valid HTTPS URL.")
         if any(not valid_iso_date(form.get(field, "").strip()) for field in date_fields):
             errors.append("Project dates must use valid calendar dates.")
+        if not valid_iso_date(form.get("evidence_published_date", "").strip()):
+            errors.append("Evidence publication date must be a valid calendar date.")
         try:
             projected_jobs = int(numeric_jobs) if numeric_jobs else None
             if projected_jobs is not None and projected_jobs < 0:
@@ -372,6 +386,27 @@ def expansion_dashboard():
         project_types=PROJECT_TYPES, project_stages=PROJECT_STAGES,
         confidence_levels=CONFIDENCE_LEVELS,
     )
+
+
+@expansion_bp.route("/expansion-intelligence/<int:project_id>/stage", methods=["POST"])
+def update_expansion_stage(project_id):
+    stage = request.form.get("lifecycle_stage", "").strip()
+    if stage not in PROJECT_STAGES:
+        flash("Choose a valid project stage.", "error")
+        return redirect(url_for("expansion_intelligence.expansion_dashboard"))
+    with _database() as connection:
+        exists = connection.execute(
+            "SELECT id FROM expansion_projects WHERE id=?", (project_id,)
+        ).fetchone()
+        if not exists:
+            return "Expansion project not found.", 404
+        connection.execute(
+            "UPDATE expansion_projects SET lifecycle_stage=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+            (stage, project_id),
+        )
+        _recalculate(connection, project_id)
+    flash("Project stage updated and research priority recalculated.", "success")
+    return redirect(url_for("expansion_intelligence.expansion_dashboard"))
 
 
 @expansion_bp.route("/expansion-intelligence/<int:project_id>/evidence", methods=["POST"])
