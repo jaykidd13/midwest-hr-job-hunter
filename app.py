@@ -837,8 +837,6 @@ def contract_estimates(job):
     is_monthly = bool(re.search(r'/\s*month\b|\bper month\b|\bmonthly pay\b', salary))
 
     if is_hourly:
-        part_time = bool(re.search(r'\bpart[- ]time\b', employment + ' ' + title + ' ' + description.lower()))
-
         if hours is None:
             # Do not invent a 40-hour schedule for hourly contract estimates.
             return {}
