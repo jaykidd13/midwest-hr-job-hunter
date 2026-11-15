@@ -51,7 +51,15 @@ button{padding:10px 15px;border:0;border-radius:7px;background:#175e91;color:whi
 <div class="field"><label for="evidence_confidence">Evidence confidence</label><select id="evidence_confidence" name="evidence_confidence">{% for item in confidence_levels %}<option value="{{ item }}" {% if item == 'medium' %}selected{% endif %}>{{ item|title }}</option>{% endfor %}</select></div>
 <div class="field"><label for="evidence_summary">What does the source establish?</label><input id="evidence_summary" name="evidence_summary" maxlength="3000"></div>
 </div><div class="actions"><button type="submit">Save expansion project</button></div></form></section>
-<section class="panel"><h2>Project pipeline ({{ projects|length }})</h2><p class="muted">Priority scores are transparent research heuristics, not predicted probabilities or claims that an HR vacancy exists.</p>
+<section class="panel"><h2>Project pipeline ({{ projects|length }} shown)</h2><p class="muted">Priority scores are transparent research heuristics, not predicted probabilities or claims that an HR vacancy exists.</p>
+<form method="get" action="{{ url_for('expansion_intelligence.expansion_dashboard') }}">
+<div class="grid">
+<div class="field"><label for="q">Search company, project, or location</label><input id="q" name="q" value="{{ filters.q }}" placeholder="Company, city, project, county"></div>
+<div class="field"><label for="state-filter">State</label><select id="state-filter" name="state"><option value="">All states</option>{% for state in ['MI','IN','OH','IL'] %}<option value="{{ state }}" {% if filters.state == state %}selected{% endif %}>{{ state }}</option>{% endfor %}</select></div>
+<div class="field"><label for="stage-filter">Project stage</label><select id="stage-filter" name="stage"><option value="">All stages</option>{% for item in project_stages %}<option value="{{ item }}" {% if filters.stage == item %}selected{% endif %}>{{ item|replace('_',' ')|title }}</option>{% endfor %}</select></div>
+<div class="field"><label for="priority-filter">Research priority</label><select id="priority-filter" name="priority"><option value="">All priorities</option><option value="high" {% if filters.priority == 'high' %}selected{% endif %}>High</option><option value="moderate" {% if filters.priority == 'moderate' %}selected{% endif %}>Moderate</option><option value="watch" {% if filters.priority == 'watch' %}selected{% endif %}>Watch</option></select></div>
+</div><div class="actions"><button type="submit">Filter projects</button> <a href="{{ url_for('expansion_intelligence.expansion_dashboard') }}">Clear filters</a></div>
+</form>
 <div class="project-list">{% for project in projects %}<article class="project">
 <div class="project-head"><div><h3>{{ project.company }}: {{ project.project_name }}</h3><p class="muted">{{ project.city or 'Location not recorded' }}{% if project.state %}, {{ project.state }}{% endif %}{% if project.region %} · {{ project.region }}{% endif %}</p></div><div class="score">{{ project.hiring_priority_score }}<small>/100</small></div></div>
 <p><span class="tag">{{ project.hiring_priority_label }}</span> <span class="tag">{{ project.lifecycle_stage|replace('_',' ')|title }}</span> <span class="tag">{{ project.project_type }}</span></p>
