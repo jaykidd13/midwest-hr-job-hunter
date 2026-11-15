@@ -33,8 +33,11 @@ from pypdf import PdfReader
 from docx import Document
 
 BASE = Path(__file__).resolve().parent
-DB = BASE / 'jobs.db'
-RESUME_STORAGE = BASE / 'private_resumes'
+# Keep private application data outside the Git working tree in Codespaces.
+# Local Termux behavior is unchanged when APP_DATA_DIR is not set.
+DATA_DIR = Path(os.environ.get("APP_DATA_DIR", str(BASE))).expanduser()
+DB = DATA_DIR / "jobs.db"
+RESUME_STORAGE = DATA_DIR / "private_resumes"
 app = Flask(__name__)
 app.register_blueprint(expansion_bp)
 # Use a deployment-provided key when available. The local fallback is
@@ -75,6 +78,11 @@ app.config['MAX_CONTENT_LENGTH'] = MAX_RESUME_BYTES + 65536
 
 @contextmanager
 def db():
+    DATA_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        os.chmod(DATA_DIR, 0o700)
+    except OSError:
+        pass
     conn = sqlite3.connect(DB)
     try:
         conn.row_factory = sqlite3.Row
