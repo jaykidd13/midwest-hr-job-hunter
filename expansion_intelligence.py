@@ -3,12 +3,15 @@
 Expansion projects are deliberately separate from job postings and employer ATS feeds.
 The score is a research-priority heuristic, not a probability of an HR vacancy.
 """
+import hashlib
 import json
 import math
 import re
 import sqlite3
-from datetime import date
-from urllib.parse import urlparse
+from datetime import date, datetime, timezone
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlparse
+from urllib.request import Request, urlopen
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
@@ -187,6 +190,178 @@ def valid_iso_date(value):
         return True
     except ValueError:
         return False
+
+
+
+class _ExpansionPageParser(HTMLParser):
+    """Extract bounded text blocks that look like project or hiring signals."""
+
+    BLOCK_TAGS = {"article", "h2", "h3", "h4", "p", "li", "tr"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.blocks = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.BLOCK_TAGS:
+            self.blocks.append({"tag": tag, "parts": [], "links": []})
+        elif tag == "a":
+            href = dict(attrs).get("href")
+            if href:
+                for block in self.blocks:
+                    block["links"].append(href)
+
+    def handle_data(self, data):
+        value = " ".join(str(data or "").split())
+        if value:
+            for block in self.blocks:
+                block["parts"].append(value)
+
+    def handle_endtag(self, tag):
+        for index in range(len(self.blocks) - 1, -1, -1):
+            if self.blocks[index]["tag"] == tag:
+                block = self.blocks.pop(index)
+                text = " ".join(block["parts"])
+                text = re.sub(r"\s+", " ", text).strip()
+                if 35 <= len(text) <= 6000:
+                    self.blocks.append({
+                        "tag": "_candidate",
+                        "parts": [text],
+                        "links": block["links"],
+                    })
+                break
+
+    def candidates(self, source_url):
+        signals = re.compile(
+            r"\b(expan(?:d|sion|ding)|new facility|new plant|manufactur|"
+            r"production|distribution center|headquarters|investment|"
+            r"new jobs|jobs created|hiring|workforce|groundbreaking|"
+            r"breaks ground|construction|project approval|relocat|"
+            r"operations|capital investment)\b",
+            re.IGNORECASE,
+        )
+        host = (urlparse(source_url).hostname or "").lower()
+        found = {}
+        for block in self.blocks:
+            if block["tag"] != "_candidate":
+                continue
+            text = block["parts"][0]
+            if not signals.search(text):
+                continue
+            title = text[:180].rsplit(" ", 1)[0] if len(text) > 180 else text
+            candidate_url = source_url
+            for href in block["links"]:
+                resolved = urljoin(source_url, href)
+                parsed = urlparse(resolved)
+                if parsed.scheme == "https" and (parsed.hostname or "").lower() == host:
+                    candidate_url = resolved
+                    break
+            fingerprint = hashlib.sha256(
+                (title.casefold() + "|" + candidate_url.casefold()).encode("utf-8")
+            ).hexdigest()
+            found[fingerprint] = {
+                "title": title,
+                "candidate_url": candidate_url,
+                "summary": text[:1200],
+                "fingerprint": fingerprint,
+            }
+        return list(found.values())
+
+
+def scan_expansion_sources(connection, opener=urlopen):
+    """Fetch enabled, curated HTTPS sources and queue candidate signals for review."""
+    allowed_hosts = {
+        (urlparse(item["url"]).hostname or "").lower()
+        for item in STARTER_SOURCES
+    }
+    sources = connection.execute(
+        "SELECT * FROM expansion_sources WHERE enabled=1 ORDER BY id"
+    ).fetchall()
+    result = {"checked": 0, "failed": 0, "candidates_added": 0, "candidates_seen": 0}
+    for source in sources:
+        source_id = source["id"]
+        source_url = source["url"]
+        host = (urlparse(source_url).hostname or "").lower()
+        checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        result["checked"] += 1
+        if not valid_https_url(source_url) or host not in allowed_hosts:
+            connection.execute(
+                """UPDATE expansion_sources
+                   SET last_checked=?, last_status='blocked',
+                       last_error='Source URL is not in the curated HTTPS allowlist'
+                   WHERE id=?""",
+                (checked_at, source_id),
+            )
+            result["failed"] += 1
+            continue
+        try:
+            request = Request(
+                source_url,
+                headers={
+                    "User-Agent": "MidwestHRJobHunter-ExpansionMonitor/1.0",
+                    "Accept": "text/html,application/xhtml+xml",
+                },
+            )
+            response = opener(request, timeout=10)
+            with response:
+                final_url = response.geturl()
+                final_host = (urlparse(final_url).hostname or "").lower()
+                if urlparse(final_url).scheme != "https" or final_host != host:
+                    raise ValueError("Source redirected outside its HTTPS host")
+                payload = response.read(2 * 1024 * 1024 + 1)
+                if len(payload) > 2 * 1024 * 1024:
+                    raise ValueError("Source exceeded the 2 MB response limit")
+                content_type = response.headers.get("Content-Type", "")
+                if content_type and "html" not in content_type.lower():
+                    raise ValueError("Source did not return HTML content")
+                encoding = "utf-8"
+                match = re.search(r"charset=([A-Za-z0-9._-]+)", content_type, re.I)
+                if match:
+                    encoding = match.group(1)
+                html = payload.decode(encoding, errors="replace")
+                digest = hashlib.sha256(payload).hexdigest()
+                parser = _ExpansionPageParser()
+                parser.feed(html)
+                candidates = parser.candidates(source_url)
+                for candidate in candidates:
+                    cursor = connection.execute(
+                        """INSERT OR IGNORE INTO expansion_candidates
+                           (source_id, title, candidate_url, summary, fingerprint,
+                            first_seen, last_seen, review_status)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, 'new')""",
+                        (
+                            source_id, candidate["title"], candidate["candidate_url"],
+                            candidate["summary"], candidate["fingerprint"],
+                            checked_at, checked_at,
+                        ),
+                    )
+                    if cursor.rowcount:
+                        result["candidates_added"] += 1
+                    else:
+                        connection.execute(
+                            """UPDATE expansion_candidates SET last_seen=?
+                               WHERE source_id=? AND fingerprint=?""",
+                            (checked_at, source_id, candidate["fingerprint"]),
+                        )
+                    result["candidates_seen"] += 1
+                etag = response.headers.get("ETag")
+                modified = response.headers.get("Last-Modified")
+                connection.execute(
+                    """UPDATE expansion_sources
+                       SET last_checked=?, last_status='ok', last_error=NULL,
+                           last_content_hash=?, last_etag=?, last_modified=?
+                       WHERE id=?""",
+                    (checked_at, digest, etag, modified, source_id),
+                )
+        except Exception as exc:
+            connection.execute(
+                """UPDATE expansion_sources
+                   SET last_checked=?, last_status='error', last_error=?
+                   WHERE id=?""",
+                (checked_at, str(exc)[:500], source_id),
+            )
+            result["failed"] += 1
+    return result
 
 
 def init_expansion_schema(connection):
