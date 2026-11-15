@@ -25,6 +25,12 @@ A range overlapping $70,000 is flagged for review. An undisclosed salary is held
 ## Important
 The initial scoring rules are transparent heuristics, not a validated hiring prediction model. Review the score and job description before applying. Never let the system invent answers about work authorization, credentials, dates, or experience.
 
+## Expansion Intelligence
+
+Open `/expansion-intelligence` from the application navigation to track company expansions, new facilities, acquisitions, production changes, project stages, and source-backed evidence. This is a separate discovery channel and does not create job listings. Its transparent priority score is a research heuristic, not a prediction that an HR vacancy exists.
+
+The initial release includes a curated regional source directory and manual evidence capture. Automatic source polling and parsing are not implemented yet. See [regional source research](docs/EXPANSION_INTELLIGENCE_SOURCE_RESEARCH.md).
+
 ## Current project specification
 
 - Read [PROJECT_OBJECTIVES.md](PROJECT_OBJECTIVES.md) for authoritative product goals, qualification rules, geography, discovery strategy, and roadmap.
