@@ -13,6 +13,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from resume_analysis import analyze_resume_text
 from resume_job_match import compare_resume_to_job
+from opportunity_intelligence import (
+    _parse_posting_datetime, posting_age_days, freshness_assessment,
+    merge_posting_dates, score_resume_match, employer_response_history,
+    calculate_opportunity_score,
+)
 from datetime import datetime, date, timedelta
 from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
 from qualification import (
@@ -20,7 +25,7 @@ from qualification import (
     _salary_range_is_reversed,
 )
 from sources import SOURCE_CATALOG, BLOCKED_DOMAINS, ROLE_SEARCHES
-from discovery import load_boards, scan_boards, is_relevant_job
+from discovery import load_boards, scan_boards, is_relevant_job, search_adzuna
 from expansion_intelligence import expansion_bp, init_expansion_schema
 from pypdf import PdfReader
 from docx import Document
@@ -288,6 +293,16 @@ def init_db():
         """)
 
         c.execute("""
+            CREATE TABLE IF NOT EXISTS job_ai_reviews (
+                job_id INTEGER PRIMARY KEY,
+                model TEXT NOT NULL,
+                source_sha256 TEXT NOT NULL,
+                result_json TEXT NOT NULL,
+                reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        c.execute("""
             CREATE TABLE IF NOT EXISTS hr_resources (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
@@ -395,6 +410,10 @@ def init_db():
             ('application_notes', 'TEXT'),
 
             ('posted_date', 'TEXT'),
+            ('refreshed_date', 'TEXT'),
+            ('date_source', 'TEXT'),
+            ('date_confidence', 'TEXT'),
+            ('repost_detected', 'INTEGER NOT NULL DEFAULT 0'),
             ('source_type', 'TEXT'),
             ('relocation_status', 'TEXT'),
             ('relocation_evidence', 'TEXT'),
@@ -945,8 +964,7 @@ def save_job(job):
 
                 for field in (
                     'description', 'salary', 'employment_type',
-                    'posted_date', 'location', 'work_location',
-                    'weekly_hours'
+                    'location', 'work_location', 'weekly_hours'
                 ):
                     incoming = str(job.get(field) or '').strip()
                     existing = str(merged.get(field) or '').strip()
@@ -969,6 +987,27 @@ def save_job(job):
                         merged[field] = incoming
                         changed = True
 
+                incoming_refreshed_date = (
+                    job.get('refreshed_date') or job.get('updated_at')
+                    or job.get('updatedAt') or job.get('updated')
+                )
+                date_merge = merge_posting_dates(
+                    merged.get('posted_date'), job.get('posted_date'),
+                    merged.get('refreshed_date'), incoming_refreshed_date
+                )
+                for field in ('posted_date', 'refreshed_date'):
+                    value = date_merge[field]
+                    if value and value != str(merged.get(field) or '').strip():
+                        merged[field] = value
+                        changed = True
+                if date_merge['repost_detected'] and not merged.get('repost_detected'):
+                    merged['repost_detected'] = 1
+                    changed = True
+                if job.get('posted_date') or incoming_refreshed_date:
+                    merged['date_source'] = str(job.get('date_source') or source).strip()
+                    merged['date_confidence'] = 'source_reported'
+                    changed = True
+
                 if not changed:
                     return 'duplicate'
 
@@ -977,7 +1016,9 @@ def save_job(job):
 
                 c.execute("""UPDATE jobs SET
                     description=?, salary=?, employment_type=?,
-                    posted_date=?, location=?, work_location=?,
+                    posted_date=?, refreshed_date=?, date_source=?,
+                    date_confidence=?, repost_detected=?,
+                    location=?, work_location=?,
                     score=?, decision=?, salary_status=?,
                     reasons=?, gaps=?,
                     contract_duration_weeks=?, weekly_hours=?,
@@ -988,6 +1029,10 @@ def save_job(job):
                     merged.get('salary', ''),
                     merged.get('employment_type', ''),
                     merged.get('posted_date', ''),
+                    merged.get('refreshed_date', ''),
+                    merged.get('date_source', ''),
+                    merged.get('date_confidence', 'unknown'),
+                    int(bool(merged.get('repost_detected'))),
                     merged.get('location', ''),
                     merged.get('work_location', ''),
                     updated_ev.score,
@@ -1008,11 +1053,11 @@ def save_job(job):
 
         insert_result = c.execute("""INSERT OR IGNORE INTO jobs
         (title,company,location,salary,employment_type,source,url,canonical_url,description,
-         score,decision,salary_status,reasons,gaps,posted_date,source_type,
+         score,decision,salary_status,reasons,gaps,posted_date,refreshed_date,date_source,date_confidence,repost_detected,source_type,
          relocation_status,relocation_evidence,visa_sponsorship_status,
          visa_evidence,work_location,contract_duration_weeks,weekly_hours,
          annualized_min,annualized_max,contract_total_min,contract_total_max)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
             job.get('title',''), job.get('company',''),
             job.get('location',''), job.get('salary',''),
             job.get('employment_type',''), source, url, normalized_url,
@@ -1020,6 +1065,10 @@ def save_job(job):
             ev.salary_status, json.dumps(ev.reasons),
             json.dumps(ev.missing_or_unclear),
             job.get('posted_date',''),
+            job.get('refreshed_date',''),
+            job.get('date_source') or source,
+            job.get('date_confidence') or ('source_reported' if job.get('posted_date') else 'unknown'),
+            int(bool(job.get('repost_detected'))),
             job.get('source_type',''),
             job.get('relocation_status',''),
             job.get('relocation_evidence',''),
