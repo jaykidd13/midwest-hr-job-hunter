@@ -61,12 +61,12 @@ def _salary_numbers(value):
 
 def _salary_range_is_reversed(value):
     text = str(value or '').lower().replace(',', '')
-    pattern = r'(?<![a-z])\\$?\\s*(\\d+(?:\\.\\d+)?)\\s*(k)?'
+    pattern = r'(?<![a-z])\$?\s*(\d+(?:\.\d+)?)\s*(k)?'
     matches = list(re.finditer(pattern, text))
 
     for index in range(len(matches) - 1):
         separator = text[matches[index].end():matches[index + 1].start()]
-        if not re.fullmatch(r'\\s*(?:-|to)\\s*', separator):
+        if not re.fullmatch(r'\s*(?:-|to)\s*', separator):
             continue
 
         endpoints = _salary_numbers(
