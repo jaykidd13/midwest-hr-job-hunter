@@ -113,7 +113,7 @@ class HourlyScheduleSafetyTests(unittest.TestCase):
         status, _ = salary_check(
             "$40 per hour", "Part-time", "30 hours per week"
         )
-        self.assertEqual(status, "overlap")
+        self.assertEqual(status, "reject")
 
 
 class ContractHourlyScheduleSafetyTests(unittest.TestCase):
