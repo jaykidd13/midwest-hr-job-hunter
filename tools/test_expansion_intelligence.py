@@ -865,5 +865,27 @@ class ExpansionIntelligenceTests(unittest.TestCase):
 
 
 
+    def test_fresh_project_schema_initializes_without_legacy_columns(self):
+        import sqlite3
+
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        init_expansion_schema(connection)
+
+        columns = {
+            row["name"] for row in connection.execute(
+                "PRAGMA table_info(expansion_projects)"
+            )
+        }
+        self.assertIn("city", columns)
+        self.assertIn("expected_construction_date", columns)
+        self.assertNotIn("location", columns)
+        self.assertGreater(
+            connection.execute("SELECT COUNT(*) FROM expansion_projects").fetchone()[0],
+            0,
+        )
+        connection.close()
+
+
 if __name__ == "__main__":
     unittest.main()
