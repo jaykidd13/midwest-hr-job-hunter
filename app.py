@@ -735,7 +735,7 @@ def contract_estimates(job):
     contract_description = bool(re.search(
         r'\b(?:contract|temporary|fixed[- ]term)\s+(?:position|role|employment)\b'
         r'|\b(?:position|role|employment)\s+is\s+(?:a\s+)?(?:contract|temporary|fixed[- ]term)\b'
-        r'|\bon\s+a\s+contract\s+basis\b',
+        r'|\bon\s+a\s+contract\s+basis\b'\n        r'|\b\d+(?:\.\d+)?\s*[- ]?\s*(?:weeks?|wks?|months?|mos?|years?|yrs?)\s*(?:long\s+)?contract\b',
         description.lower()
     ))
     structured_duration = str(job.get('contract_duration', '') or '').strip()
@@ -781,15 +781,15 @@ def contract_estimates(job):
     # connected to the contract. General experience requirements elsewhere
     # in the description must never become contract duration.
     duration_patterns = (
-        r'\b(\d+(?:\.\d+)?)\s*(weeks?|wks?|months?|mos?|years?|yrs?)\s*(?:long\s+)?contract\b',
-        r'\bcontract\s+(?:for|lasting)\s+(\d+(?:\.\d+)?)\s*(weeks?|wks?|months?|mos?|years?|yrs?)\b',
-        r'\bcontract\s+(?:duration|term)\s*(?:of|is|:)?\s*(\d+(?:\.\d+)?)\s*(weeks?|wks?|months?|mos?|years?|yrs?)\b',
-        r'\b(?:duration|term)\s+of\s+(?:the\s+)?contract\s*(?:is|:)?\s*(\d+(?:\.\d+)?)\s*(weeks?|wks?|months?|mos?|years?|yrs?)\b',
+        r'\b(\d+(?:\.\d+)?)\s*[- ]?\s*(weeks?|wks?|months?|mos?|years?|yrs?)\s*(?:long\s+)?contract\b',
+        r'\bcontract\s+(?:for|lasting)\s+(\d+(?:\.\d+)?)\s*[- ]?\s*(weeks?|wks?|months?|mos?|years?|yrs?)\b',
+        r'\bcontract\s+(?:duration|term)\s*(?:of|is|:)?\s*(\d+(?:\.\d+)?)\s*[- ]?\s*(weeks?|wks?|months?|mos?|years?|yrs?)\b',
+        r'\b(?:duration|term)\s+of\s+(?:the\s+)?contract\s*(?:is|:)?\s*(\d+(?:\.\d+)?)\s*[- ]?\s*(weeks?|wks?|months?|mos?|years?|yrs?)\b',
     )
     duration_match = None
     if structured_duration:
         duration_match = re.search(
-            r'(\d+(?:\.\d+)?)\s*(weeks?|wks?|months?|mos?|years?|yrs?)',
+            r'(\d+(?:\.\d+)?)\s*[- ]?\s*(weeks?|wks?|months?|mos?|years?|yrs?)',
             structured_duration.lower()
         )
     else:
