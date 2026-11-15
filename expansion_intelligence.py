@@ -498,6 +498,14 @@ def expansion_dashboard():
                GROUP BY p.id
                ORDER BY p.hiring_priority_score DESC, p.updated_at DESC, p.id DESC"""
         ).fetchall()
+        projects = [dict(row) for row in projects]
+        for project in projects:
+            try:
+                project["priority_reasons"] = json.loads(
+                    project.get("hiring_priority_reasons") or "[]"
+                )
+            except (TypeError, ValueError):
+                project["priority_reasons"] = []
         sources = connection.execute(
             "SELECT * FROM expansion_sources WHERE enabled=1 ORDER BY region, name"
         ).fetchall()
