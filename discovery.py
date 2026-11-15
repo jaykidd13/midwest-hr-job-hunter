@@ -1,9 +1,11 @@
 """Read-only discovery from public Greenhouse, Lever, Ashby, and SmartRecruiters job boards."""
 
 import json
+import os
 import re
 import html
 from pathlib import Path
+from urllib.parse import urlencode, urlparse
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
@@ -568,6 +570,119 @@ def fetch_phenom(board):
         )
 
     return jobs
+
+
+def search_adzuna(what, where, page=1, results_per_page=50, country=None):
+    """Search Adzuna for personal job-search use and normalize public listings."""
+    app_id = os.environ.get("ADZUNA_APP_ID", "").strip()
+    app_key = os.environ.get("ADZUNA_APP_KEY", "").strip()
+    if not app_id or not app_key:
+        raise RuntimeError(
+            "Adzuna is not configured. Set ADZUNA_APP_ID and ADZUNA_APP_KEY."
+        )
+
+    what = str(what or "").strip()
+    where = str(where or "").strip()
+    if not what or len(what) > 120:
+        raise ValueError("Search keywords must contain 1 to 120 characters.")
+    if not where or len(where) > 100:
+        raise ValueError("Location must contain 1 to 100 characters.")
+    if type(page) is not int or not 1 <= page <= 20:
+        raise ValueError("Adzuna page must be an integer from 1 to 20.")
+    if type(results_per_page) is not int or not 1 <= results_per_page <= 50:
+        raise ValueError("Adzuna page size must be an integer from 1 to 50.")
+
+    country = str(
+        country or os.environ.get("ADZUNA_COUNTRY", "us")
+    ).strip().lower()
+    if not re.fullmatch(r"[a-z]{2}", country):
+        raise ValueError("Adzuna country must be a two-letter country code.")
+
+    params = urlencode({
+        "app_id": app_id,
+        "app_key": app_key,
+        "results_per_page": results_per_page,
+        "what": what,
+        "where": where,
+        "sort_by": "date",
+        "content-type": "application/json",
+    })
+    endpoint = (
+        "https://api.adzuna.com/v1/api/jobs/"
+        + country + "/search/" + str(page) + "?" + params
+    )
+    payload = fetch_json(endpoint)
+    if not isinstance(payload, dict):
+        raise ValueError("Adzuna returned an invalid response object.")
+
+    raw_results = payload.get("results", [])
+    if not isinstance(raw_results, list):
+        raise ValueError("Adzuna returned an invalid results collection.")
+
+    jobs = []
+    for item in raw_results:
+        if not isinstance(item, dict):
+            continue
+
+        title = str(item.get("title") or "").strip()
+        company_data = item.get("company") or {}
+        location_data = item.get("location") or {}
+        company = (
+            company_data.get("display_name", "")
+            if isinstance(company_data, dict)
+            else str(company_data)
+        )
+        location = (
+            location_data.get("display_name", "")
+            if isinstance(location_data, dict)
+            else str(location_data)
+        )
+        url = str(item.get("redirect_url") or "").strip()
+        parsed_url = urlparse(url)
+
+        if (
+            not title
+            or not str(company).strip()
+            or parsed_url.scheme not in ("http", "https")
+            or not parsed_url.hostname
+        ):
+            continue
+
+        contract_parts = [
+            str(item.get("contract_type") or "").strip(),
+            str(item.get("contract_time") or "").strip(),
+        ]
+        employment_type = ", ".join(
+            part.replace("_", " ").replace("-", " ").title()
+            for part in contract_parts if part
+        )
+
+        jobs.append({
+            "title": title,
+            "company": str(company).strip(),
+            "location": str(location).strip(),
+            # Adzuna may return modeled salary estimates. Do not pass those
+            # into the deterministic compensation evaluator as employer pay.
+            "salary": "",
+            "employment_type": employment_type,
+            "source": "Adzuna",
+            "source_type": "Job board API",
+            "url": url,
+            "description": clean_html(item.get("description", "")),
+            "posted_date": normalize_date(item.get("created")),
+        })
+
+    try:
+        total_count = max(0, int(payload.get("count", len(raw_results))))
+    except (TypeError, ValueError, OverflowError):
+        total_count = len(raw_results)
+
+    return {
+        "jobs": jobs,
+        "count": total_count,
+        "page": page,
+        "results_per_page": results_per_page,
+    }
 
 
 def is_relevant_job(job):
