@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import json
 import re
 import subprocess
@@ -111,6 +112,21 @@ def validate_request(request: dict) -> tuple[str, dict]:
                 "args": normalized_args,
             })
         return action, {"steps": validated}
+    if action == "install_test":
+        if set(args) != {"path", "content"}:
+            raise ValueError("install_test requires only path and content")
+        path, content = args.get("path"), args.get("content")
+        if not isinstance(path, str) or not re.fullmatch(
+            r"tools/test_[A-Za-z0-9_]+\.py", path
+        ):
+            raise ValueError("Only tools/test_*.py paths are allowed")
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("Test content must be non-empty text")
+        encoded = content.encode("utf-8")
+        if len(encoded) > 30000:
+            raise ValueError("Test file exceeds 30000 bytes")
+        compile(content, path, "exec")
+        return action, {"path": path, "content": content}
     if action in {"status", "tests"}:
         if args:
             raise ValueError(f"{action} does not accept arguments")
@@ -209,6 +225,27 @@ def execute_request(request: dict) -> dict:
         return {"exit_code": 0, "output": output[:MAX_OUTPUT] + (
             "\n[TRUNCATED]" if len(output) > MAX_OUTPUT else ""
         )}
+    if action == "install_test":
+        target = ROOT / args["path"]
+        tools_dir = ROOT / "tools"
+        if tools_dir.is_symlink() or target.parent.resolve() != tools_dir.resolve():
+            raise ValueError("Test destination escaped tools directory")
+        if target.exists() or target.is_symlink():
+            raise ValueError("Test target already exists; refusing overwrite")
+        encoded = args["content"].encode("utf-8")
+        temp = tools_dir / f".{target.name}.{time.time_ns()}.tmp"
+        try:
+            with temp.open("xb") as stream:
+                stream.write(encoded)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.link(temp, target)
+            if target.read_bytes() != encoded:
+                raise ValueError("Installed test verification failed")
+            return {"exit_code": 0, "output":
+                f"INSTALLED: {args['path']}\\nSHA256: {hashlib.sha256(encoded).hexdigest()}\\n"}
+        finally:
+            temp.unlink(missing_ok=True)
     if action == "apply_patch":
         patch = args["patch"]
         patch_dir = ROOT / "tools" / "patches"

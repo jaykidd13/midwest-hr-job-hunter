@@ -27,7 +27,7 @@ body {
 }
 a { color: var(--primary); text-decoration: none; }
 a:hover { color: var(--primary-hover); text-decoration: underline; }
-nav {
+.app-nav {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -37,7 +37,7 @@ nav {
   color: #fff;
   box-shadow: 0 3px 14px rgba(10,20,40,.14);
 }
-nav a {
+.app-nav a {
   display: inline-flex;
   align-items: center;
   min-height: 38px;
@@ -47,7 +47,7 @@ nav a {
   font-size: 13px;
   font-weight: 650;
 }
-nav a:hover, nav a:focus {
+.app-nav a:hover, .app-nav a:focus {
   color: #fff;
   background: rgba(255,255,255,.12);
   text-decoration: none;
@@ -66,7 +66,8 @@ h1 { margin: 0 0 10px; font-size: clamp(25px, 3vw, 34px); }
 h2 { margin: 25px 0 14px; font-size: 21px; }
 h3 { font-size: 17px; }
 small, .muted, .text-muted { color: var(--muted); }
-.card, .panel, .stat-card, .employer-card, .job-card, .dashboard-card {
+.card, .panel, .stat-card, .employer-card, .job-card, .dashboard-card,
+.resource-card, .resume-card {
   min-width: 0;
   padding: 18px;
   border: 1px solid var(--line);
@@ -172,7 +173,8 @@ pre, code { max-width: 100%; overflow-x: auto; border-radius: 8px; }
   nav { gap: 4px; padding: 10px 12px; }
   nav a { min-height: 36px; padding: 6px 9px; font-size: 12px; }
   main, .container { padding: 19px 13px 34px; }
-  .card, .panel, .stat-card, .employer-card, .job-card, .dashboard-card {
+  .card, .panel, .stat-card, .employer-card, .job-card, .dashboard-card,
+  .resource-card, .resume-card {
     padding: 14px;
     border-radius: 12px;
   }
@@ -435,12 +437,56 @@ pre, code { max-width: 100%; overflow-x: auto; border-radius: 8px; }
   background: #edf3ff; color: #2456a6;
 }
 @media(max-width:560px) {
-  .app-nav-inner { width: calc(100% - 18px); min-height: 56px; }
-  .app-brand { max-width: 105px; font-size: 12px; white-space: normal; }
-  .app-nav-links { gap: 2px; }
-  .app-nav-links a { padding: 8px 7px; font-size: 11px; }
+  .app-nav {
+    display: block;
+    padding: 0;
+    margin: 0 0 12px;
+    color: #17243a;
+  }
+  .app-nav-inner {
+    width: calc(100% - 18px);
+    min-height: 0;
+    padding: 5px 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .app-brand {
+    max-width: none;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .app-nav-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    width: 100%;
+  }
+  .app-nav-links a {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+    min-height: 44px;
+    padding: 10px 8px;
+    font-size: 12px;
+    text-align: center;
+  }
 }
 
+/* Final mobile navigation layout: preserve touch targets in one swipeable row. */
+@media(max-width:560px) {
+  .app-nav-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    padding-bottom: 2px;
+  }
+  .app-nav-links a {
+    flex: 0 0 auto;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+}
 
 /* KAIZEN: employer filter interactions */
 .filters input,

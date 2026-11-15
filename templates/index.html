@@ -23,6 +23,11 @@ a{color:#145da0}
 .source-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
 .source{margin:0;padding:10px}
 .source small{display:block;color:#666;margin-top:4px}
+.launchpad-controls{display:flex;gap:14px;align-items:end;flex-wrap:wrap;margin:14px 0;padding:14px;border:1px solid #d9e0e7;border-radius:10px;background:#f8fafc}
+.launchpad-controls label{display:grid;gap:6px;font-weight:600;min-width:min(100%,260px)}
+.launchpad-controls select{padding:10px;border:1px solid #c5ced8;border-radius:7px;background:#fff;max-width:100%}
+.launchpad-status{margin:0;color:#526171;font-size:13px;flex:1 1 240px}
+.relative-time{color:#737d89;font-size:12px}
 .followup-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:12px 0 22px}
 .followup-column{border:1px solid #ddd;border-radius:10px;padding:12px}
 .followup-item{border-top:1px solid #eee;padding:10px 0}
@@ -44,12 +49,16 @@ a{color:#145da0}
       <a href="/" class="{% if request.path == '/' or request.path.startswith('/job/') %}active{% endif %}">Dashboard</a>
       <a href="/regional-employers" class="{% if request.path.startswith('/regional-employers') %}active{% endif %}">Employer research</a>
       <a href="/hr-resources" class="{% if request.path.startswith('/hr-resources') %}active{% endif %}">HR resources</a>
+      <a href="/expansion-intelligence" class="{% if request.path.startswith('/expansion-intelligence') %}active{% endif %}">Expansion intelligence</a>
       <a href="/resumes" class="{% if request.path.startswith('/resumes') %}active{% endif %}">Resume library</a>
     </div>
   </div>
 </nav>
 
 <h1>Midwest HR Job Hunter</h1>
+{% with messages=get_flashed_messages() %}
+{% for m in messages %}<p class="flash" role="status">{{m}}</p>{% endfor %}
+{% endwith %}
 <p><a href="/export.csv">↓ Export all jobs to CSV</a></p>
 <p><a href="/regional-employers">Regional Employer Research Queue</a></p>
 
@@ -93,10 +102,12 @@ a{color:#145da0}
   </label>
   <label class="sort-control">Sort by
     <select name="sort" onchange="this.form.submit()">
-      <option value="recommended" {% if sort_order == 'recommended' %}selected{% endif %}>Recommended</option>
-      <option value="newest" {% if sort_order == 'newest' %}selected{% endif %}>Newest</option>
+      <option value="recommended" {% if sort_order == 'recommended' %}selected{% endif %}>Best opportunities</option>
+      <option value="opportunity" {% if sort_order == 'opportunity' %}selected{% endif %}>Opportunity score</option>
+      <option value="compatibility" {% if sort_order == 'compatibility' %}selected{% endif %}>Highest resume fit</option>
+      <option value="newest" {% if sort_order == 'newest' %}selected{% endif %}>Newest / recently updated</option>
       <option value="salary" {% if sort_order == 'salary' %}selected{% endif %}>Highest salary</option>
-      <option value="score" {% if sort_order == 'score' %}selected{% endif %}>Match score</option>
+      <option value="score" {% if sort_order == 'score' %}selected{% endif %}>Qualification score</option>
       <option value="location" {% if sort_order == 'location' %}selected{% endif %}>Location priority</option>
     </select>
   </label>
@@ -140,7 +151,7 @@ a{color:#145da0}
 
 
 <h2 id="job-shortlist">Job shortlist</h2>
-<p class="muted">Ranked by eligibility, location preference, posting recency, then qualification score. Unverified information is flagged for review.</p>
+<p class="muted">Recommended order combines resume evidence fit, qualification, verified posting freshness, and your tracked employer response history. Unknown dates and limited evidence are identified rather than treated as fresh or favorable.</p>
 
 
 
@@ -191,13 +202,22 @@ a{color:#145da0}
 <b><a href="/job/{{j.id}}">{{j.title}}</a></b>
 <div>{{j.company}} · {{j.location}}</div>
 <div class="muted">Location priority: {{ j.location_label }} · Tier {{ j.location_rank + 1 }}</div>
-<div class="muted"><b>Freshness:</b> {{ j.posting_recency_label }}</div>
+<div class="muted"><b>Freshness:</b> {{ j.posting_recency_label }} · Freshness score {{ j.freshness_score }}/100</div>
+<div class="muted"><b>Resume fit:</b>
+{% if j.compatibility_score is not none %}
+{{ j.compatibility_score }}% evidence fit ({{ j.compatibility_counts.get('supported', 0) }} supported, {{ j.compatibility_counts.get('partially_supported', 0) }} partial, {{ j.compatibility_counts.get('not_evidenced', 0) }} not evidenced; {{ j.compatibility_confidence }} confidence)
+{% else %}
+Not assessed: {{ j.compatibility_reason }}
+{% endif %}
+</div>
+<div class="muted"><b>Tracked application response history:</b> {{ j.response_history_label }}</div>
 {% if j.posting_age_warning %}
 <div class="muted"><b>{{ j.posting_age_warning }}</b></div>
 {% endif %}
 </div>
 <div>
-<span class="tag">Score {{j.score}}/100</span>
+<span class="tag">Opportunity {{ j.opportunity_score if j.opportunity_score is not none else 'N/A' }}/100</span>
+<span class="tag">Qualification {{j.score}}/100</span>
 <span class="tag {% if j.decision in ['strong_match','qualified'] %}good{% elif j.decision in ['review','salary_verification'] %}warn{% else %}bad{% endif %}">{{j.decision.replace('_',' ')}}</span>
 <form class="inline-status-form" method="post" action="/job/{{j.id}}/application">
 <select name="application_status" aria-label="Application status">
@@ -210,6 +230,11 @@ a{color:#145da0}
 </div>
 </div>
 <p>{{j.salary or 'Salary undisclosed'}} · {{j.employment_type or 'Employment type unspecified'}}</p>
+{% if j.source == 'Adzuna' %}
+<div><a href="https://www.adzuna.com/" target="_blank" rel="noopener"
+  aria-label="Adzuna job listing source"
+  style="display:inline-flex;align-items:center;justify-content:center;width:116px;height:23px;min-width:116px;min-height:23px;margin:4px 8px 4px 0;border-radius:4px;background:#17243b;color:#fff;font-size:12px;font-weight:700;text-decoration:none;">Adzuna</a></div>
+{% endif %}
 <details class="job-secondary-details"><summary>Listing activity</summary>
 {% if j.discovery_platform %}
 <div class="muted"><b>Employer board status:</b>
@@ -230,8 +255,10 @@ a{color:#145da0}
 <p class="tag good">Meets current eligibility checks</p>
 {% endif %}
 <details class="job-secondary-details"><summary>Posting details</summary>
-<p><b>Date posted:</b> {{j.posted_date or 'Not provided'}} · <b>Origin:</b> {{j.source or 'Not recorded'}}{% if j.source_type %} ({{j.source_type}}){% endif %}</p>
-{% if j.added_at %}<p class="muted">Added to tracker: {{j.added_at}}</p>{% endif %}
+<p><b>Original date posted:</b> {{j.posted_date or 'Not verified'}} · <b>Employer-reported refresh/update:</b> {{j.refreshed_date or 'Not reported'}}</p>
+<p><b>Date source:</b> {{j.date_source or j.source or 'Not recorded'}} · <b>Date confidence:</b> {{j.date_confidence or 'unknown'}}{% if j.repost_detected %} · <b>Possible repost/date change detected; original date retained.</b>{% endif %}</p>
+<p><b>Origin:</b> {{j.source or 'Not recorded'}}{% if j.source_type %} ({{j.source_type}}){% endif %}</p>
+{% if j.added_at %}<p class="muted">Added to tracker: <time class="local-timestamp" datetime="{{j.added_at}}">{{j.added_at}}</time> <span class="relative-time"></span></p>{% endif %}
 {% if j.url %}<a href="{{j.url}}" target="_blank" rel="noopener">Original posting</a>{% endif %}</details>
  <form method="post" action="/job/{{j.id}}/save" style="display:inline-block;margin:10px 8px 0 0">
    <input type="hidden" name="saved" value="{{ 0 if j.is_saved else 1 }}">
@@ -318,6 +345,24 @@ a{color:#145da0}
 
 <section id="employer-discovery-panel" data-dashboard-tab="employer-discovery" hidden>
 <h2 id="employer-discovery">Live employer discovery</h2>
+<h3>Adzuna job search</h3>
+<p class="muted">
+  Search public U.S. job advertisements by role and location. Results enter the same
+  HR relevance filter, duplicate checks, and qualification engine as other imports.
+  Predicted Adzuna salaries are not treated as employer-confirmed pay.
+</p>
+<form action="/discover/adzuna" method="post" class="search-form">
+  <label>Role or keywords
+    <input type="text" name="what" value="Human Resources" maxlength="120" required>
+  </label>
+  <label>Location
+    <input type="text" name="where" value="Michigan" maxlength="100" required>
+  </label>
+  <label>Results page
+    <input type="number" name="page" value="1" min="1" max="20" required>
+  </label>
+  <button type="submit">Search Adzuna</button>
+</form>
 <p class="muted">
 Add public employer career boards from Greenhouse, Lever, Ashby, SmartRecruiters, or Phenom. Scans import listings
 into your existing qualification system. No applications are submitted.
@@ -359,7 +404,7 @@ Never scanned: {{scan_diagnostics.never}}
 <b>{{board.company}}</b>
 <small>{{board.platform|capitalize}} · {{board.token}}</small>
 {% if board.last_checked %}
-<small>Last checked: {{board.last_checked}}</small>
+<small>Last checked: <time class="local-timestamp" datetime="{{board.last_checked}}">{{board.last_checked}}</time> <span class="relative-time"></span></small>
 {% if board.scan_issue_type == 'drop' %}
 <small><span class="tag bad">Major decline</span> {{board.scan_diagnostic}}</small>
 {% elif board.scan_status == 'success' and board.listings_found == 0 %}
@@ -393,19 +438,155 @@ Never scanned: {{scan_diagnostics.never}}
 
 <h2>Role Search Launchpad</h2>
 <p class="muted">
-  Prebuilt searches covering conventional HR roles, recruiting, People functions,
-  employee experience and HR-focused office management. Searches exclude seasonal
-  and internship listings. Review each posting's actual duties and compensation.
+  Ten HR role families, focused on one geographic market at a time. Markets follow
+  the same location-priority hierarchy used to rank jobs. Seasonal and internship
+  listings remain excluded.
 </p>
-<div class="source-list">
+<div class="launchpad-controls">
+  <label>Priority region
+    <select id="launchpad-region" aria-label="Choose the location for prebuilt role searches">
+      <option value="grand_rapids">Priority 1 · Grand Rapids and West Michigan</option>
+      <option value="metro_lansing" selected>Priority 2 · Lansing, Howell and Jackson</option>
+      <option value="metro_detroit">Priority 3 · Ann Arbor, Ypsilanti, Metro Detroit and Flint</option>
+      <option value="other_michigan">Priority 4 · Other Michigan</option>
+      <option value="chicagoland">Priority 5 · Chicagoland</option>
+      <option value="northwest_ohio">Priority 6 · Northwest Ohio</option>
+      <option value="northeast_indiana">Priority 6 · Northeast Indiana</option>
+      <option value="north_central_indiana">Priority 6 · North Central Indiana</option>
+      <option value="wisconsin">Priority 7 · Wisconsin</option>
+      <option value="minnesota">Priority 8 · Minnesota</option>
+      <option value="next_markets">Priority 9 · Pittsburgh, Louisville and Lexington</option>
+      <option value="other_midwest">Priority 10 · Other Midwest</option>
+      <option value="us_remote">Priority 11 · U.S. remote</option>
+    </select>
+  </label>
+  <label>Posting recency
+    <select id="launchpad-recency" aria-label="Filter role searches by posting recency">
+      <option value="any">Any time</option>
+      <option value="week">Past 7 days</option>
+      <option value="month">Past 30 days</option>
+    </select>
+  </label>
+  <p id="launchpad-region-status" class="launchpad-status" aria-live="polite">
+    Search focus: Lansing, Howell and Jackson. Priority 2 in the job-ranking hierarchy.
+  </p>
+</div>
+<div class="source-list" id="role-search-grid">
 {% for r in role_searches %}
-  <div class="source">
+  <div class="source role-search-card">
     <b>{{r[0]}}</b>
     <small>{{r[1]}}</small>
-    <a href="{{r[3]}}" target="_blank" rel="noopener">Search these roles</a>
+    <a class="role-search-link" data-base-query="{{r[2]|e}}" href="{{r[3]}}" target="_blank" rel="noopener">Search priority 2 roles</a>
   </div>
 {% endfor %}
 </div>
+<script>
+(function () {
+  "use strict";
+  const regions = {
+    grand_rapids: {
+      label: "Grand Rapids and West Michigan", priority: 1,
+      terms: '"Grand Rapids" OR "Kentwood" OR "Wyoming, MI" OR "Walker, MI" OR "Grandville" OR "Holland, MI" OR "Zeeland" OR "Hudsonville" OR "Muskegon, MI"'
+    },
+    metro_lansing: {
+      label: "Lansing, Howell and Jackson", priority: 2,
+      terms: '"Lansing" OR "East Lansing" OR "Okemos" OR "Haslett" OR "Holt, MI" OR "Howell, MI" OR "Brighton, MI" OR "Jackson, MI" OR "Albion, MI" OR "Marshall, MI"'
+    },
+    metro_detroit: {
+      label: "Ann Arbor, Ypsilanti, Metro Detroit and Flint", priority: 3,
+      terms: '"Ann Arbor" OR "Ypsilanti" OR "Detroit" OR "Dearborn" OR "Royal Oak" OR "Novi" OR "Livonia" OR "Troy, MI" OR "Southfield" OR "Flint, MI"'
+    },
+    other_michigan: {
+      label: "Other Michigan", priority: 4,
+      terms: '"Michigan" OR "MI" OR "Muskegon" OR "Saginaw" OR "Midland" OR "Traverse City" OR "Marquette"'
+    },
+    chicagoland: {
+      label: "Chicagoland", priority: 5,
+      terms: '"Chicago" OR "Evanston" OR "Naperville" OR "Schaumburg" OR "Oak Brook" OR "Aurora, IL" OR "Elgin, IL" OR "Joliet"'
+    },
+    northwest_ohio: {
+      label: "Northwest Ohio", priority: 6,
+      terms: '"Toledo" OR "Bowling Green, OH" OR "Findlay, OH" OR "Lima, OH" OR "Perrysburg, OH"'
+    },
+    northeast_indiana: {
+      label: "Northeast Indiana", priority: 6,
+      terms: '"Fort Wayne" OR "Auburn, IN" OR "New Haven, IN" OR "Decatur, IN" OR "Columbia City, IN"'
+    },
+    north_central_indiana: {
+      label: "North Central Indiana", priority: 6,
+      terms: '"Elkhart, IN" OR "Goshen, IN" OR "Mishawaka, IN" OR "South Bend, IN" OR "Warsaw, IN"'
+    },
+    wisconsin: {
+      label: "Wisconsin", priority: 7,
+      terms: '"Milwaukee" OR "Madison, WI" OR "Green Bay, WI" OR "Kenosha, WI" OR "Racine, WI" OR "Appleton, WI"'
+    },
+    minnesota: {
+      label: "Minnesota", priority: 8,
+      terms: '"Minneapolis" OR "St. Paul" OR "Saint Paul" OR "Rochester, MN" OR "Duluth, MN"'
+    },
+    next_markets: {
+      label: "Pittsburgh, Louisville and Lexington", priority: 9,
+      terms: '"Pittsburgh" OR "Louisville" OR "Lexington, KY"'
+    },
+    other_midwest: {
+      label: "Other Midwest", priority: 10,
+      terms: '"Omaha" OR "Kansas City" OR "Des Moines" OR "St. Louis" OR "Iowa" OR "Missouri" OR "Nebraska"'
+    },
+    us_remote: {
+      label: "U.S. remote", priority: 11,
+      terms: '("Remote" OR "Work from home") AND ("United States" OR "USA" OR "U.S.")'
+    }
+  };
+
+  const regionSelect = document.getElementById("launchpad-region");
+  const recencySelect = document.getElementById("launchpad-recency");
+  const status = document.getElementById("launchpad-region-status");
+  const links = Array.from(document.querySelectorAll(".role-search-link"));
+  if (!regionSelect || !recencySelect || !links.length) return;
+
+  try {
+    const savedRegion = sessionStorage.getItem("hrjhLaunchpadRegion");
+    const savedRecency = sessionStorage.getItem("hrjhLaunchpadRecency");
+    if (savedRegion && regions[savedRegion]) regionSelect.value = savedRegion;
+    if (["any", "week", "month"].includes(savedRecency)) {
+      recencySelect.value = savedRecency;
+    }
+  } catch (_) {}
+
+  function updateSearches() {
+    const selected = regions[regionSelect.value] || regions.metro_lansing;
+    const recency = recencySelect.value;
+    links.forEach(link => {
+      const original = link.dataset.baseQuery || "";
+      const roleTerms = original
+        .replace(/\s+\("Michigan" OR "Chicago" OR "Illinois" OR "Ohio" OR "Indiana" OR "Wisconsin" OR "Minnesota" OR "remote"\)/, "")
+        .replace(/\s+-seasonal -intern -internship\s*$/, "");
+      const query = roleTerms + " (" + selected.terms + ") -seasonal -intern -internship";
+      const params = new URLSearchParams({q: query});
+      if (recency === "week") params.set("tbs", "qdr:w");
+      if (recency === "month") params.set("tbs", "qdr:m");
+      link.href = "https://www.google.com/search?" + params.toString();
+      link.textContent = "Search " + selected.label + " roles";
+    });
+    if (status) {
+      status.textContent = "Search focus: " + selected.label +
+        ". Priority " + selected.priority +
+        " in the job-ranking hierarchy. " +
+        (recency === "week" ? "Limited to the past 7 days." :
+          recency === "month" ? "Limited to the past 30 days." :
+          "No posting-date limit.");
+    }
+    try {
+      sessionStorage.setItem("hrjhLaunchpadRegion", regionSelect.value);
+      sessionStorage.setItem("hrjhLaunchpadRecency", recency);
+    } catch (_) {}
+  }
+
+  regionSelect.addEventListener("change", updateSearches);
+  recencySelect.addEventListener("change", updateSearches);
+  updateSearches();
+})();
+</script>
 
 <h2>Discovery source directory</h2>
 <p class="muted">Direct employer and official government sources are preferred. These are discovery starting points, not proof that a source has been automatically searched.</p>
@@ -429,9 +610,7 @@ Never scanned: {{scan_diagnostics.never}}
 <button>Import CSV</button>
 </form>
 
-{% with messages=get_flashed_messages() %}
-{% for m in messages %}<p>{{m}}</p>{% endfor %}
-{% endwith %}
+
 
 
 </section>
@@ -509,6 +688,35 @@ Never scanned: {{scan_diagnostics.never}}
 })();
 </script>
 
+<script>
+(function () {
+  "use strict";
+  const dateFormatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Detroit", month: "short", day: "numeric",
+    year: "numeric", hour: "numeric", minute: "2-digit"
+  });
+  const relativeFormatter = new Intl.RelativeTimeFormat("en", {numeric: "auto"});
+  const now = Date.now();
+  document.querySelectorAll("time.local-timestamp").forEach(element => {
+    const date = new Date(element.getAttribute("datetime"));
+    if (Number.isNaN(date.getTime())) return;
+    element.textContent = dateFormatter.format(date);
+    element.title = date.toLocaleString("en-US", {
+      timeZone: "America/Detroit", weekday: "long", month: "long",
+      day: "numeric", year: "numeric", hour: "numeric",
+      minute: "2-digit", timeZoneName: "short"
+    });
+    const minutes = Math.round((date.getTime() - now) / 60000);
+    const value = Math.abs(minutes) < 60 ? minutes :
+      Math.abs(minutes) < 1440 ? Math.round(minutes / 60) :
+      Math.round(minutes / 1440);
+    const unit = Math.abs(minutes) < 60 ? "minute" :
+      Math.abs(minutes) < 1440 ? "hour" : "day";
+    const relative = element.parentElement.querySelector(".relative-time");
+    if (relative) relative.textContent = "(" + relativeFormatter.format(value, unit) + ")";
+  });
+})();
+</script>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
 <a class="back-to-top" href="#top" aria-label="Back to top">↑ Top</a>
 </body>
