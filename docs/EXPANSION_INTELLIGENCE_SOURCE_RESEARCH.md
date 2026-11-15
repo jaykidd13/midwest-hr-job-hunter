@@ -1,6 +1,6 @@
 # Expansion Intelligence: Regional Source Research
 
-Research date: 2026-11-14
+Research date: 2026-11-15
 
 ## Purpose
 
@@ -20,15 +20,15 @@ Build a separate, evidence-backed pipeline for company expansions, new facilitie
 
 ## Seeded projects in the first release
 
-The application seeds fourteen source-backed project records from official MEDC, Indiana, and Ohio sources. Seed data preserves reported qualifiers such as "at least", "up to", and "approximately" rather than displaying every investment as an exact amount. These are project signals, not job listings. Each seeded record includes its source URL and publication or approval date, and the seed operation is idempotent.
+The application seeds seventeen source-backed project records from official MEDC, Michigan Governor, company, SEC, Indiana, and Ohio sources. Seed data preserves reported qualifiers such as "at least", "up to", and "approximately" rather than displaying every investment as an exact amount. These are project signals, not job listings. Each seeded record includes its source URL and publication or approval date, and the seed operation is idempotent.
 
-- Niowave: Clinton County / Lansing region, at least 73 jobs, more than $85 million in investment.
+- Niowave: Clinton County / Lansing region, at least 73 jobs, more than $85 million in investment. Lifecycle stage: construction, corroborated by Niowave's press kit, which says construction began in May 2026 and targets operations in 2028.
 - Prism Controls: Vergennes Township, 28 jobs, $3,824,583 investment.
 - Geotab: Madison Heights, at least 26 jobs, approximately $1.8 million investment.
 - Taylor Entrance Systems: West Branch, 92 projected jobs, up to $41.94 million investment.
 - Cooper Standard: Fairview, 36 projected jobs, up to $2 million investment.
 - R.W. LaPine: Kalamazoo, 70 projected jobs, up to $9.5 million investment.
-- Shoulder Innovations: Byron Center, 42 projected jobs, up to $4.94 million investment.
+- Shoulder Innovations: Byron Center, 42 projected jobs, up to $4.94 million investment. Lifecycle stage: construction, supported by the company's November 5, 2026 SEC filing describing construction of a new Michigan headquarters building, expected to be substantially completed around Q4 2027.
 - Vertical Autonomy: Jackson, 70 projected jobs, up to $27.82 million investment.
 - Slate Auto: Troy, 392 projected jobs, up to $10.4 million investment.
 - Sweetwater: Fort Wayne, 300 new jobs, $36.7 million distribution-center and campus investment. The City of Fort Wayne source separately identifies 75 temporary construction jobs, which are not included in the 300 new jobs field.
@@ -36,6 +36,9 @@ The application seeds fourteen source-backed project records from official MEDC,
 - Whirlpool Corporation: Perrysburg, Ohio, 100 full-time-equivalent positions at a new subassembly and plastic injection molding facility.
 - Polyethics Industries: Antwerp, Ohio, 250 full-time-equivalent positions at its planned first U.S. manufacturing facility.
 - Arc Solutions / Novamatiq: Hicksville, Ohio, 65 full-time-equivalent positions through expansion and operations consolidation.
+- Hansae Mobility USA Manufacturing: Chesterfield Township, 102 new jobs, 171 retained jobs, and $93,214,535 in anticipated investment for a 400,000-square-foot manufacturing facility. The performance-based project commitment remains subject to amendment or cancellation.
+- Methode Electronics: Southfield headquarters relocation, $3.7 million investment, and 90 additional jobs projected by 2030.
+- LG Energy Solution Michigan: Lansing battery plant began production August 18, 2026. The company reported approximately 900 Lansing employees as of August and a target of 1,700 at full-scale production. The 1,700 figure is total facility employment, not incremental new jobs, so the project record does not misstate it as projected new jobs. The official Michigan careers page identifies Lansing as a production and office location.
 
 ## Current examples proving source value
 
@@ -47,6 +50,14 @@ These examples were identified during the research pass. They are research candi
 - Fort Wayne's February 2026 redevelopment announcement said Sweetwater's campus expansion would enable 300 new jobs, separately identifying 75 temporary construction jobs: https://www.cityoffortwayne.in.gov/m/newsflash?cat=8
 - Ohio's October 26, 2026 Tax Credit Authority update covered 10 projects with 1,359 projected new jobs and more than $2.2 billion in investment: https://development.ohio.gov/home/news-and-events/all-news
 - Illinois EDC's tracker says entries meet one or more thresholds: $1 million investment, 20 new jobs, or 20,000 square feet of new space. Its displayed aggregate totals are useful for discovery context, not proof of current openings: https://www.illinoisedc.org/relocation-trackers/
+
+## New Michigan expansion evidence added November 15, 2026
+
+- Hansae Mobility USA Manufacturing: Michigan's September 15 announcement confirms the 400,000-square-foot Chesterfield Township manufacturing facility, $93,214,535 in anticipated capital investment, 102 new jobs, and 171 retained jobs. The investment and hiring commitments are performance-based and may be amended or cancelled. Source: https://www.michigan.gov/whitmer/news/press-releases/2026/09/15/whitmer-announces-102-jobs-coming-to-chesterfield-township-by-hansae-mobility
+- Methode Electronics: Michigan's October 6 announcement confirms the headquarters relocation from Chicago to Southfield, $3.7 million in investment, and 90 additional jobs projected by 2030. The announced starting wage of $29.41 per hour plus benefits describes the new project jobs generally, not any particular HR vacancy. Source: https://www.michigan.gov/whitmer/news/press-releases/2026/10/06/whitmer-announces-90-new-jobs-more-than-3-million-expansion-project-in-oakland-county
+- LG Energy Solution Michigan: the company's August 19 newsroom post says production began August 18 at its 226-acre Lansing facility and the plant is expected to employ 1,700 people at full-scale production. A separate company update says the Lansing facility employed about 900 people as of August 2026. Because 1,700 is a total facility headcount target rather than incremental job creation, the project record leaves projected new jobs blank. Official careers page: https://lgenergymi.com/apply-now/ . Production announcement: https://www.lgensol.com/en/company/newsroom-detail?seq=8779
+- Niowave stage correction: its company press kit states that construction began in May 2026, with an operational target of 2028. This moves the existing record from announcement to construction. Source: https://niowaveinc.com/press-kit/
+- Shoulder Innovations stage correction: its November 5, 2026 Form 10-Q says a lease signed in April includes construction of a new Michigan commercial building intended as corporate headquarters, expected to be substantially completed around Q4 2027. This supports construction stage rather than announcement. Source: https://www.sec.gov/Archives/edgar/data/1699350/000169935026000064/si-20260930.htm
 
 ## Data collection order
 
