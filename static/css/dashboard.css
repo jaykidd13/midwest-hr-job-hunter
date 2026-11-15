@@ -1146,3 +1146,11 @@ body#top { max-width:none; margin:0; padding:0; }
   }
   .back-to-top { right:12px; bottom:14px; }
 }
+
+
+#shortlist-panel .job .inline-status-form select {
+  min-height: 40px;
+  max-width: 220px;
+  padding: 8px;
+  border-radius: 8px;
+}
