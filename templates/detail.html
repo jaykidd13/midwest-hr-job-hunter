@@ -139,7 +139,7 @@ a{color:#145da0}
 {% for item in resume_match.requirements %}
   <article class="resume-match-item">
     <div><b>{{item.requirement}}</b> <span>{{item.status|replace('_', ' ')|title}}</span></div>
-    {% if item.job_evidence %}<p><b>Posting evidence:</b> {{item.job_evidence|join('; ')}}</p>{% endif %}
+    {% if item.job_evidence %}<p><b>Job evidence:</b> {{item.job_evidence|join('; ')}}</p>{% endif %}
     {% if item.resume_evidence %}
     <p><b>Resume evidence:</b> {{item.resume_evidence|join('; ')}}</p>
     {% elif item.status == 'not_evidenced' %}
