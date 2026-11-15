@@ -602,7 +602,7 @@ Never scanned: {{scan_diagnostics.never}}
   <div class="source role-search-card">
     <b>{{r[0]}}</b>
     <small>{{r[1]}}</small>
-    <a class="role-search-link" data-base-query="{{r[2]|urlencode}}" href="{{r[3]}}" target="_blank" rel="noopener">Search priority 2 roles</a>
+    <a class="role-search-link" data-base-query="{{r[2]|e}}" href="{{r[3]}}" target="_blank" rel="noopener">Search priority 2 roles</a>
   </div>
 {% endfor %}
 </div>
@@ -683,7 +683,7 @@ Never scanned: {{scan_diagnostics.never}}
     const selected = regions[regionSelect.value] || regions.metro_lansing;
     const recency = recencySelect.value;
     links.forEach(link => {
-      const original = decodeURIComponent((link.dataset.baseQuery || "").replace(/\+/g, " "));
+      const original = (link.dataset.baseQuery || "").replace(/&#72;/g, "H");
       const roleTerms = original
         .replace(/\s+\("Michigan" OR "Chicago" OR "Illinois" OR "Ohio" OR "Indiana" OR "Wisconsin" OR "Minnesota" OR "remote"\)/, "")
         .replace(/\s+-seasonal -intern -internship\s*$/, "");
@@ -817,14 +817,14 @@ Never scanned: {{scan_diagnostics.never}}
 <script>
 (function () {
   "use strict";
-  const dateFormatter = new Intl.DateTimeFormat("en-US", {timeZone:"America/Detroit",month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
+  const dateFormatter = new Intl.DateTimeFormat("en-US", {timeZone: "America/Detroit",month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
   const relativeFormatter = new Intl.RelativeTimeFormat("en", {numeric:"auto"});
   const now = Date.now();
   document.querySelectorAll("time.local-timestamp").forEach(element => {
     const date = new Date(element.getAttribute("datetime"));
     if (Number.isNaN(date.getTime())) return;
     element.textContent = dateFormatter.format(date);
-    element.title = date.toLocaleString("en-US", {timeZone:"America/Detroit",weekday:"long",month:"long",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    element.title = date.toLocaleString("en-US", {timeZone: "America/Detroit",weekday:"long",month:"long",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
     const minutes = Math.round((date.getTime()-now)/60000);
     const value = Math.abs(minutes)<60?minutes:Math.abs(minutes)<1440?Math.round(minutes/60):Math.round(minutes/1440);
     const unit = Math.abs(minutes)<60?"minute":Math.abs(minutes)<1440?"hour":"day";
