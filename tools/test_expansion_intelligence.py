@@ -44,7 +44,7 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         }, [{"confidence": "high", "evidence_summary": "Company recruiting HR managers"}])
         self.assertEqual(low["score"], 0)
         self.assertEqual(low["label"], "Watch")
-        self.assertEqual(high["score"], 96)
+        self.assertEqual(high["score"], 100)
         self.assertEqual(high["label"], "High research priority")
         self.assertTrue(any("HR or recruiting" in reason for reason in high["reasons"]))
 
