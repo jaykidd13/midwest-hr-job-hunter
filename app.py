@@ -756,7 +756,7 @@ def contract_estimates(job):
 
     # Remove separately identified bonus and incentive amounts.
     salary_base = re.sub(
-        r'\s*\+\s*\$?\d+(?:,\d{3})*(?:\.\d+)?\s*k?\s*(?=(?:bonus|commission|ote)\b)',
+        r'\s*(?:\+\s*)?\$?\d+(?:,\d{3})*(?:\.\d+)?\s*(?:k|%)?\s*(?:(?:sign[- ]on|annual)\s+)?(?=(?:bonus|commission|ote)\b)',
         '',
         salary
     )
