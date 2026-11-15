@@ -724,7 +724,26 @@ def contract_estimates(job):
     description = str(job.get('description', '') or '')
     salary = str(job.get('salary', '') or '').lower()
 
-    if 'contract' not in (title + ' ' + employment + ' ' + description.lower()):
+    contract_employment = bool(re.search(
+        r'\b(?:contract|contractor|temporary|temp|fixed[- ]term)\b',
+        employment
+    ))
+    contract_title = bool(re.search(
+        r'\bcontractor\b|\bcontract\s+(?:hr|human resources|talent|recruit|people)\b',
+        title
+    ))
+    contract_description = bool(re.search(
+        r'\b(?:contract|temporary|fixed[- ]term)\s+(?:position|role|employment)\b'
+        r'|\b(?:position|role|employment)\s+is\s+(?:a\s+)?(?:contract|temporary|fixed[- ]term)\b'
+        r'|\bon\s+a\s+contract\s+basis\b',
+        description.lower()
+    ))
+    structured_duration = str(job.get('contract_duration', '') or '').strip()
+
+    if not (
+        contract_employment or contract_title or contract_description
+        or structured_duration
+    ):
         return {}
 
     # Do not calculate estimates from foreign-currency amounts.
@@ -758,19 +777,28 @@ def contract_estimates(job):
 
     low, high = min(amounts), max(amounts)
 
-    # Contract duration is optional. Without it, annualized pay can
-    # still be calculated, but total contract earnings cannot.
-    duration_text = str(job.get('contract_duration', '') or '')
-    if not duration_text:
-        duration_text = description
-
-    duration_match = re.search(
-        r'(\d+(?:\.\d+)?)\s*(weeks?|wks?|months?|mos?|years?|yrs?)',
-        duration_text.lower()
+    # Only treat a duration as contract length when it is explicitly
+    # connected to the contract. General experience requirements elsewhere
+    # in the description must never become contract duration.
+    duration_patterns = (
+        r'\b(\d+(?:\.\d+)?)\s*(weeks?|wks?|months?|mos?|years?|yrs?)\s*(?:long\s+)?contract\b',
+        r'\bcontract\s+(?:for|lasting)\s+(\d+(?:\.\d+)?)\s*(weeks?|wks?|months?|mos?|years?|yrs?)\b',
+        r'\bcontract\s+(?:duration|term)\s*(?:of|is|:)?\s*(\d+(?:\.\d+)?)\s*(weeks?|wks?|months?|mos?|years?|yrs?)\b',
+        r'\b(?:duration|term)\s+of\s+(?:the\s+)?contract\s*(?:is|:)?\s*(\d+(?:\.\d+)?)\s*(weeks?|wks?|months?|mos?|years?|yrs?)\b',
     )
+    duration_match = None
+    if structured_duration:
+        duration_match = re.search(
+            r'(\d+(?:\.\d+)?)\s*(weeks?|wks?|months?|mos?|years?|yrs?)',
+            structured_duration.lower()
+        )
+    else:
+        for pattern in duration_patterns:
+            duration_match = re.search(pattern, description.lower())
+            if duration_match:
+                break
 
     duration_weeks = None
-
     if duration_match:
         duration_value = float(duration_match.group(1))
         unit = duration_match.group(2)
