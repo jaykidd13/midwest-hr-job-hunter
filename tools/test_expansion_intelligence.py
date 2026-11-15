@@ -437,6 +437,25 @@ class ExpansionIntelligenceTests(unittest.TestCase):
             ).fetchone()["review_status"]
         self.assertEqual(status, "reviewed")
 
+    def test_project_filters_limit_pipeline_results(self):
+        ohio = self.client.get("/expansion-intelligence?state=OH")
+        self.assertEqual(ohio.status_code, 200)
+        ohio_body = ohio.get_data(as_text=True)
+        project_cards = ohio_body.split('<div class="project-list">', 1)[1].split(
+            "</div></section>", 1
+        )[0]
+        self.assertIn("OPmobility", project_cards)
+        self.assertNotIn("Sweetwater", project_cards)
+
+        search = self.client.get("/expansion-intelligence?q=Sweetwater")
+        self.assertEqual(search.status_code, 200)
+        search_body = search.get_data(as_text=True)
+        search_cards = search_body.split('<div class="project-list">', 1)[1].split(
+            "</div></section>", 1
+        )[0]
+        self.assertIn("Sweetwater", search_cards)
+        self.assertNotIn("OPmobility", search_cards)
+
     def test_dashboard_renders_curated_sources_and_verified_seed_projects(self):
         response = self.client.get("/expansion-intelligence")
         self.assertEqual(response.status_code, 200)
