@@ -87,7 +87,11 @@ def main() -> int:
             archive.add(snapshot, arcname="jobs.db")
             archive.add(copied, arcname="private_resumes")
 
-    digest = hashlib.sha256(output.read_bytes()).hexdigest()
+    hasher = hashlib.sha256()
+    with output.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            hasher.update(chunk)
+    digest = hasher.hexdigest()
     print(
         f"Private snapshot ready: SQLite integrity OK; {resume_count} resume files; "
         f"{output.stat().st_size} archive bytes; SHA256 {digest}"
