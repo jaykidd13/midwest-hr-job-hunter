@@ -115,5 +115,28 @@ class WorkdayDetectionTests(unittest.TestCase):
         self.assertEqual(result["site"], "External")
 
 
+    def test_ats_identification_rejects_http_and_embedded_credentials(self):
+        self.assertIsNone(
+            employer_research.identify_ats(
+                "http://boards.greenhouse.io/acme"
+            )
+        )
+        self.assertIsNone(
+            employer_research.identify_ats(
+                "https://user@boards.greenhouse.io/acme"
+            )
+        )
+
+    def test_career_page_research_rejects_http_without_network_access(self):
+        with patch.object(employer_research, "urlopen") as opener:
+            result = employer_research.research_career_page(
+                "http://employer.example/careers"
+            )
+        self.assertFalse(result["success"])
+        self.assertFalse(result["ats_found"])
+        self.assertIn("HTTPS", result["message"])
+        opener.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
