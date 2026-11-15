@@ -34,14 +34,15 @@ class ExpansionIntelligenceTests(unittest.TestCase):
             company = project["company"]
 
         targets_path = Path(self.temp.name) / "regional_employer_targets.json"
-        targets_path.write_text(json.dumps({"version": 1, "targets": []}), encoding="utf-8")
+        targets_path.write_text(json.dumps({"version": 1, "targets": [{"company": "Existing Queue Employer", "city": "Lansing", "state": "MI", "status": "research_required"}]}), encoding="utf-8")
 
         response = self.client.post(f"/expansion-intelligence/{project_id}/track-employer")
         self.assertEqual(response.status_code, 302)
         data = json.loads(targets_path.read_text(encoding="utf-8"))
-        self.assertEqual(len(data["targets"]), 1)
+        self.assertEqual(len(data["targets"]), 2)
         target = data["targets"][0]
         self.assertEqual(target["company"], company)
+        self.assertEqual(data["targets"][1]["company"], "Existing Queue Employer")
         self.assertEqual(target["status"], "research_required")
         self.assertEqual(target["group"], "expansion_intelligence")
         self.assertEqual(len(target["expansion_projects"]), 1)
@@ -51,7 +52,7 @@ class ExpansionIntelligenceTests(unittest.TestCase):
 
         self.client.post(f"/expansion-intelligence/{project_id}/track-employer")
         data = json.loads(targets_path.read_text(encoding="utf-8"))
-        self.assertEqual(len(data["targets"]), 1)
+        self.assertEqual(len(data["targets"]), 2)
         self.assertEqual(len(data["targets"][0]["expansion_projects"]), 1)
         with app_module.db() as connection:
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM jobs").fetchone()[0], 0)
