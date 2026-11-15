@@ -67,7 +67,7 @@ class ExpansionIntelligenceTests(unittest.TestCase):
                              "expansion_sources"}.issubset(tables))
             self.assertEqual(connection.execute(
                 "SELECT COUNT(*) FROM expansion_sources"
-            ).fetchone()[0], 4)
+            ).fetchone()[0], 7)
             self.assertEqual(connection.execute(
                 "SELECT title FROM jobs WHERE id=?", (existing_id,)
             ).fetchone()["title"], "Existing role")
