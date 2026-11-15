@@ -241,11 +241,11 @@ class _ExpansionPageParser(HTMLParser):
 
     def candidates(self, source_url):
         signals = re.compile(
-            r"\b(expan(?:d|sion|ding)|new facility|new plant|manufactur|"
+            r"\b(expan(?:d|sion|ding)|new facility|new plant|manufactur\w*|"
             r"production|distribution center|headquarters|investment|"
             r"new jobs|jobs created|hiring|workforce|groundbreaking|"
             r"breaks ground|construction|project approval|relocat|"
-            r"operations|capital investment)\b",
+            r"operations|capital investment|relocat\w*)\b",
             re.IGNORECASE,
         )
         host = (urlparse(source_url).hostname or "").lower()
