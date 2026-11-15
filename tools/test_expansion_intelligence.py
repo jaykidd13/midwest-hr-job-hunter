@@ -778,5 +778,66 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.assertEqual(project["projected_jobs"], 42)
 
 
+    def test_existing_project_schema_is_migrated_before_priority_index_creation(self):
+        import sqlite3
+
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.execute(
+            """CREATE TABLE expansion_projects (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                company TEXT NOT NULL,
+                parent_company TEXT,
+                operating_name TEXT,
+                project_name TEXT NOT NULL,
+                city TEXT,
+                region TEXT,
+                state TEXT,
+                project_type TEXT NOT NULL,
+                lifecycle_stage TEXT NOT NULL DEFAULT 'announcement',
+                announcement_date TEXT,
+                expected_construction_date TEXT,
+                expected_opening_date TEXT,
+                expected_hiring_start_date TEXT,
+                investment_amount REAL,
+                projected_jobs INTEGER,
+                description TEXT,
+                career_url TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )"""
+        )
+        connection.execute(
+            """INSERT INTO expansion_projects
+               (company, project_name, project_type, lifecycle_stage)
+               VALUES ('Legacy employer', 'Legacy project', 'Facility expansion', 'construction')"""
+        )
+
+        init_expansion_schema(connection)
+
+        columns = {
+            row["name"] for row in connection.execute(
+                "PRAGMA table_info(expansion_projects)"
+            )
+        }
+        self.assertTrue({
+            "investment_qualifier", "hiring_priority_score",
+            "hiring_priority_label", "hiring_priority_reasons",
+        }.issubset(columns))
+        legacy = connection.execute(
+            "SELECT * FROM expansion_projects WHERE company='Legacy employer'"
+        ).fetchone()
+        self.assertEqual(legacy["project_name"], "Legacy project")
+        self.assertEqual(legacy["hiring_priority_score"], 0)
+        self.assertEqual(legacy["hiring_priority_label"], "Watch")
+        index = connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='index' "
+            "AND name='idx_expansion_projects_stage'"
+        ).fetchone()
+        self.assertIsNotNone(index)
+        connection.close()
+
+
+
 if __name__ == "__main__":
     unittest.main()
