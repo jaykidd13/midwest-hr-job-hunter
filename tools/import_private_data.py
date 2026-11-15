@@ -22,7 +22,7 @@ def _safe_member_name(name: str) -> str:
     if path.is_absolute() or not path.parts or any(part in ("", ".", "..") for part in path.parts):
         raise ValueError("Archive contains an unsafe path.")
     normalized = path.as_posix()
-    if normalized != "jobs.db" and not normalized.startswith("private_resumes/"):
+    if normalized not in ("jobs.db", "private_resumes") and not normalized.startswith("private_resumes/"):
         raise ValueError("Archive contains an unexpected file.")
     return normalized
 
@@ -40,6 +40,8 @@ def inspect_archive(archive: Path, staging: Path) -> tuple[int, int]:
             seen.add(name)
             if member.issym() or member.islnk() or not (member.isfile() or member.isdir()):
                 raise ValueError("Archive contains a link or unsupported file type.")
+            if name == "private_resumes" and not member.isdir():
+                raise ValueError("Resume storage root must be a directory.")
             if member.isfile():
                 total += member.size
                 if total > MAX_ARCHIVE_BYTES:
