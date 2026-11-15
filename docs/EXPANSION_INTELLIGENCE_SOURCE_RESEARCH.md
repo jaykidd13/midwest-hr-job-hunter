@@ -1,0 +1,56 @@
+# Expansion Intelligence: Regional Source Research
+
+Research date: 2026-11-14
+
+## Purpose
+
+Build a separate, evidence-backed pipeline for company expansions, new facilities, acquisitions, production changes, and hiring ramps. These are signals for where to research employers, not job postings. The system must not convert projected investment into invented headcount or imply that a project announcement proves an HR vacancy exists.
+
+## Priority source directory
+
+| Priority | Source | Coverage | Why it matters | Official URL |
+|---|---|---|---|---|
+| 1 | Michigan Business Development Program Projects | Statewide Michigan | Project approvals with company, location, investment, projected jobs, and approval date. The report page states it was updated November 13, 2026. | https://www.michiganbusiness.org/reports-data/michigan-business-development-program-projects/ |
+| 1 | Lansing Economic Area Partnership news | Mid-Michigan | Local business expansion, brownfield redevelopment, workforce and employer growth announcements. | https://www.purelansing.com/stay-connected/news/ |
+| 1 | Indiana Economic Development Corporation news | Indiana, including Fort Wayne | State project announcements with investment and expected job creation. | https://iedc.in.gov/events/news |
+| 1 | Greater Fort Wayne Inc. news | Fort Wayne and Allen County | Local expansion pipeline, company projects, and workforce initiatives. | https://www.greaterfortwayneinc.com/news/ |
+| 1 | City of Fort Wayne economic development news | Fort Wayne | Redevelopment agreements and local project details that may precede or supplement company announcements. | https://www.cityoffortwayne.in.gov/m/newsflash?cat=8 |
+| 1 | Ohio Department of Development news | Ohio, including Toledo | State project approvals with new and retained jobs, investment, and payroll. | https://development.ohio.gov/home/news-and-events/all-news |
+| 1 | Illinois EDC Business Growth Tracker | Illinois, including Chicagoland | Searchable relocation and expansion tracker with project-level job and capital investment fields. | https://www.illinoisedc.org/relocation-trackers/ |
+
+## Current examples proving source value
+
+These examples were identified during the research pass. They are research candidates, not preloaded project records. Each must be independently checked before entering the project pipeline.
+
+- Michigan MEDC's September 28, 2026 announcement covered Niowave, Prism Controls, and Geotab expansions in Ingham, Kent, and Oakland counties, with at least 127 projected new jobs and more than $90.6 million in investment: https://www.michiganbusiness.org/press-releases/2026/09/business-expansions-in-ingham-kent-oakland-counties/
+- Michigan's August 11, 2026 announcement covered Vertical Autonomy, R.W. LaPine, and Shoulder Innovations, with at least 182 projected new jobs and more than $42.2 million in investment: https://www.michiganbusiness.org/press-releases/2026/08/182-new-jobs-three-business-expansions-coming-to-mid-and-west-michigan/
+- Indiana's November 5, 2026 monthly update included a Sweetwater distribution-center construction milestone in Fort Wayne and other company growth announcements: https://www.iedc.in.gov/events/news/details/2026/11/05/indiana-is-open-for-business-october%27s-jobs-and-wages-wins
+- Fort Wayne's February 2026 redevelopment announcement said Sweetwater's campus expansion would enable 300 new jobs, separately identifying 75 temporary construction jobs: https://www.cityoffortwayne.in.gov/m/newsflash?cat=8
+- Ohio's October 26, 2026 Tax Credit Authority update covered 10 projects with 1,359 projected new jobs and more than $2.2 billion in investment: https://development.ohio.gov/home/news-and-events/all-news
+- Illinois EDC's tracker says entries meet one or more thresholds: $1 million investment, 20 new jobs, or 20,000 square feet of new space. Its displayed aggregate totals are useful for discovery context, not proof of current openings: https://www.illinoisedc.org/relocation-trackers/
+
+## Data collection order
+
+1. MEDC project database and press releases.
+2. LEAP news for the Lansing, Jackson, Howell, and nearby markets.
+3. Indiana EDC and Greater Fort Wayne Inc. for Fort Wayne and surrounding counties.
+4. Ohio Department of Development for Toledo and Northwest Ohio.
+5. Illinois EDC tracker for Chicagoland opportunities that may fit the user's rail-access geography.
+6. Local planning, zoning, redevelopment, incentive, and permit agendas for earlier-stage signals.
+7. Company newsroom and investor relations pages to corroborate project stage, workforce numbers, and timelines.
+
+## Evidence rules
+
+- Prefer the company announcement, state/local government record, or official economic development organization.
+- Store the publication date separately from the date the project was entered or checked.
+- Record the exact source URL and a concise statement of what it establishes.
+- Distinguish projected permanent jobs from temporary construction jobs and retained jobs.
+- Distinguish investment amount from workforce size. Never infer headcount from dollars invested.
+- Preserve lifecycle stages: announcement, site selection, permitting, construction, equipment installation, initial hiring, ramp-up, steady state, delayed, cancelled, and completed.
+- Mark HR staffing potential as a research priority only. It is not a probability estimate.
+- Treat third-party reporting as corroboration unless the primary source is unavailable.
+- Recheck delayed projects and do not continue ranking cancelled or completed projects as active signals.
+
+## Automation status
+
+The current implementation provides a manual evidence capture workflow and a curated source directory. It does not yet fetch or parse these websites automatically. Source polling, deduplication across sources, and review queues are separate follow-on work and must not be represented as implemented.
