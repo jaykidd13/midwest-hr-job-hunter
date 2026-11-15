@@ -1,0 +1,130 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import app as app_module
+from expansion_intelligence import calculate_hiring_potential, init_expansion_schema
+
+
+class ExpansionIntelligenceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.base_patch = patch.object(app_module, "BASE", Path(self.temp.name))
+        self.db_patch = patch.object(app_module, "DB", Path(self.temp.name) / "test_jobs.db")
+        self.base_patch.start()
+        self.db_patch.start()
+        app_module.app.config.update(TESTING=True)
+        app_module.init_db()
+        self.client = app_module.app.test_client()
+
+    def tearDown(self):
+        self.db_patch.stop()
+        self.base_patch.stop()
+        self.temp.cleanup()
+
+    def test_priority_score_is_transparent_and_not_probability(self):
+        low = calculate_hiring_potential({
+            "projected_jobs": None, "lifecycle_stage": "announcement",
+            "project_type": "Other",
+        })
+        high = calculate_hiring_potential({
+            "projected_jobs": 300, "lifecycle_stage": "initial_hiring",
+            "project_type": "New facility",
+        }, [{"confidence": "high", "evidence_summary": "Company recruiting HR managers"}])
+        self.assertEqual(low["score"], 0)
+        self.assertEqual(low["label"], "Watch")
+        self.assertEqual(high["score"], 96)
+        self.assertEqual(high["label"], "High research priority")
+        self.assertTrue(any("HR or recruiting" in reason for reason in high["reasons"]))
+
+    def test_investment_is_not_used_as_a_headcount_proxy_and_score_caps(self):
+        investment_only = calculate_hiring_potential({
+            "investment_amount": 900000000, "projected_jobs": None,
+            "lifecycle_stage": "announcement", "project_type": "Other",
+        })
+        self.assertEqual(investment_only["score"], 0)
+        capped = calculate_hiring_potential({
+            "projected_jobs": 1000, "lifecycle_stage": "ramp_up",
+            "project_type": "New facility",
+        }, [{"confidence": "high", "evidence_summary": "Hiring HR manager"}])
+        self.assertEqual(capped["score"], 100)
+
+    def test_schema_is_separate_additive_and_repeatable(self):
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO jobs (title, company, location, url)
+                   VALUES (?, ?, ?, ?)""",
+                ("Existing role", "Existing employer", "Michigan", "https://example.org/job"),
+            )
+            existing_id = cursor.lastrowid
+            init_expansion_schema(connection)
+            init_expansion_schema(connection)
+            tables = {row["name"] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )}
+            self.assertTrue({"jobs", "expansion_projects", "expansion_evidence",
+                             "expansion_sources"}.issubset(tables))
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM expansion_sources"
+            ).fetchone()[0], 4)
+            self.assertEqual(connection.execute(
+                "SELECT title FROM jobs WHERE id=?", (existing_id,)
+            ).fetchone()["title"], "Existing role")
+
+    def test_project_and_evidence_are_separate_from_jobs(self):
+        response = self.client.post("/expansion-intelligence", data={
+            "company": "Example Manufacturing",
+            "project_name": "Michigan production expansion",
+            "project_type": "Facility expansion", "lifecycle_stage": "construction",
+            "city": "Lansing", "state": "MI", "projected_jobs": "120",
+            "investment_amount": "50000000", "announcement_date": "2026-10-01",
+            "source_name": "Official company news", "source_url": "https://example.org/news",
+            "source_type": "Company announcement", "evidence_published_date": "2026-10-01",
+            "evidence_summary": "The company announced 120 new jobs and a facility expansion.",
+            "evidence_confidence": "high",
+        })
+        self.assertEqual(response.status_code, 302)
+        with app_module.db() as connection:
+            project = connection.execute(
+                "SELECT * FROM expansion_projects WHERE company=?", ("Example Manufacturing",)
+            ).fetchone()
+            evidence_count = connection.execute(
+                "SELECT COUNT(*) FROM expansion_evidence WHERE project_id=?", (project["id"],)
+            ).fetchone()[0]
+            jobs_count = connection.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+        self.assertIsNotNone(project)
+        self.assertEqual(evidence_count, 1)
+        self.assertEqual(jobs_count, 0)
+        self.assertGreater(project["hiring_priority_score"], 0)
+
+    def test_invalid_source_url_and_lifecycle_are_rejected(self):
+        response = self.client.post("/expansion-intelligence", data={
+            "company": "Unsafe Example", "project_name": "Bad source",
+            "project_type": "Facility expansion", "lifecycle_stage": "construction",
+            "source_name": "Unsafe source", "source_url": "javascript:alert(1)",
+            "evidence_summary": "Untrusted",
+        })
+        self.assertEqual(response.status_code, 302)
+        response = self.client.post("/expansion-intelligence", data={
+            "company": "Bad stage", "project_name": "Invalid lifecycle",
+            "project_type": "Facility expansion", "lifecycle_stage": "invented_stage",
+        })
+        self.assertEqual(response.status_code, 302)
+        with app_module.db() as connection:
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM expansion_projects"
+            ).fetchone()[0], 0)
+
+    def test_dashboard_renders_curated_sources_and_empty_state(self):
+        response = self.client.get("/expansion-intelligence")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn("Expansion Intelligence", body)
+        self.assertIn("Michigan Business Development Program Projects", body)
+        self.assertIn("Illinois EDC Business Growth Tracker", body)
+        self.assertIn("No expansion projects recorded yet", body)
+
+
+if __name__ == "__main__":
+    unittest.main()
