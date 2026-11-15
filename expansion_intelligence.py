@@ -447,7 +447,20 @@ def expansion_dashboard():
             "projected_jobs": projected_jobs,
         }
         priority = calculate_hiring_potential(project)
+        city = form.get("city", "").strip()[:100] or None
+        region = form.get("region", "").strip()[:100] or None
         with _database() as connection:
+            duplicate = connection.execute(
+                """SELECT id FROM expansion_projects
+                   WHERE company=? COLLATE NOCASE
+                     AND project_name=? COLLATE NOCASE
+                     AND COALESCE(city, '')=COALESCE(?, '')
+                     AND COALESCE(state, '')=COALESCE(?, '')""",
+                (company, project_name, city, state or None),
+            ).fetchone()
+            if duplicate:
+                flash("This company, project, and location are already tracked. Add evidence to the existing record instead.", "error")
+                return redirect(url_for("expansion_intelligence.expansion_dashboard"))
             cursor = connection.execute(
                 """INSERT INTO expansion_projects
                    (company, parent_company, operating_name, project_name,
@@ -461,8 +474,7 @@ def expansion_dashboard():
                 (
                     company, form.get("parent_company", "").strip()[:160] or None,
                     form.get("operating_name", "").strip()[:160] or None,
-                    project_name, form.get("city", "").strip()[:100] or None,
-                    form.get("region", "").strip()[:100] or None, state or None,
+                    project_name, city, region, state or None,
                     project_type, stage,
                     *(form.get(field, "").strip() or None for field in date_fields),
                     investment_amount, investment_qualifier, projected_jobs,
@@ -577,6 +589,13 @@ def add_expansion_evidence(project_id):
         ).fetchone()
         if not exists:
             return "Expansion project not found.", 404
+        duplicate = connection.execute(
+            "SELECT id FROM expansion_evidence WHERE project_id=? AND source_url=?",
+            (project_id, source_url),
+        ).fetchone()
+        if duplicate:
+            flash("This source is already attached to the project.", "error")
+            return redirect(url_for("expansion_intelligence.expansion_dashboard"))
         connection.execute(
             """INSERT INTO expansion_evidence
                (project_id, source_name, source_url, source_type,
