@@ -138,5 +138,19 @@ class WorkdayDetectionTests(unittest.TestCase):
         opener.assert_not_called()
 
 
+    def test_paycor_and_adp_career_boards_are_identified_without_feed_claims(self):
+        paycor = employer_research.identify_ats(
+            "https://recruitingbypaycor.com/career/CareerHome.action?clientId=8a7883c694d8dc7001951acee3b0215e"
+        )
+        self.assertEqual(paycor["platform"], "Paycor")
+        self.assertEqual(paycor["token"], "8a7883c694d8dc7001951acee3b0215e")
+
+        adp = employer_research.identify_ats(
+            "https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?ccId=9200952460260_2&cid=cdd81bde-c04d-4821-8470-4bfe169d4493&lang=en_US"
+        )
+        self.assertEqual(adp["platform"], "ADP Workforce Now")
+        self.assertEqual(adp["token"], "cdd81bde-c04d-4821-8470-4bfe169d4493")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
