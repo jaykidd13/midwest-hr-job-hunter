@@ -692,6 +692,20 @@ class ExpansionIntelligenceTests(unittest.TestCase):
             }
             self.assertEqual(stages["Niowave"], "construction")
             self.assertEqual(stages["Shoulder Innovations"], "construction")
+            shoulder = connection.execute(
+                "SELECT * FROM expansion_projects WHERE company='Shoulder Innovations'"
+            ).fetchone()
+            self.assertEqual(shoulder["announcement_date"], "2026-08-11")
+            self.assertEqual(shoulder["investment_amount"], 4935646)
+            self.assertEqual(shoulder["investment_qualifier"], "at_least")
+            self.assertEqual(
+                shoulder["career_url"],
+                "https://shoulderinnovations.com/careers/",
+            )
+            niowave = connection.execute(
+                "SELECT career_url FROM expansion_projects WHERE company='Niowave'"
+            ).fetchone()
+            self.assertEqual(niowave["career_url"], "https://niowaveinc.com/careers/")
 
             connection.execute(
                 "UPDATE expansion_projects SET lifecycle_stage='ramp_up' WHERE company='Niowave'"
