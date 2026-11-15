@@ -598,6 +598,38 @@ def _recalculate(connection, project_id):
     )
 
 
+@expansion_bp.route("/expansion-intelligence/scan", methods=["POST"])
+def scan_expansion_sources_route():
+    with _database() as connection:
+        result = scan_expansion_sources(connection)
+    flash(
+        f"Source scan finished: {result['checked']} checked, "
+        f"{result['candidates_added']} new review candidates, "
+        f"{result['failed']} source errors.",
+        "success" if result["failed"] == 0 else "warning",
+    )
+    return redirect(url_for("expansion_intelligence.expansion_dashboard"))
+
+
+@expansion_bp.route("/expansion-intelligence/candidate/<int:candidate_id>/review", methods=["POST"])
+def review_expansion_candidate(candidate_id):
+    status = request.form.get("review_status", "").strip()
+    if status not in {"reviewed", "dismissed"}:
+        flash("Choose reviewed or dismissed.", "error")
+        return redirect(url_for("expansion_intelligence.expansion_dashboard"))
+    with _database() as connection:
+        cursor = connection.execute(
+            """UPDATE expansion_candidates
+               SET review_status=?, reviewed_at=CURRENT_TIMESTAMP
+               WHERE id=?""",
+            (status, candidate_id),
+        )
+        if cursor.rowcount == 0:
+            return "Expansion candidate not found.", 404
+    flash("Candidate review status saved.", "success")
+    return redirect(url_for("expansion_intelligence.expansion_dashboard"))
+
+
 @expansion_bp.route("/expansion-intelligence", methods=["GET", "POST"])
 def expansion_dashboard():
     if request.method == "POST":
@@ -740,6 +772,30 @@ def expansion_dashboard():
         sources = connection.execute(
             "SELECT * FROM expansion_sources WHERE enabled=1 ORDER BY region, name"
         ).fetchall()
+        candidates = connection.execute(
+            """SELECT c.*, s.name AS source_name, s.region AS source_region
+               FROM expansion_candidates c
+               JOIN expansion_sources s ON s.id=c.source_id
+               WHERE c.review_status='new'
+               ORDER BY c.last_seen DESC, c.id DESC LIMIT 100"""
+        ).fetchall()
+        scan_counts = {
+            "new": connection.execute(
+                "SELECT COUNT(*) FROM expansion_candidates WHERE review_status='new'"
+            ).fetchone()[0],
+            "reviewed": connection.execute(
+                "SELECT COUNT(*) FROM expansion_candidates WHERE review_status='reviewed'"
+            ).fetchone()[0],
+            "dismissed": connection.execute(
+                "SELECT COUNT(*) FROM expansion_candidates WHERE review_status='dismissed'"
+            ).fetchone()[0],
+            "sources_checked": connection.execute(
+                "SELECT COUNT(*) FROM expansion_sources WHERE last_checked IS NOT NULL"
+            ).fetchone()[0],
+            "sources_failed": connection.execute(
+                "SELECT COUNT(*) FROM expansion_sources WHERE last_status='error'"
+            ).fetchone()[0],
+        }
         evidence_rows = connection.execute(
             """SELECT e.*, p.company, p.project_name
                FROM expansion_evidence e
@@ -753,7 +809,8 @@ def expansion_dashboard():
         }
     return render_template(
         "expansion_intelligence.html", projects=projects, sources=sources,
-        evidence_rows=evidence_rows, counts=counts,
+        evidence_rows=evidence_rows, counts=counts, candidates=candidates,
+        scan_counts=scan_counts,
         project_types=PROJECT_TYPES, project_stages=PROJECT_STAGES,
         confidence_levels=CONFIDENCE_LEVELS,
     )
