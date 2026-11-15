@@ -577,19 +577,26 @@ def init_expansion_schema(connection):
         })
         connection.execute(
             """INSERT OR IGNORE INTO expansion_projects
-               (company, project_name, city, region, state, project_type,
-                lifecycle_stage, announcement_date, investment_amount,
-                investment_qualifier, projected_jobs, description,
-                hiring_priority_score, hiring_priority_label,
-                hiring_priority_reasons)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               (company, parent_company, operating_name, project_name,
+                city, region, state, project_type, lifecycle_stage,
+                announcement_date, expected_construction_date,
+                expected_opening_date, expected_hiring_start_date,
+                investment_amount, investment_qualifier, projected_jobs,
+                description, career_url, hiring_priority_score,
+                hiring_priority_label, hiring_priority_reasons)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
-                item["company"], item["project_name"], item["city"],
-                item["region"], item["state"], item["project_type"],
-                item["lifecycle_stage"], item["announcement_date"],
+                item["company"], item.get("parent_company"),
+                item.get("operating_name"), item["project_name"],
+                item["city"], item["region"], item["state"],
+                item["project_type"], item["lifecycle_stage"],
+                item["announcement_date"],
+                item.get("expected_construction_date"),
+                item.get("expected_opening_date"),
+                item.get("expected_hiring_start_date"),
                 item["investment_amount"], item["investment_qualifier"],
                 item["projected_jobs"], item["description"],
-                priority["score"], priority["label"],
+                item.get("career_url"), priority["score"], priority["label"],
                 json.dumps(priority["reasons"]),
             ),
         )
@@ -620,8 +627,17 @@ def init_expansion_schema(connection):
                    VALUES (?, ?, ?, ?, ?, ?, 'high')""",
                 (
                     project_id, extra["source_name"], extra["source_url"],
-                    "Local government", extra["published_date"], extra["summary"],
+                    extra.get("source_type", "Local government"),
+                    extra.get("published_date"), extra["summary"],
                 ),
+            )
+        stage_update = item.get("lifecycle_stage_update")
+        if stage_update in PROJECT_STAGES:
+            connection.execute(
+                """UPDATE expansion_projects
+                   SET lifecycle_stage=?, updated_at=CURRENT_TIMESTAMP
+                   WHERE id=? AND lifecycle_stage='announcement'""",
+                (stage_update, project_id),
             )
         evidence = connection.execute(
             "SELECT confidence, evidence_summary FROM expansion_evidence WHERE project_id=?",
