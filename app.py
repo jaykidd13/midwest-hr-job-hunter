@@ -1965,6 +1965,7 @@ def batch_research_regional_employers():
 @app.route('/regional-employers/verify', methods=['POST'])
 def batch_verify_regional_employers():
     from discovery import verify_board_feed
+    from employer_research import identify_ats
 
     data_path = BASE / "regional_employer_targets.json"
     config_path = BASE / "job_boards.json"
@@ -2025,26 +2026,21 @@ def batch_verify_regional_employers():
             continue
 
         career_url = str(target.get("ats_url") or target.get("career_url", "")).strip()
-        parsed = urlparse(career_url)
+        identified = identify_ats(career_url)
 
-        if parsed.scheme not in ("http", "https"):
+        if (
+            not identified
+            or str(identified.get("platform", "")).lower() != platform
+        ):
             skipped += 1
             continue
 
-        host = (parsed.hostname or "").lower()
-        detected_platform = host_platforms.get(host)
-
-        if detected_platform != platform:
-            skipped += 1
-            continue
-
-        parts = [part for part in parsed.path.split("/") if part]
-        if not parts:
-            skipped += 1
-            continue
-
-        token = str(target.get("board_token") or parts[0]).strip()
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", token):
+        token = str(target.get("board_token") or identified.get("token") or "").strip()
+        source_token = str(identified.get("token") or "").strip()
+        if (
+            not re.fullmatch(r"[A-Za-z0-9_-]+", token)
+            or token.casefold() != source_token.casefold()
+        ):
             skipped += 1
             continue
 
