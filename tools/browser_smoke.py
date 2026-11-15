@@ -140,6 +140,7 @@ def main():
                             expected_active = (
                                 "Employer research" if path == "/regional-employers"
                                 else "HR resources" if path == "/hr-resources"
+                                else "Expansion intelligence" if path == "/expansion-intelligence"
                                 else "Resume library" if path == "/resumes"
                                 else "Dashboard"
                             )
