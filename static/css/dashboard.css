@@ -986,3 +986,163 @@ body#top { max-width:none; margin:0; padding:0; }
   }
   .back-to-top { right:12px; bottom:14px; }
 }
+
+
+/* Preserved shortlist hierarchy */
+/* Clear hierarchy for shortlist filters and job cards */
+#job-shortlist {
+  scroll-margin-top: 82px;
+}
+#shortlist-panel > .filters {
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+#shortlist-panel > .filters b {
+  flex: 0 0 auto;
+  color: var(--ink);
+  font-size: 13px;
+}
+#shortlist-panel > .filters a {
+  flex: 0 1 auto;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 12px;
+  text-decoration: none;
+}
+#shortlist-panel > .filters a:hover {
+  border-color: var(--primary);
+}
+#shortlist-panel .job {
+  padding: 18px 20px;
+  border-left: 3px solid var(--primary);
+}
+#shortlist-panel .job .top {
+  align-items: flex-start;
+  gap: 12px 18px;
+}
+#shortlist-panel .job .top > div:first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+#shortlist-panel .job .top > div:first-child > b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 17px;
+  line-height: 1.35;
+}
+#shortlist-panel .job .top > div:first-child > b a {
+  color: var(--ink);
+  text-decoration: none;
+}
+#shortlist-panel .job .top > div:first-child > b a:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+#shortlist-panel .job .top > div:nth-child(2) {
+  flex: 0 1 360px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+#shortlist-panel .job .inline-status-form {
+  margin: 0;
+}
+#shortlist-panel .job > p:first-of-type {
+  margin: 10px 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--surface-soft);
+  font-weight: 650;
+}
+#shortlist-panel .job .job-secondary-details {
+  margin-top: 8px;
+}
+#shortlist-panel .job form[action*="/save"] {
+  margin-top: 8px !important;
+}
+#shortlist-panel .job form[action*="/save"] button {
+  min-height: 40px;
+}
+
+
+@media(max-width:650px) {
+  .dashboard-search-area {
+    padding: 12px;
+    margin: 12px 0 16px;
+  }
+  .dashboard-search-area .search-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .dashboard-search-area .search-form input[type="search"],
+  .dashboard-search-area .search-form button {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .dashboard-search-area .page-size-control,
+  .dashboard-search-area .sort-control {
+    width: 100%;
+    min-width: 0;
+  }
+  .dashboard-search-area .clear-dashboard-filters {
+    justify-self: start;
+  }
+  .dashboard-quick-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .dashboard-quick-nav a {
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px;
+    text-align: center;
+  }
+  #shortlist-panel > .filters {
+    align-items: stretch;
+    padding: 10px;
+    gap: 7px;
+  }
+  #shortlist-panel > .filters b {
+    flex: 1 0 100%;
+  }
+  #shortlist-panel > .filters a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    flex: 1 1 calc(50% - 7px);
+  }
+  #shortlist-panel .job {
+    padding: 14px;
+  }
+  #shortlist-panel .job .top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  #shortlist-panel .job .top > div:nth-child(2) {
+    justify-content: flex-start;
+    width: 100%;
+  }
+  #shortlist-panel .job .inline-status-form {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  #shortlist-panel .job .inline-status-form select {
+    max-width: none;
+    width: 100%;
+    min-height: 44px;
+  }
+  .back-to-top { right:12px; bottom:14px; }
+}
