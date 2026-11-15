@@ -18,6 +18,21 @@ Build a separate, evidence-backed pipeline for company expansions, new facilitie
 | 1 | Ohio Department of Development news | Ohio, including Toledo | State project approvals with new and retained jobs, investment, and payroll. | https://development.ohio.gov/home/news-and-events/all-news |
 | 1 | Illinois EDC Business Growth Tracker | Illinois, including Chicagoland | Searchable relocation and expansion tracker with project-level job and capital investment fields. | https://www.illinoisedc.org/relocation-trackers/ |
 
+## Seeded projects in the first release
+
+The application seeds ten source-backed project records from official MEDC and Indiana sources. Seed data preserves reported qualifiers such as "at least", "up to", and "approximately" rather than displaying every investment as an exact amount. These are project signals, not job listings. Each seeded record includes its source URL and publication or approval date, and the seed operation is idempotent.
+
+- Niowave: Clinton County / Lansing region, at least 73 jobs, more than $85 million in investment.
+- Prism Controls: Vergennes Township, 28 jobs, $3,824,583 investment.
+- Geotab: Madison Heights, at least 26 jobs, approximately $1.8 million investment.
+- Taylor Entrance Systems: West Branch, 92 projected jobs, up to $41.94 million investment.
+- Cooper Standard: Fairview, 36 projected jobs, up to $2 million investment.
+- R.W. LaPine: Kalamazoo, 70 projected jobs, up to $9.5 million investment.
+- Shoulder Innovations: Byron Center, 42 projected jobs, up to $4.94 million investment.
+- Vertical Autonomy: Jackson, 70 projected jobs, up to $27.82 million investment.
+- Slate Auto: Troy, 392 projected jobs, up to $10.4 million investment.
+- Sweetwater: Fort Wayne, 300 new jobs, $36.7 million distribution-center and campus investment. The City of Fort Wayne source separately identifies 75 temporary construction jobs, which are not included in the 300 new jobs field.
+
 ## Current examples proving source value
 
 These examples were identified during the research pass. They are research candidates, not preloaded project records. Each must be independently checked before entering the project pipeline.
