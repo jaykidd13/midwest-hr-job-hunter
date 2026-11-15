@@ -2762,7 +2762,6 @@ def toggle_saved_job(job_id):
     return redirect(url_for('index'))
 
 
-@app.route('/job/<int:job_id>')
 def _gemini_json_schema():
     evidence = {
         "type": "object",
@@ -3019,6 +3018,7 @@ def analyze_job_with_gemini(job_id):
     return redirect(url_for('detail', job_id=job_id))
 
 
+@app.route('/job/<int:job_id>')
 def detail(job_id):
     with db() as c:
         job = c.execute(
