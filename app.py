@@ -2584,6 +2584,70 @@ def run_live_discovery():
     return redirect(url_for('index'))
 
 
+@app.route('/discover/adzuna', methods=['POST'])
+def run_adzuna_discovery():
+    what = request.form.get('what', 'Human Resources').strip()
+    where = request.form.get('where', 'Michigan').strip()
+    try:
+        page = int(request.form.get('page', '1'))
+    except (TypeError, ValueError):
+        page = 1
+
+    try:
+        result = search_adzuna(
+            what=what,
+            where=where,
+            page=page,
+            results_per_page=50,
+        )
+    except Exception as exc:
+        flash('Adzuna search unavailable: ' + str(exc)[:220])
+        return redirect(url_for('index') + '#employer-discovery')
+
+    counts = {
+        'saved': 0,
+        'updated': 0,
+        'duplicate': 0,
+        'blocked': 0,
+        'internship': 0,
+        'irrelevant': 0,
+        'other': 0,
+    }
+
+    for job in result.get('jobs', []):
+        if not job.get('title') or not job.get('url'):
+            counts['other'] += 1
+            continue
+        if not is_relevant_job(job):
+            counts['irrelevant'] += 1
+            continue
+
+        outcome = save_job(job)
+        if outcome in counts:
+            counts[outcome] += 1
+        else:
+            counts['other'] += 1
+
+    flash(
+        'Adzuna search complete. '
+        + str(result.get('count', 0))
+        + ' total results reported. Page '
+        + str(result.get('page', page))
+        + ' imported: '
+        + str(len(result.get('jobs', [])))
+        + '. New HR jobs saved: '
+        + str(counts['saved'])
+        + '. Existing jobs enriched: '
+        + str(counts['updated'])
+        + '. Duplicates skipped: '
+        + str(counts['duplicate'])
+        + '. Irrelevant listings skipped: '
+        + str(counts['irrelevant'])
+        + '.'
+    )
+    return redirect(url_for('index') + '#employer-discovery')
+
+
 @app.route('/import', methods=['POST'])
 def import_csv():
     file = request.files.get('file')
