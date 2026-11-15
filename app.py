@@ -1124,7 +1124,7 @@ def index():
 
     search_query = request.args.get('q', '').strip()
     sort_order = request.args.get('sort', 'recommended')
-    if sort_order not in {'recommended', 'newest', 'salary', 'score', 'location', 'application'}:
+    if sort_order not in {'recommended', 'newest', 'salary', 'score', 'compatibility', 'opportunity', 'location', 'application'}:
         sort_order = 'recommended'
     lifecycle_filter = request.args.get('lifecycle', 'active')
     if lifecycle_filter not in {'active', 'missing', 'inactive', 'stale', 'all'}:
@@ -1157,6 +1157,14 @@ def index():
             ).fetchall()
         else:
             rows = c.execute('SELECT * FROM jobs').fetchall()
+
+        master_resume = c.execute(
+            "SELECT id, display_name, original_filename, extracted_text FROM resumes WHERE is_master=1 LIMIT 1"
+        ).fetchone()
+        application_rows = [dict(row) for row in c.execute(
+            "SELECT company, application_status, application_date FROM jobs"
+        ).fetchall()]
+        response_history_by_company = employer_response_history(application_rows)
 
         lifecycle_counts = {
             'active': 0,
@@ -1439,6 +1447,20 @@ def index():
         job = dict(row)
         job['gaps_parsed'] = json.loads(job.get('gaps') or '[]')
         job['location_rank'], job['location_label'] = location_priority(job)
+        resume_comparison = None
+        if master_resume:
+            resume_comparison = compare_resume_to_job(
+                master_resume['extracted_text'] or '',
+                job.get('description') or '', job.get('title') or ''
+            )
+        job['resume_match'] = score_resume_match(resume_comparison)
+        freshness = freshness_assessment(job.get('posted_date'), job.get('refreshed_date'))
+        response = response_history_by_company.get(str(job.get('company') or '').casefold(), {})
+        job['opportunity_score'] = calculate_opportunity_score(
+            job['resume_match'].get('score'), job.get('score'),
+            freshness.get('score'), response.get('rate')
+        )
+        job['freshness_assessment'] = freshness
         job['posting_age_minutes'] = posting_age_minutes(
             job.get('posted_date')
         )
@@ -1521,6 +1543,12 @@ def index():
             return (eligibility, not salary_known, -float(salary) if salary_known else 0, location, age is None, age if age is not None else float('inf'))
         if sort_order == 'score':
             return (eligibility, -score, location, age is None, age if age is not None else float('inf'))
+        if sort_order == 'compatibility':
+            fit = job.get('resume_match', {}).get('score')
+            return (eligibility, fit is None, -(fit or 0), location, age is None, age if age is not None else float('inf'))
+        if sort_order == 'opportunity':
+            opportunity = job.get('opportunity_score')
+            return (eligibility, opportunity is None, -(opportunity or 0), location, age is None, age if age is not None else float('inf'))
         if sort_order == 'location':
             return (eligibility, location, age is None, age if age is not None else float('inf'), -score)
         if sort_order == 'application':
@@ -1672,7 +1700,8 @@ def index():
         sources=SOURCE_CATALOG,
         role_searches=ROLE_SEARCHES,
         employer_boards=employer_boards,
-        scan_diagnostics=scan_diagnostics
+        scan_diagnostics=scan_diagnostics,
+        response_history_by_company=response_history_by_company
     )
 
 
