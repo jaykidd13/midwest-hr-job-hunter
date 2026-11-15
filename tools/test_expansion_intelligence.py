@@ -60,6 +60,48 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         }, [{"confidence": "high", "evidence_summary": "Hiring HR manager"}])
         self.assertEqual(capped["score"], 100)
 
+    def test_existing_source_directory_schema_is_migrated_additively(self):
+        import sqlite3
+
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.execute(
+            """CREATE TABLE expansion_sources (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                region TEXT NOT NULL,
+                source_type TEXT NOT NULL,
+                url TEXT NOT NULL UNIQUE,
+                description TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                last_checked TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )"""
+        )
+        connection.execute(
+            """INSERT INTO expansion_sources
+               (name, region, source_type, url, description)
+               VALUES (?, ?, ?, ?, ?)""",
+            ("Legacy source", "Michigan", "State", "https://example.org", "Existing row"),
+        )
+        init_expansion_schema(connection)
+        columns = {
+            row["name"] for row in connection.execute(
+                "PRAGMA table_info(expansion_sources)"
+            )
+        }
+        self.assertTrue({
+            "last_status", "last_error", "last_content_hash",
+            "last_etag", "last_modified",
+        }.issubset(columns))
+        self.assertIsNotNone(connection.execute(
+            "SELECT id FROM expansion_sources WHERE name='Legacy source'"
+        ).fetchone())
+        self.assertIsNotNone(connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='expansion_candidates'"
+        ).fetchone())
+        connection.close()
+
     def test_schema_is_separate_additive_and_repeatable(self):
         with app_module.db() as connection:
             cursor = connection.execute(
