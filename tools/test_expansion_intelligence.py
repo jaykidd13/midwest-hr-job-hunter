@@ -188,10 +188,10 @@ class ExpansionIntelligenceTests(unittest.TestCase):
             ).fetchone()[0], 7)
             self.assertEqual(connection.execute(
                 "SELECT COUNT(*) FROM expansion_projects"
-            ).fetchone()[0], 14)
+            ).fetchone()[0], 17)
             self.assertEqual(connection.execute(
                 "SELECT COUNT(*) FROM expansion_evidence"
-            ).fetchone()[0], 15)
+            ).fetchone()[0], 20)
             self.assertEqual(connection.execute(
                 "SELECT title FROM jobs WHERE id=?", (existing_id,)
             ).fetchone()["title"], "Existing role")
