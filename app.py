@@ -3613,4 +3613,8 @@ def resume_upload_too_large(error):
 # Initialize the database only when launching the application directly.
 if __name__ == '__main__':
     init_db()
-    app.run(host='127.0.0.1', port=5055, debug=False)
+    app.run(
+        host=os.environ.get("HOST", "127.0.0.1"),
+        port=int(os.environ.get("PORT", "5055")),
+        debug=False,
+    )
