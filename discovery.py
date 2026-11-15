@@ -161,7 +161,8 @@ def fetch_greenhouse(board):
             "source_type": "Direct employer API",
             "url": item.get("absolute_url", ""),
             "description": clean_html(item.get("content", "")),
-            "posted_date": ""
+            "posted_date": "",
+            "refreshed_date": normalize_date(item.get("updated_at"))
         })
 
     return jobs
@@ -232,6 +233,9 @@ def fetch_lever(board):
             "posted_date": normalize_date(
                 item.get("createdAt"),
                 milliseconds=True
+            ),
+            "refreshed_date": normalize_date(
+                item.get("updatedAt"), milliseconds=True
             )
         })
 
@@ -288,7 +292,8 @@ def fetch_ashby(board):
                 item.get("descriptionPlain")
                 or clean_html(item.get("descriptionHtml", ""))
             ),
-            "posted_date": normalize_date(item.get("publishedAt"))
+            "posted_date": normalize_date(item.get("publishedAt")),
+            "refreshed_date": normalize_date(item.get("updatedAt"))
         })
 
     return jobs
@@ -425,7 +430,10 @@ def fetch_smartrecruiters(board):
             "source_type": "Direct employer API",
             "url": apply_url,
             "description": clean_html("\n\n".join(description_parts)),
-            "posted_date": normalize_date(item.get("releasedDate"))
+            "posted_date": normalize_date(item.get("releasedDate")),
+            "refreshed_date": normalize_date(
+                item.get("updatedOn") or item.get("updatedDate")
+            )
         })
 
     return jobs
@@ -557,7 +565,10 @@ def fetch_phenom(board):
                 "url": apply_url,
                 "work_location": work_location,
                 "description": clean_html("\n\n".join(description_parts)),
-                "posted_date": normalize_date(item.get("postedDate"))
+                "posted_date": normalize_date(item.get("postedDate")),
+                "refreshed_date": normalize_date(
+                    item.get("updatedDate") or item.get("dateUpdated")
+                )
             })
 
         if len(jobs) >= total_hits:
