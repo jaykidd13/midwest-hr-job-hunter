@@ -672,7 +672,9 @@ def scan_expansion_sources_route():
         result = scan_expansion_sources(connection)
     flash(
         f"Source scan finished: {result['checked']} checked, "
-        f"{result['candidates_added']} new review candidates, "
+        f"{result['candidates_added']} new candidates, "
+        f"{result['candidates_changed']} changed candidates, "
+        f"{result['not_modified']} unchanged sources, "
         f"{result['failed']} source errors.",
         "success" if result["failed"] == 0 else "warning",
     )
