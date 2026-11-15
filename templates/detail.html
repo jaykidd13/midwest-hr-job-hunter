@@ -76,6 +76,7 @@ a{color:#145da0}
 @media(max-width:560px){.contact-form-grid{grid-template-columns:1fr}.contact-form-wide{grid-column:auto}.job-contact-heading{flex-direction:column;gap:4px}}
 </style>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+
 </head>
 <body>
 
@@ -91,6 +92,7 @@ a{color:#145da0}
     </div>
   </div>
 </nav>
+<main class="container">
 
 <a href="/">← Back to jobs</a>
 <header class="detail-hero">
@@ -529,5 +531,6 @@ ${{'{:,.0f}'.format(job.contract_total_min)}} to ${{'{:,.0f}'.format(job.contrac
 {% if job.url %}
 <p><a href="{{job.url}}" target="_blank" rel="noopener">Open original posting</a></p>
 {% endif %}
+</main>
 </body>
 </html>
