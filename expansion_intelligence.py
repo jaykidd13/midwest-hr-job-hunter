@@ -596,13 +596,6 @@ def add_expansion_evidence(project_id):
         if duplicate:
             flash("This source is already attached to the project.", "error")
             return redirect(url_for("expansion_intelligence.expansion_dashboard"))
-        duplicate = connection.execute(
-            "SELECT id FROM expansion_evidence WHERE project_id=? AND source_url=?",
-            (project_id, source_url),
-        ).fetchone()
-        if duplicate:
-            flash("This source is already attached to the project.", "error")
-            return redirect(url_for("expansion_intelligence.expansion_dashboard"))
         connection.execute(
             """INSERT INTO expansion_evidence
                (project_id, source_name, source_url, source_type,
