@@ -659,6 +659,10 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.assertEqual(rows["Methode Electronics"]["projected_jobs"], 90)
         self.assertEqual(rows["Methode Electronics"]["investment_amount"], 3700000)
         self.assertGreaterEqual(evidence["Methode Electronics"], 1)
+        self.assertEqual(
+            rows["Methode Electronics"]["career_url"],
+            "https://methode.wd5.myworkdayjobs.com/en-US/methode",
+        )
 
         self.assertIn("LG Energy Solution Michigan", rows)
         self.assertEqual(rows["LG Energy Solution Michigan"]["city"], "Lansing")
