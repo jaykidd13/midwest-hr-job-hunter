@@ -208,11 +208,10 @@ def salary_check(salary, employment_type='', description=''):
         hours = _weekly_hours(combined)
         is_part_time = bool(re.search(r'\bpart[- ]time\b', combined))
 
-        if is_part_time and hours is None:
-            return 'verify', 'Part-time hourly pay requires confirmed weekly hours.'
-
         if hours is None:
-            hours = 40
+            return 'verify', (
+                'Hourly pay requires confirmed weekly hours before annualization.'
+            )
 
         if hours <= 0 or hours > 168:
             return 'verify', 'Weekly hours appear invalid; verify the work schedule.'
