@@ -116,6 +116,23 @@ class HourlyScheduleSafetyTests(unittest.TestCase):
         self.assertEqual(status, "reject")
 
 
+class ReversedSalaryRangeSafetyTests(unittest.TestCase):
+    def test_reversed_salary_range_requires_verification(self):
+        self.assertEqual(salary_check("$90,000-$70,000")[0], "verify")
+        self.assertEqual(salary_check("90k to 70k")[0], "verify")
+
+    def test_reversed_contract_salary_range_has_no_estimate(self):
+        from app import contract_estimates
+
+        result = contract_estimates({
+            "title": "Contract HR Generalist",
+            "employment_type": "Contract",
+            "salary": "$90,000-$70,000",
+            "contract_duration": "12 months",
+        })
+        self.assertEqual(result, {})
+
+
 class StructuredWeeklyHoursQualificationTests(unittest.TestCase):
     def test_structured_weekly_hours_qualify_hourly_compensation(self):
         result = evaluate_job({
