@@ -2221,7 +2221,8 @@ def track_expansion_employer(project_id):
             "notes": "Added from a manually tracked expansion project. Expansion job estimates are not confirmed vacancies.",
             "expansion_projects": [],
         }
-        targets.append(target)
+        # Put newly tracked expansion employers first so the next small research batch reaches them.
+        targets.insert(0, target)
 
     linked = target.setdefault("expansion_projects", [])
     if not isinstance(linked, list):
