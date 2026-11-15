@@ -473,9 +473,16 @@ def init_expansion_schema(connection):
     existing_project_columns = {
         row["name"] for row in connection.execute("PRAGMA table_info(expansion_projects)")
     }
-    # Older installations may already have expansion_projects without newer
-    # scoring fields. Add every post-creation field before creating indexes.
+    # Upgrade the original location/date-oriented schema additively. Keep all
+    # legacy columns and values; the newer dashboard uses normalized fields.
     for column, declaration in (
+        ("city", "TEXT"),
+        ("region", "TEXT"),
+        ("state", "TEXT"),
+        ("expected_construction_date", "TEXT"),
+        ("expected_opening_date", "TEXT"),
+        ("expected_hiring_start_date", "TEXT"),
+        ("description", "TEXT"),
         (
             "investment_qualifier",
             "TEXT NOT NULL DEFAULT 'exact' CHECK "
@@ -489,6 +496,36 @@ def init_expansion_schema(connection):
             connection.execute(
                 f"ALTER TABLE expansion_projects ADD COLUMN {column} {declaration}"
             )
+            existing_project_columns.add(column)
+
+    # Preserve the legacy location field while deriving normalized city/state
+    # values only where they are unambiguous. Dates are copied to their newer
+    # equivalents without removing or rewriting the original fields.
+    legacy_locations = connection.execute(
+        """SELECT id, location FROM expansion_projects
+           WHERE location IS NOT NULL AND TRIM(location) != ''
+             AND (city IS NULL OR TRIM(city) = '')"""
+    ).fetchall()
+    for legacy in legacy_locations:
+        parts = [part.strip() for part in legacy["location"].rsplit(",", 1)]
+        city = parts[0]
+        state = parts[1].upper() if len(parts) == 2 and re.fullmatch(
+            r"[A-Za-z]{2}", parts[1]
+        ) else None
+        connection.execute(
+            """UPDATE expansion_projects SET city=?,
+                   state=CASE WHEN state IS NULL OR TRIM(state)='' THEN ? ELSE state END
+               WHERE id=?""",
+            (city, state, legacy["id"]),
+        )
+    connection.execute(
+        """UPDATE expansion_projects
+           SET expected_construction_date=COALESCE(
+                   expected_construction_date, construction_start_date),
+               expected_opening_date=COALESCE(expected_opening_date, opening_date),
+               expected_hiring_start_date=COALESCE(
+                   expected_hiring_start_date, hiring_start_date)"""
+    )
     connection.execute("""
         CREATE INDEX IF NOT EXISTS idx_expansion_projects_stage
         ON expansion_projects(lifecycle_stage, hiring_priority_score DESC)
