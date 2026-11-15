@@ -27,7 +27,7 @@ body {
 }
 a { color: var(--primary); text-decoration: none; }
 a:hover { color: var(--primary-hover); text-decoration: underline; }
-nav {
+.app-nav {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -37,7 +37,7 @@ nav {
   color: #fff;
   box-shadow: 0 3px 14px rgba(10,20,40,.14);
 }
-nav a {
+.app-nav a {
   display: inline-flex;
   align-items: center;
   min-height: 38px;
@@ -47,7 +47,7 @@ nav a {
   font-size: 13px;
   font-weight: 650;
 }
-nav a:hover, nav a:focus {
+.app-nav a:hover, .app-nav a:focus {
   color: #fff;
   background: rgba(255,255,255,.12);
   text-decoration: none;
@@ -66,7 +66,8 @@ h1 { margin: 0 0 10px; font-size: clamp(25px, 3vw, 34px); }
 h2 { margin: 25px 0 14px; font-size: 21px; }
 h3 { font-size: 17px; }
 small, .muted, .text-muted { color: var(--muted); }
-.card, .panel, .stat-card, .employer-card, .job-card, .dashboard-card {
+.card, .panel, .stat-card, .employer-card, .job-card, .dashboard-card,
+.resource-card, .resume-card {
   min-width: 0;
   padding: 18px;
   border: 1px solid var(--line);
@@ -172,7 +173,8 @@ pre, code { max-width: 100%; overflow-x: auto; border-radius: 8px; }
   nav { gap: 4px; padding: 10px 12px; }
   nav a { min-height: 36px; padding: 6px 9px; font-size: 12px; }
   main, .container { padding: 19px 13px 34px; }
-  .card, .panel, .stat-card, .employer-card, .job-card, .dashboard-card {
+  .card, .panel, .stat-card, .employer-card, .job-card, .dashboard-card,
+  .resource-card, .resume-card {
     padding: 14px;
     border-radius: 12px;
   }
@@ -685,5 +687,155 @@ pre, code { max-width: 100%; overflow-x: auto; border-radius: 8px; }
 @media (max-width: 640px) {
   .career-candidate-panel {
     padding: 0.8rem;
+  }
+}
+
+
+/* Restored mobile navigation layout and touch targets */
+.app-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 12px clamp(14px, 4vw, 42px);
+  background: #17243b;
+  color: #fff;
+  box-shadow: 0 3px 14px rgba(10,20,40,.14);
+}
+
+.app-nav {
+  position: sticky; top: 0; z-index: 100;
+  margin: 0 0 20px; border-bottom: 1px solid #e4e9f1;
+  background: rgba(255,255,255,.97);
+  backdrop-filter: blur(12px);
+}
+
+.app-nav {
+    display: block;
+    padding: 0;
+    margin: 0 0 12px;
+    color: #17243a;
+  }
+
+.app-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  color: #dce5f5;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.app-nav-inner {
+  width: min(1180px, calc(100% - 28px)); min-height: 62px;
+  margin: auto; display: flex; align-items: center;
+  justify-content: space-between; gap: 12px;
+}
+
+.app-nav-inner {
+    width: calc(100% - 18px);
+    min-height: 0;
+    padding: 5px 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+.app-brand { color: #17243a; font-weight: 800; text-decoration: none; }
+
+.app-brand {
+    max-width: none;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+.app-nav-links { display: flex; gap: 6px; }
+
+.app-nav-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    width: 100%;
+  }
+
+.app-nav-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    padding-bottom: 2px;
+  }
+
+.app-nav-links a {
+  padding: 9px 12px; border-radius: 9px;
+  color: #536176; font-size: 13px; font-weight: 650;
+  text-decoration: none;
+}
+
+.app-nav-links a {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+    min-height: 44px;
+    padding: 10px 8px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+.app-nav-links a {
+    flex: 0 0 auto;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+
+@media(max-width:560px) {
+  .app-nav {
+    display: block;
+    padding: 0;
+    margin: 0 0 12px;
+    color: #17243a;
+  }
+  .app-nav-inner {
+    width: calc(100% - 18px);
+    min-height: 0;
+    padding: 5px 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .app-brand {
+    max-width: none;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .app-nav-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    width: 100%;
+  }
+  .app-nav-links a {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+    min-height: 44px;
+    padding: 10px 8px;
+    font-size: 12px;
+    text-align: center;
+  }
+}
+
+@media(max-width:560px) {
+  .app-nav-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    padding-bottom: 2px;
+  }
+  .app-nav-links a {
+    flex: 0 0 auto;
+    min-height: 44px;
+    white-space: nowrap;
   }
 }

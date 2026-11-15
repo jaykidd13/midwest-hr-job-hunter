@@ -18,6 +18,7 @@ PAGES = (
     "/",
     "/regional-employers",
     "/hr-resources",
+    "/expansion-intelligence",
     "/resumes",
 )
 
@@ -127,6 +128,7 @@ def main():
                                 "Dashboard": "/",
                                 "Employer research": "/regional-employers",
                                 "HR resources": "/hr-resources",
+                                "Expansion intelligence": "/expansion-intelligence",
                                 "Resume library": "/resumes",
                             }
                             for label, href in expected_links.items():
@@ -138,6 +140,7 @@ def main():
                             expected_active = (
                                 "Employer research" if path == "/regional-employers"
                                 else "HR resources" if path == "/hr-resources"
+                                else "Expansion intelligence" if path == "/expansion-intelligence"
                                 else "Resume library" if path == "/resumes"
                                 else "Dashboard"
                             )
@@ -693,7 +696,7 @@ def main():
             print(f" - {failure}")
         return 1
 
-    print("Browser smoke checks passed: 4 routes, desktop and mobile.")
+    print(f"Browser smoke checks passed: {len(PAGES)} routes, desktop and mobile.")
     return 0
 
 

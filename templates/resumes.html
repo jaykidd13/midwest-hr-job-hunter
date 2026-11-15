@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Resume Library | Midwest HR Job Hunter</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+
 <style>
 body{font:16px Arial,sans-serif;max-width:1050px;margin:22px auto;padding:0 14px;color:#222}
 .panel,.resume-card{border:1px solid #ddd;border-radius:10px;padding:16px;margin:14px 0;background:#fff}
@@ -20,6 +20,7 @@ a{color:#145da0}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 @media(max-width:700px){.layout{grid-template-columns:1fr}}
 </style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
 <body>
 <nav class="app-nav" aria-label="Main navigation">
@@ -28,11 +29,13 @@ a{color:#145da0}
 <div class="app-nav-links">
 <a href="/" class="{% if request.path == '/' %}active{% endif %}" {% if request.path == '/' %}aria-current="page"{% endif %}>Dashboard</a>
 <a href="/regional-employers" class="{% if request.path.startswith('/regional-employers') %}active{% endif %}" {% if request.path.startswith('/regional-employers') %}aria-current="page"{% endif %}>Employer research</a>
+<a href="/expansion-intelligence">Expansion intelligence</a>
 <a href="/hr-resources" class="{% if request.path.startswith('/hr-resources') %}active{% endif %}" {% if request.path.startswith('/hr-resources') %}aria-current="page"{% endif %}>HR resources</a>
 <a href="/resumes" class="{% if request.path.startswith('/resumes') %}active{% endif %}" {% if request.path.startswith('/resumes') %}aria-current="page"{% endif %}>Resume library</a>
 </div>
 </div>
 </nav>
+<main class="container">
 
 <h1>Resume Library</h1>
 <p class="muted">Resumes are stored locally in a private folder. They are not sent to an external service.</p>
@@ -139,5 +142,6 @@ onsubmit="return confirm('Permanently delete this resume and its private file?')
 </section>
 </div>
 <p><a href="/">Return to dashboard</a></p>
+</main>
 </body>
 </html>

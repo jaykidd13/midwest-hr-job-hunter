@@ -54,7 +54,7 @@ ROLE_SEARCH_DEFINITIONS = [
         "Core HR",
         "Generalist, specialist, manager and coordinator positions",
         '("HR Generalist" OR "Human Resources Generalist" OR '
-        '"HR Specialist" OR "HR Manager" OR "HR Coordinator")'
+        '"HR Specialist" OR "HR Manager" OR "&#72;R Coordinator")'
     ),
     (
         "HR Business Partners",

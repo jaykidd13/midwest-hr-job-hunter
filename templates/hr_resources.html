@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HR Professional Resources | Midwest HR Job Hunter</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+
 <style>
 body{font:16px Arial,sans-serif;max-width:1150px;margin:22px auto;padding:0 14px;color:#222}
 .panel,.resource-card{border:1px solid #ddd;border-radius:10px;padding:16px;margin:14px 0;background:#fff}
@@ -24,6 +24,7 @@ a{color:#145da0}.muted{color:#666;font-size:14px}
 .actions a{padding:8px 10px;border:1px solid #bbb;border-radius:6px;text-decoration:none}
 @media(max-width:760px){.grid,.resource-list{grid-template-columns:1fr}.filters{grid-template-columns:1fr 1fr}.filters .wide{grid-column:1/-1}}
 </style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
 <body>
 <nav class="app-nav" aria-label="Main navigation">
@@ -32,9 +33,11 @@ a{color:#145da0}.muted{color:#666;font-size:14px}
 <div class="app-nav-links">
 <a href="/" class="{% if request.path == '/' %}active{% endif %}" {% if request.path == '/' %}aria-current="page"{% endif %}>Dashboard</a>
 <a href="/regional-employers" class="{% if request.path.startswith('/regional-employers') %}active{% endif %}" {% if request.path.startswith('/regional-employers') %}aria-current="page"{% endif %}>Employer research</a>
+<a href="/expansion-intelligence">Expansion intelligence</a>
 <a href="/hr-resources" class="{% if request.path.startswith('/hr-resources') %}active{% endif %}" {% if request.path.startswith('/hr-resources') %}aria-current="page"{% endif %}>HR resources</a>
 <a href="/resumes" class="{% if request.path.startswith('/resumes') %}active{% endif %}" {% if request.path.startswith('/resumes') %}aria-current="page"{% endif %}>Resume library</a>
 </div></div></nav>
+<main class="container">
 
 <h1>HR Professional Resource Center</h1>
 <p class="muted">A working directory for HR practice, employment law, professional development, compensation research, networking, and career growth. Resources are separate from employer targets and job discovery feeds.</p>
@@ -101,4 +104,5 @@ a{color:#145da0}.muted{color:#666;font-size:14px}
 </article>
 {% else %}<p>No resources match these filters.</p>{% endfor %}
 </div>
+</main>
 </body></html>

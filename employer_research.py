@@ -28,9 +28,50 @@ class LinkParser(HTMLParser):
         if href:
             self.links.append(href)
 
+def _valid_https_url(url):
+    parsed = urlparse(str(url or "").strip())
+    if (
+        parsed.scheme.lower() != "https"
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+    ):
+        return False
+    try:
+        if parsed.port not in (None, 443):
+            return False
+    except ValueError:
+        return False
+    host = parsed.hostname.rstrip(".").lower()
+    if host == "localhost" or host.endswith((".localhost", ".local")):
+        return False
+    try:
+        import ipaddress
+        ipaddress.ip_address(host)
+        return False
+    except ValueError:
+        pass
+    return True
+
+
 def identify_ats(url):
-    parsed = urlparse(url)
-    host = (parsed.hostname or "").lower()
+    if not _valid_https_url(url):
+        return None
+    parsed = urlparse(str(url).strip())
+    host = (parsed.hostname or "").rstrip(".").lower()
+
+    query = parse_qs(parsed.query)
+    path = parsed.path.lower()
+
+    if host == "recruitingbypaycor.com" and path == "/career/careerhome.action":
+        token = (query.get("clientId") or [""])[0]
+        if re.fullmatch(r"[A-Za-z0-9_-]+", token):
+            return {"platform": "Paycor", "token": token, "url": url}
+
+    if host == "workforcenow.adp.com" and path.endswith("/recruitment/recruitment.html"):
+        token = (query.get("cid") or [""])[0]
+        if re.fullmatch(r"[A-Za-z0-9_-]+", token):
+            return {"platform": "ADP Workforce Now", "token": token, "url": url}
 
     if host.endswith((".myworkdayjobs.com", ".myworkdaysite.com")):
         labels = host.split(".")
@@ -110,9 +151,10 @@ def research_career_page(career_url):
         "message": ""
     }
 
-    parsed = urlparse(str(career_url or "").strip())
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        result["message"] = "Missing or invalid career-page URL."
+    career_url = str(career_url or "").strip()
+    parsed = urlparse(career_url)
+    if not _valid_https_url(career_url):
+        result["message"] = "Missing or unsafe HTTPS career-page URL."
         return result
 
     try:
@@ -122,6 +164,9 @@ def research_career_page(career_url):
         )
         with urlopen(request, timeout=TIMEOUT) as response:
             final_url = response.geturl()
+            if not _valid_https_url(final_url):
+                result["message"] = "Career page redirected to an unsafe or non-HTTPS URL."
+                return result
             content_type = response.headers.get("Content-Type", "").lower()
             if "html" not in content_type and content_type:
                 result["message"] = "Career page did not return HTML."

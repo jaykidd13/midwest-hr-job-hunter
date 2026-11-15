@@ -79,9 +79,9 @@ with OUT.open("w", encoding="utf-8") as f:
     f.write("=" * 78 + "\n")
     for doc_name in ("PROJECT_OBJECTIVES.md", "CLAUDE.md"):
         doc_path = ROOT / doc_name
-        f.write("\\n\\n" + "=" * 78 + "\\n")
-        f.write("AUTHORITATIVE DOCUMENT: " + doc_name + "\\n")
-        f.write("=" * 78 + "\\n")
+        f.write("\n\n" + "=" * 78 + "\n")
+        f.write("AUTHORITATIVE DOCUMENT: " + doc_name + "\n")
+        f.write("=" * 78 + "\n")
         f.write(doc_path.read_text(encoding="utf-8"))
 
 
