@@ -75,6 +75,7 @@ STARTER_SOURCES = (
         "url": "https://www.illinoisedc.org/relocation-trackers/",
         "description": "Company relocations and expansions with job and capital-investment details.",
     },
+)
 
 
 STARTER_PROJECTS = (
