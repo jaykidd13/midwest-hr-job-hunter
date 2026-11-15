@@ -313,6 +313,59 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.assertTrue(source["last_content_hash"])
         self.assertEqual(source["last_etag"], '"v1"')
 
+    def test_materially_changed_candidate_returns_to_new_review_queue(self):
+        from expansion_intelligence import scan_expansion_sources
+
+        repeated = "Project details remain unchanged for this manufacturing expansion. " * 8
+        payload = {"body": (
+            "<article><h2>The company announced a new manufacturing facility "
+            "expansion in Lansing. " + repeated +
+            "</h2><p>Initial hiring is expected in 2027.</p></article>"
+        ).encode("utf-8")}
+
+        class FakeResponse:
+            headers = {"Content-Type": "text/html"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def geturl(self):
+                return "https://www.michiganbusiness.org/reports-data/michigan-business-development-program-projects/"
+
+            def read(self, limit):
+                return payload["body"]
+
+        with app_module.db() as connection:
+            connection.execute("UPDATE expansion_sources SET enabled=0")
+            connection.execute("UPDATE expansion_sources SET enabled=1 WHERE id=1")
+            scan_expansion_sources(connection, opener=lambda *args, **kwargs: FakeResponse())
+            candidate = connection.execute(
+                "SELECT id FROM expansion_candidates LIMIT 1"
+            ).fetchone()
+            connection.execute(
+                "UPDATE expansion_candidates SET review_status='reviewed' WHERE id=?",
+                (candidate["id"],),
+            )
+            payload["body"] = (
+                "<article><h2>The company announced a new manufacturing facility "
+                "expansion in Lansing. " + repeated +
+                "</h2><p>Initial hiring is now expected in the first quarter of 2028.</p>"
+                "<p>The company also confirmed an additional production shift.</p></article>"
+            ).encode("utf-8")
+            result = scan_expansion_sources(
+                connection, opener=lambda *args, **kwargs: FakeResponse()
+            )
+            updated = connection.execute(
+                "SELECT review_status, summary FROM expansion_candidates WHERE id=?",
+                (candidate["id"],),
+            ).fetchone()
+        self.assertEqual(result["candidates_changed"], 1)
+        self.assertEqual(updated["review_status"], "new")
+        self.assertIn("additional production shift", updated["summary"])
+
     def test_source_scanner_blocks_cross_host_redirects(self):
         from expansion_intelligence import scan_expansion_sources
 
