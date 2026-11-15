@@ -3,6 +3,7 @@
 Expansion projects are deliberately separate from job postings and employer ATS feeds.
 The score is a research-priority heuristic, not a probability of an HR vacancy.
 """
+import json
 import re
 import sqlite3
 from datetime import date
@@ -73,6 +74,19 @@ STARTER_SOURCES = (
         "url": "https://www.illinoisedc.org/relocation-trackers/",
         "description": "Company relocations and expansions with job and capital-investment details.",
     },
+
+
+STARTER_PROJECTS = (
+    {"company":"Niowave","project_name":"Clinton County radiopharmaceutical manufacturing facility","city":"Clinton County","region":"Lansing region","state":"MI","project_type":"New facility","lifecycle_stage":"announcement","announcement_date":"2026-09-28","investment_amount":85000000,"investment_qualifier":"at_least","projected_jobs":73,"description":"MEDC reports more than $85 million in capital investment and at least 73 new jobs. The planned 80,000-square-foot facility adds production space, clean rooms, radiochemistry labs, warehousing, and offices. The investment is a reported minimum, not an exact total.","source_name":"Michigan Economic Development Corporation","source_url":"https://www.michiganbusiness.org/press-releases/2026/09/business-expansions-in-ingham-kent-oakland-counties/","evidence_summary":"MEDC's September 28, 2026 announcement says Niowave plans a new Clinton County facility, more than $85 million in capital investment, and at least 73 new jobs."},
+    {"company":"Prism Controls","project_name":"Vergennes Township facility expansion","city":"Vergennes Township","region":"Kent County","state":"MI","project_type":"Facility expansion","lifecycle_stage":"announcement","announcement_date":"2026-09-28","investment_amount":3824583,"investment_qualifier":"exact","projected_jobs":28,"description":"MEDC reports a planned expansion that will nearly double the company's existing 15,000-square-foot facility and add equipment and production capacity.","source_name":"Michigan Economic Development Corporation","source_url":"https://www.michiganbusiness.org/press-releases/2026/09/business-expansions-in-ingham-kent-oakland-counties/","evidence_summary":"MEDC reports a $3,824,583 capital investment and 28 new jobs for Prism Controls' Vergennes Township facility expansion."},
+    {"company":"Geotab","project_name":"Madison Heights engineering and automotive laboratory facility","city":"Madison Heights","region":"Oakland County","state":"MI","project_type":"New facility","lifecycle_stage":"announcement","announcement_date":"2026-09-28","investment_amount":1800000,"investment_qualifier":"approximately","projected_jobs":26,"description":"MEDC reports a new facility for automotive reverse engineering, embedded systems, and advanced software development. The investment is approximate.","source_name":"Michigan Economic Development Corporation","source_url":"https://www.michiganbusiness.org/press-releases/2026/09/business-expansions-in-ingham-kent-oakland-counties/","evidence_summary":"MEDC reports approximately $1.8 million in capital investment and at least 26 new jobs for Geotab's Madison Heights facility."},
+    {"company":"Taylor Entrance Systems","project_name":"West Branch business development project","city":"West Branch","region":"Michigan","state":"MI","project_type":"Other","lifecycle_stage":"announcement","announcement_date":"2026-08-31","investment_amount":41940000,"investment_qualifier":"up_to","projected_jobs":92,"description":"The MEDC project report lists up to $41.94 million in project investment and 92 projected jobs. Project type is not specified in the report.","source_name":"Michigan Business Development Program project report","source_url":"https://www.michiganbusiness.org/reports-data/michigan-business-development-program-projects/","evidence_summary":"MEDC's project report lists Taylor Entrance Systems in West Branch, approved August 31, 2026, with up to $41.94 million in investment and 92 projected jobs."},
+    {"company":"Cooper Standard","project_name":"Fairview business development project","city":"Fairview","region":"Michigan","state":"MI","project_type":"Other","lifecycle_stage":"announcement","announcement_date":"2026-08-31","investment_amount":2000000,"investment_qualifier":"up_to","projected_jobs":36,"description":"The MEDC project report lists up to $2 million in project investment and 36 projected jobs. Project type is not specified in the report.","source_name":"Michigan Business Development Program project report","source_url":"https://www.michiganbusiness.org/reports-data/michigan-business-development-program-projects/","evidence_summary":"MEDC's project report lists Cooper Standard's Fairview project, approved August 31, 2026, with up to $2 million in investment and 36 projected jobs."},
+    {"company":"R.W. LaPine","project_name":"Kalamazoo business development project","city":"Kalamazoo","region":"Kalamazoo County","state":"MI","project_type":"Other","lifecycle_stage":"announcement","announcement_date":"2026-07-21","investment_amount":9500000,"investment_qualifier":"up_to","projected_jobs":70,"description":"The MEDC project report lists up to $9.5 million in project investment and 70 projected jobs. Project type is not specified in the report.","source_name":"Michigan Business Development Program project report","source_url":"https://www.michiganbusiness.org/reports-data/michigan-business-development-program-projects/","evidence_summary":"MEDC's project report lists R.W. LaPine in Kalamazoo, approved July 21, 2026, with up to $9.5 million in investment and 70 projected jobs."},
+    {"company":"Shoulder Innovations","project_name":"Byron Center business development project","city":"Byron Center","region":"Kent County","state":"MI","project_type":"Other","lifecycle_stage":"announcement","announcement_date":"2026-07-09","investment_amount":4940000,"investment_qualifier":"up_to","projected_jobs":42,"description":"The MEDC project report lists up to $4.94 million in project investment and 42 projected jobs. Project type is not specified in the report.","source_name":"Michigan Business Development Program project report","source_url":"https://www.michiganbusiness.org/reports-data/michigan-business-development-program-projects/","evidence_summary":"MEDC's project report lists Shoulder Innovations in Byron Center, approved July 9, 2026, with up to $4.94 million in investment and 42 projected jobs."},
+    {"company":"Vertical Autonomy","project_name":"Jackson business development project","city":"Jackson","region":"Jackson County","state":"MI","project_type":"Other","lifecycle_stage":"announcement","announcement_date":"2026-06-24","investment_amount":27820000,"investment_qualifier":"up_to","projected_jobs":70,"description":"The MEDC project report lists up to $27.82 million in project investment and 70 projected jobs. Project type is not specified in the report.","source_name":"Michigan Business Development Program project report","source_url":"https://www.michiganbusiness.org/reports-data/michigan-business-development-program-projects/","evidence_summary":"MEDC's project report lists Vertical Autonomy in Jackson, approved June 24, 2026, with up to $27.82 million in investment and 70 projected jobs."},
+    {"company":"Slate Auto","project_name":"Troy business development project","city":"Troy","region":"Oakland County","state":"MI","project_type":"Other","lifecycle_stage":"announcement","announcement_date":"2026-05-19","investment_amount":10400000,"investment_qualifier":"up_to","projected_jobs":392,"description":"The MEDC project report lists up to $10.4 million in project investment and 392 projected jobs. Project type is not specified in the report.","source_name":"Michigan Business Development Program project report","source_url":"https://www.michiganbusiness.org/reports-data/michigan-business-development-program-projects/","evidence_summary":"MEDC's project report lists Slate Auto in Troy, approved May 19, 2026, with up to $10.4 million in investment and 392 projected jobs."},
+    {"company":"Sweetwater","project_name":"Fort Wayne distribution center expansion","city":"Fort Wayne","region":"Allen County","state":"IN","project_type":"Facility expansion","lifecycle_stage":"construction","announcement_date":"2026-02-12","investment_amount":36700000,"investment_qualifier":"exact","projected_jobs":300,"description":"IEDC reported a 170,000-square-foot distribution-center expansion and a $36.7 million investment that also includes U.S. 30-related campus changes. The City of Fort Wayne separately reported 300 new jobs and 75 temporary construction jobs; only the 300 new jobs are recorded as projected jobs here.","source_name":"Indiana Economic Development Corporation","source_url":"https://iedc.in.gov/events/news/details/2026/11/05/indiana-is-open-for-business-october%27s-jobs-and-wages-wins","evidence_summary":"IEDC's November 5, 2026 update says Sweetwater reached a construction milestone on a 170,000-square-foot distribution-center expansion and describes a $36.7 million investment in the distribution center and campus improvements.","additional_evidence":{"source_name":"City of Fort Wayne","source_url":"https://www.cityoffortwayne.in.gov/m/newsflash?cat=1&searchTerms=&sortBy=0","published_date":"2026-02-12","summary":"The City of Fort Wayne reported that the Sweetwater campus expansion is projected to create 75 temporary construction jobs and enable 300 new jobs."}}
 )
 
 
@@ -188,6 +202,8 @@ def init_expansion_schema(connection):
             expected_opening_date TEXT,
             expected_hiring_start_date TEXT,
             investment_amount REAL,
+            investment_qualifier TEXT NOT NULL DEFAULT 'exact'
+                CHECK (investment_qualifier IN ('exact', 'at_least', 'up_to', 'approximately')),
             projected_jobs INTEGER,
             description TEXT,
             career_url TEXT,
@@ -205,6 +221,10 @@ def init_expansion_schema(connection):
     connection.execute("""
         CREATE INDEX IF NOT EXISTS idx_expansion_projects_company
         ON expansion_projects(company COLLATE NOCASE, city, state)
+    """)
+    connection.execute("""
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_expansion_projects_identity
+        ON expansion_projects(company COLLATE NOCASE, project_name COLLATE NOCASE, city, state)
     """)
     connection.execute("""
         CREATE TABLE IF NOT EXISTS expansion_evidence (
@@ -226,6 +246,10 @@ def init_expansion_schema(connection):
         ON expansion_evidence(project_id, published_date DESC, id DESC)
     """)
     connection.execute("""
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_expansion_evidence_source
+        ON expansion_evidence(project_id, source_url)
+    """)
+    connection.execute("""
         CREATE TABLE IF NOT EXISTS expansion_sources (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL UNIQUE,
@@ -244,6 +268,80 @@ def init_expansion_schema(connection):
            VALUES (:name, :region, :source_type, :url, :description)""",
         STARTER_SOURCES,
     )
+
+    for item in STARTER_PROJECTS:
+        priority = calculate_hiring_potential({
+            "projected_jobs": item["projected_jobs"],
+            "lifecycle_stage": item["lifecycle_stage"],
+            "project_type": item["project_type"],
+        })
+        connection.execute(
+            """INSERT OR IGNORE INTO expansion_projects
+               (company, project_name, city, region, state, project_type,
+                lifecycle_stage, announcement_date, investment_amount,
+                investment_qualifier, projected_jobs, description,
+                hiring_priority_score, hiring_priority_label,
+                hiring_priority_reasons)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                item["company"], item["project_name"], item["city"],
+                item["region"], item["state"], item["project_type"],
+                item["lifecycle_stage"], item["announcement_date"],
+                item["investment_amount"], item["investment_qualifier"],
+                item["projected_jobs"], item["description"],
+                priority["score"], priority["label"],
+                json.dumps(priority["reasons"]),
+            ),
+        )
+        project_row = connection.execute(
+            """SELECT id FROM expansion_projects
+               WHERE company=? AND project_name=? AND city=? AND state=?""",
+            (item["company"], item["project_name"], item["city"], item["state"]),
+        ).fetchone()
+        project_id = project_row["id"]
+        connection.execute(
+            """INSERT OR IGNORE INTO expansion_evidence
+               (project_id, source_name, source_url, source_type,
+                published_date, evidence_summary, confidence)
+               VALUES (?, ?, ?, ?, ?, ?, 'high')""",
+            (
+                project_id, item["source_name"], item["source_url"],
+                "Official economic development or local government source",
+                item["announcement_date"], item["evidence_summary"],
+            ),
+        )
+        extra = item.get("additional_evidence")
+        if extra:
+            connection.execute(
+                """INSERT OR IGNORE INTO expansion_evidence
+                   (project_id, source_name, source_url, source_type,
+                    published_date, evidence_summary, confidence)
+                   VALUES (?, ?, ?, ?, ?, ?, 'high')""",
+                (
+                    project_id, extra["source_name"], extra["source_url"],
+                    "Local government", extra["published_date"], extra["summary"],
+                ),
+            )
+        evidence = connection.execute(
+            "SELECT confidence, evidence_summary FROM expansion_evidence WHERE project_id=?",
+            (project_id,),
+        ).fetchall()
+        project_row = connection.execute(
+            "SELECT * FROM expansion_projects WHERE id=?", (project_id,)
+        ).fetchone()
+        final_priority = calculate_hiring_potential(
+            dict(project_row), [dict(row) for row in evidence]
+        )
+        connection.execute(
+            """UPDATE expansion_projects
+               SET hiring_priority_score=?, hiring_priority_label=?,
+                   hiring_priority_reasons=?
+               WHERE id=?""",
+            (
+                final_priority["score"], final_priority["label"],
+                json.dumps(final_priority["reasons"]), project_id,
+            ),
+        )
 
 
 def _database():
@@ -284,6 +382,7 @@ def expansion_dashboard():
         state = form.get("state", "").strip().upper()[:2]
         numeric_jobs = form.get("projected_jobs", "").strip()
         investment = form.get("investment_amount", "").strip()
+        investment_qualifier = form.get("investment_qualifier", "exact").strip()
         career_url = form.get("career_url", "").strip()[:500]
         date_fields = (
             "announcement_date", "expected_construction_date",
@@ -298,6 +397,8 @@ def expansion_dashboard():
             errors.append("Choose a valid project stage.")
         if state and not re.fullmatch(r"[A-Z]{2}", state):
             errors.append("Use a two-letter state abbreviation.")
+        if investment_qualifier not in {"exact", "at_least", "up_to", "approximately"}:
+            errors.append("Choose a valid investment qualifier.")
         if career_url and not valid_https_url(career_url):
             errors.append("Career pages must use a valid HTTPS URL.")
         if any(not valid_iso_date(form.get(field, "").strip()) for field in date_fields):
@@ -336,10 +437,10 @@ def expansion_dashboard():
                     city, region, state, project_type, lifecycle_stage,
                     announcement_date, expected_construction_date,
                     expected_opening_date, expected_hiring_start_date,
-                    investment_amount, projected_jobs, description, career_url,
-                    hiring_priority_score, hiring_priority_label,
-                    hiring_priority_reasons)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    investment_amount, investment_qualifier, projected_jobs,
+                    description, career_url, hiring_priority_score,
+                    hiring_priority_label, hiring_priority_reasons)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     company, form.get("parent_company", "").strip()[:160] or None,
                     form.get("operating_name", "").strip()[:160] or None,
@@ -347,7 +448,7 @@ def expansion_dashboard():
                     form.get("region", "").strip()[:100] or None, state or None,
                     project_type, stage,
                     *(form.get(field, "").strip() or None for field in date_fields),
-                    investment_amount, projected_jobs,
+                    investment_amount, investment_qualifier, projected_jobs,
                     form.get("description", "").strip()[:3000] or None,
                     career_url or None, priority["score"], priority["label"],
                     __import__("json").dumps(priority["reasons"]),
