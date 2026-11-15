@@ -821,15 +821,49 @@ def expansion_dashboard():
         flash("Expansion project saved separately from job listings.", "success")
         return redirect(url_for("expansion_intelligence.expansion_dashboard"))
 
+    search_query = request.args.get("q", "").strip()[:100]
+    state_filter = request.args.get("state", "").strip().upper()
+    stage_filter = request.args.get("stage", "").strip()
+    priority_filter = request.args.get("priority", "").strip()
+    where = []
+    parameters = []
+    if search_query:
+        where.append(
+            "(p.company LIKE ? OR p.project_name LIKE ? OR p.city LIKE ? "
+            "OR p.region LIKE ? OR p.description LIKE ?)"
+        )
+        pattern = "%" + search_query + "%"
+        parameters.extend([pattern] * 5)
+    if state_filter in {"MI", "IN", "OH", "IL"}:
+        where.append("p.state=?")
+        parameters.append(state_filter)
+    else:
+        state_filter = ""
+    if stage_filter in PROJECT_STAGES:
+        where.append("p.lifecycle_stage=?")
+        parameters.append(stage_filter)
+    else:
+        stage_filter = ""
+    if priority_filter == "high":
+        where.append("p.hiring_priority_score>=65")
+    elif priority_filter == "moderate":
+        where.append("p.hiring_priority_score BETWEEN 40 AND 64")
+    elif priority_filter == "watch":
+        where.append("p.hiring_priority_score<40")
+    else:
+        priority_filter = ""
+    where_sql = " WHERE " + " AND ".join(where) if where else ""
     with _database() as connection:
         projects = connection.execute(
             """SELECT p.*,
                       COUNT(e.id) AS evidence_count,
                       MAX(e.published_date) AS latest_evidence_date
                FROM expansion_projects p
-               LEFT JOIN expansion_evidence e ON e.project_id=p.id
-               GROUP BY p.id
-               ORDER BY p.hiring_priority_score DESC, p.updated_at DESC, p.id DESC"""
+               LEFT JOIN expansion_evidence e ON e.project_id=p.id"""
+            + where_sql +
+            """ GROUP BY p.id
+                ORDER BY p.hiring_priority_score DESC, p.updated_at DESC, p.id DESC""",
+            parameters,
         ).fetchall()
         projects = [dict(row) for row in projects]
         for project in projects:
@@ -881,6 +915,10 @@ def expansion_dashboard():
         "expansion_intelligence.html", projects=projects, sources=sources,
         evidence_rows=evidence_rows, counts=counts, candidates=candidates,
         scan_counts=scan_counts,
+        filters={
+            "q": search_query, "state": state_filter,
+            "stage": stage_filter, "priority": priority_filter,
+        },
         project_types=PROJECT_TYPES, project_stages=PROJECT_STAGES,
         confidence_levels=CONFIDENCE_LEVELS,
     )
