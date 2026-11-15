@@ -101,6 +101,9 @@ button{padding:10px 15px;border:0;border-radius:7px;background:#175e91;color:whi
 </article>
 {% else %}<p class="muted">No new candidates yet. Run a source scan to populate the review queue.</p>{% endfor %}
 </section>
-<section class="panel"><h2>Regional source directory</h2><p class="muted">Official starting points for regional monitoring. They are not yet automatically polled, and project claims should be checked against the source.</p><div class="sources">{% for source in sources %}<article class="source"><h3>{{ source.name }}</h3><p class="muted">{{ source.region }} · {{ source.source_type }}</p><p>{{ source.description }}</p><a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">Open source</a></article>{% endfor %}</div></section>
+<section class="panel"><h2>Regional source directory</h2><p class="muted">Official starting points for regional monitoring. They are not yet automatically polled, and project claims should be checked against the source.</p><div class="sources">{% for source in sources %}<article class="source"><h3>{{ source.name }}</h3><p class="muted">{{ source.region }} · {{ source.source_type }}</p><p>{{ source.description }}</p>
+<p class="muted">Last checked: {{ source.last_checked or 'Not yet scanned' }}{% if source.last_status %} · {{ source.last_status|title }}{% endif %}</p>
+{% if source.last_error %}<p class="muted">Scan issue: {{ source.last_error }}</p>{% endif %}
+<a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">Open source</a></article>{% endfor %}</div></section>
 <section class="panel"><h2>Recent evidence</h2>{% for item in evidence_rows %}<article class="evidence"><strong>{{ item.company }}: {{ item.project_name }}</strong><p>{{ item.evidence_summary }}</p><p class="muted">{{ item.source_name }} · {{ item.confidence|title }} confidence{% if item.published_date %} · {{ item.published_date }}{% endif %}</p><a href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer">Open evidence</a></article>{% else %}<p class="muted">Evidence records will appear here as projects are researched.</p>{% endfor %}</section>
 </body></html>
