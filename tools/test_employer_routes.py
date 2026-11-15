@@ -231,5 +231,29 @@ class EmployerRouteTests(unittest.TestCase):
         self.assertEqual(self.read_json("job_boards.json"), [])
 
 
+    def test_paycor_research_target_is_not_promoted_without_a_verified_feed_adapter(self):
+        self.write_json("regional_employer_targets.json", {
+            "targets": [
+                {
+                    "company": "Hansae Mobility USA Manufacturing",
+                    "status": "ats_identified",
+                    "ats_platform": "Paycor",
+                    "ats_url": "https://recruitingbypaycor.com/career/CareerHome.action?clientId=8a7883c694d8dc7001951acee3b0215e",
+                    "board_token": "8a7883c694d8dc7001951acee3b0215e"
+                }
+            ]
+        })
+        self.write_json("job_boards.json", [])
+
+        with patch("discovery.verify_board_feed") as verify:
+            response = self.ajax_post("/regional-employers/verify")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["checked"], 0)
+        self.assertEqual(response.get_json()["skipped"], 1)
+        verify.assert_not_called()
+        self.assertEqual(self.read_json("job_boards.json"), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
