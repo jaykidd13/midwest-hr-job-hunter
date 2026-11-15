@@ -20,7 +20,7 @@ Build a separate, evidence-backed pipeline for company expansions, new facilitie
 
 ## Seeded projects in the first release
 
-The application seeds fourteen source-backed project records from official MEDC and Indiana sources. Seed data preserves reported qualifiers such as "at least", "up to", and "approximately" rather than displaying every investment as an exact amount. These are project signals, not job listings. Each seeded record includes its source URL and publication or approval date, and the seed operation is idempotent.
+The application seeds fourteen source-backed project records from official MEDC, Indiana, and Ohio sources. Seed data preserves reported qualifiers such as "at least", "up to", and "approximately" rather than displaying every investment as an exact amount. These are project signals, not job listings. Each seeded record includes its source URL and publication or approval date, and the seed operation is idempotent.
 
 - Niowave: Clinton County / Lansing region, at least 73 jobs, more than $85 million in investment.
 - Prism Controls: Vergennes Township, 28 jobs, $3,824,583 investment.
