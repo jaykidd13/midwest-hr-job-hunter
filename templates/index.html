@@ -530,7 +530,7 @@ Never scanned: {{scan_diagnostics.never}}
 <b>{{board.company}}</b>
 <small>{{board.platform|capitalize}} · {{board.token}}</small>
 {% if board.last_checked %}
-<small>Last checked: {{board.last_checked}}</small>
+<small>Last checked: <time class="local-timestamp" datetime="{{board.last_checked}}">{{board.last_checked}}</time> <span class="relative-time"></span></small>
 {% if board.scan_issue_type == 'drop' %}
 <small><span class="tag bad">Major decline</span> {{board.scan_diagnostic}}</small>
 {% elif board.scan_status == 'success' and board.listings_found == 0 %}
@@ -602,7 +602,7 @@ Never scanned: {{scan_diagnostics.never}}
   <div class="source role-search-card">
     <b>{{r[0]}}</b>
     <small>{{r[1]}}</small>
-    <a class="role-search-link" data-base-query="{{r[2]|e}}" href="{{r[3]}}" target="_blank" rel="noopener">Search priority 2 roles</a>
+    <a class="role-search-link" data-base-query="{{r[2]|urlencode}}" href="{{r[3]}}" target="_blank" rel="noopener">Search priority 2 roles</a>
   </div>
 {% endfor %}
 </div>
@@ -683,7 +683,7 @@ Never scanned: {{scan_diagnostics.never}}
     const selected = regions[regionSelect.value] || regions.metro_lansing;
     const recency = recencySelect.value;
     links.forEach(link => {
-      const original = link.dataset.baseQuery || "";
+      const original = decodeURIComponent((link.dataset.baseQuery || "").replace(/\+/g, " "));
       const roleTerms = original
         .replace(/\s+\("Michigan" OR "Chicago" OR "Illinois" OR "Ohio" OR "Indiana" OR "Wisconsin" OR "Minnesota" OR "remote"\)/, "")
         .replace(/\s+-seasonal -intern -internship\s*$/, "");
