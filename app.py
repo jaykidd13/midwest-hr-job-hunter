@@ -2950,7 +2950,7 @@ def request_gemini_job_evidence(job):
     )
 
     try:
-        with urlopen(request_object, timeout=60) as response:
+        with urlopen(request_object, timeout=60) as response:  # nosec B310: fixed HTTPS Gemini endpoint, no user-controlled URL
             response_payload = json.loads(
                 response.read().decode("utf-8")
             )
@@ -4356,7 +4356,7 @@ def expansion_intelligence():
     where_sql = " WHERE " + " AND ".join(clauses) if clauses else ""
     with db() as connection:
         projects = connection.execute(
-            "SELECT * FROM expansion_projects" + where_sql + " ORDER BY updated_at DESC, id DESC",
+            "SELECT * FROM expansion_projects" + where_sql + " ORDER BY updated_at DESC, id DESC",  # nosec B608: clauses are fixed allowlisted SQL; all values are bound parameters
             parameters,
         ).fetchall()
         stage_rows = connection.execute(
