@@ -25,7 +25,7 @@ def _salary_numbers(value):
 
     # Remove separately stated bonus, commission and OTE amounts.
     text = re.sub(
-        r'\s*\+\s*\$?\d+(?:\.\d+)?\s*k?\s*(?=(?:bonus|commission|ote)\b)',
+        r'\s*(?:\+\s*)?\$?\d+(?:\.\d+)?\s*(?:k|%)?\s*(?:(?:sign[- ]on|annual)\s+)?(?=(?:bonus|commission|ote)\b)',
         '',
         text
     )
