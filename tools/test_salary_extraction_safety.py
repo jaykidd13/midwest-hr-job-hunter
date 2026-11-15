@@ -116,6 +116,38 @@ class HourlyScheduleSafetyTests(unittest.TestCase):
         self.assertEqual(status, "reject")
 
 
+class StructuredWeeklyHoursQualificationTests(unittest.TestCase):
+    def test_structured_weekly_hours_qualify_hourly_compensation(self):
+        result = evaluate_job({
+            "title": "HR Generalist",
+            "employment_type": "Full-time",
+            "salary": "$36 per hour",
+            "weekly_hours": 37.5,
+            "description": "Supports recruiting, employee relations and HR operations.",
+        })
+        self.assertEqual(result.salary_status, "pass")
+
+    def test_structured_part_time_hours_are_used_for_hourly_compensation(self):
+        result = evaluate_job({
+            "title": "HR Generalist",
+            "employment_type": "Part-time",
+            "salary": "$40 per hour",
+            "weekly_hours": 30,
+            "description": "Supports recruiting and employee relations.",
+        })
+        self.assertEqual(result.salary_status, "reject")
+
+    def test_unparseable_structured_hours_do_not_invent_a_schedule(self):
+        result = evaluate_job({
+            "title": "HR Generalist",
+            "employment_type": "Full-time",
+            "salary": "$36 per hour",
+            "weekly_hours": "schedule varies",
+            "description": "Supports recruiting and employee relations.",
+        })
+        self.assertEqual(result.salary_status, "verify")
+
+
 class ContractHourlyScheduleSafetyTests(unittest.TestCase):
     def test_contract_hourly_estimate_is_not_annualized_without_hours(self):
         from app import contract_estimates
