@@ -69,6 +69,12 @@ class ExpansionIntelligenceTests(unittest.TestCase):
                 "SELECT COUNT(*) FROM expansion_sources"
             ).fetchone()[0], 7)
             self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM expansion_projects"
+            ).fetchone()[0], 10)
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM expansion_evidence"
+            ).fetchone()[0], 11)
+            self.assertEqual(connection.execute(
                 "SELECT title FROM jobs WHERE id=?", (existing_id,)
             ).fetchone()["title"], "Existing role")
 
@@ -113,7 +119,8 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         with app_module.db() as connection:
             self.assertEqual(connection.execute(
-                "SELECT COUNT(*) FROM expansion_projects"
+                "SELECT COUNT(*) FROM expansion_projects WHERE company IN (?, ?)",
+                ("Unsafe Example", "Bad stage"),
             ).fetchone()[0], 0)
 
     def test_completed_and_cancelled_projects_do_not_rank_as_live_signals(self):
@@ -186,14 +193,17 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.assertEqual(count, 1)
         self.assertGreater(row["hiring_priority_score"], 0)
 
-    def test_dashboard_renders_curated_sources_and_empty_state(self):
+    def test_dashboard_renders_curated_sources_and_verified_seed_projects(self):
         response = self.client.get("/expansion-intelligence")
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
         self.assertIn("Expansion Intelligence", body)
         self.assertIn("Michigan Business Development Program Projects", body)
         self.assertIn("Illinois EDC Business Growth Tracker", body)
-        self.assertIn("No expansion projects recorded yet", body)
+        self.assertIn("Niowave", body)
+        self.assertIn("Sweetwater", body)
+        self.assertIn("at least $85,000,000", body)
+        self.assertNotIn("No expansion projects recorded yet", body)
 
 
 if __name__ == "__main__":
