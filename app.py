@@ -735,7 +735,8 @@ def contract_estimates(job):
     contract_description = bool(re.search(
         r'\b(?:contract|temporary|fixed[- ]term)\s+(?:position|role|employment)\b'
         r'|\b(?:position|role|employment)\s+is\s+(?:a\s+)?(?:contract|temporary|fixed[- ]term)\b'
-        r'|\bon\s+a\s+contract\s+basis\b'\n        r'|\b\d+(?:\.\d+)?\s*[- ]?\s*(?:weeks?|wks?|months?|mos?|years?|yrs?)\s*(?:long\s+)?contract\b',
+        r'|\bon\s+a\s+contract\s+basis\b'
+        r'|\b\d+(?:\.\d+)?\s*[- ]?\s*(?:weeks?|wks?|months?|mos?|years?|yrs?)\s*(?:long\s+)?contract\b',
         description.lower()
     ))
     structured_duration = str(job.get('contract_duration', '') or '').strip()
