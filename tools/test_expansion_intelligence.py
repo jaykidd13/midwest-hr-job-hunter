@@ -123,6 +123,48 @@ class ExpansionIntelligenceTests(unittest.TestCase):
                 ("Unsafe Example", "Bad stage"),
             ).fetchone()[0], 0)
 
+    def test_duplicate_seed_project_and_duplicate_evidence_are_blocked(self):
+        duplicate_project = self.client.post("/expansion-intelligence", data={
+            "company": "Niowave",
+            "project_name": "Clinton County radiopharmaceutical manufacturing facility",
+            "project_type": "New facility",
+            "lifecycle_stage": "announcement",
+            "city": "Clinton County",
+            "state": "MI",
+        })
+        self.assertEqual(duplicate_project.status_code, 302)
+        with app_module.db() as connection:
+            project = connection.execute(
+                "SELECT id FROM expansion_projects WHERE company=?",
+                ("Niowave",),
+            ).fetchone()
+            before = connection.execute(
+                "SELECT COUNT(*) FROM expansion_evidence WHERE project_id=?",
+                (project["id"],),
+            ).fetchone()[0]
+        duplicate_evidence = self.client.post(
+            f"/expansion-intelligence/{project['id']}/evidence",
+            data={
+                "source_name": "MEDC",
+                "source_url": "https://www.michiganbusiness.org/press-releases/2026/09/business-expansions-in-ingham-kent-oakland-counties/",
+                "published_date": "2026-09-28",
+                "evidence_summary": "Repeated source",
+                "confidence": "high",
+            },
+        )
+        self.assertEqual(duplicate_evidence.status_code, 302)
+        with app_module.db() as connection:
+            after = connection.execute(
+                "SELECT COUNT(*) FROM expansion_evidence WHERE project_id=?",
+                (project["id"],),
+            ).fetchone()[0]
+            project_count = connection.execute(
+                "SELECT COUNT(*) FROM expansion_projects WHERE company=?",
+                ("Niowave",),
+            ).fetchone()[0]
+        self.assertEqual(before, after)
+        self.assertEqual(project_count, 1)
+
     def test_non_finite_investment_and_invalid_state_are_rejected(self):
         for state, investment in (("Michigan", "1000"), ("MI", "nan"), ("MI", "inf")):
             response = self.client.post("/expansion-intelligence", data={
