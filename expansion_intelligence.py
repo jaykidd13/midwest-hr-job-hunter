@@ -4,6 +4,7 @@ Expansion projects are deliberately separate from job postings and employer ATS 
 The score is a research-priority heuristic, not a probability of an HR vacancy.
 """
 import json
+import math
 import re
 import sqlite3
 from datetime import date
@@ -393,7 +394,7 @@ def expansion_dashboard():
         project_name = form.get("project_name", "").strip()[:180]
         project_type = form.get("project_type", "").strip()
         stage = form.get("lifecycle_stage", "announcement").strip()
-        state = form.get("state", "").strip().upper()[:2]
+        state = form.get("state", "").strip().upper()
         numeric_jobs = form.get("projected_jobs", "").strip()
         investment = form.get("investment_amount", "").strip()
         investment_qualifier = form.get("investment_qualifier", "exact").strip()
@@ -428,7 +429,9 @@ def expansion_dashboard():
             errors.append("Projected jobs must be a non-negative whole number.")
         try:
             investment_amount = float(investment) if investment else None
-            if investment_amount is not None and investment_amount < 0:
+            if investment_amount is not None and (
+                not math.isfinite(investment_amount) or investment_amount < 0
+            ):
                 raise ValueError
         except ValueError:
             investment_amount = None
