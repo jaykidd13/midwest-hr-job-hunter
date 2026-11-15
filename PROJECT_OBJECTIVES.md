@@ -14,7 +14,8 @@ Build a polished, mobile-first HR job discovery and tracking application using P
 - A fixed starting salary above $140,000 is rejected.
 - Bonus, commission, and OTE do not count as base salary.
 - A salary range crossing the $70,000 threshold requires review. A maximum below $70,000 is rejected.
-- Part-time roles must annualize to at least $70,000 using scheduled hours. Missing hours require review.
+- Hourly roles must annualize to at least $70,000 using explicitly stated weekly hours. If weekly hours are missing, send compensation to verification rather than assuming a 40-hour schedule.
+- Part-time roles must annualize using scheduled hours. Missing hours require review.
 - Contract roles can qualify when annualized compensation meets the threshold. Preserve contract duration, weekly hours, annualized compensation, and total contract value separately.
 - Required HR experience below six years can qualify. Exactly six years requires review. Seven or more years is rejected.
 - For experience ranges, use the lower endpoint. Preferred experience alone does not trigger rejection.
