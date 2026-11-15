@@ -10,7 +10,7 @@ Build a separate, evidence-backed pipeline for company expansions, new facilitie
 
 | Priority | Source | Coverage | Why it matters | Official URL |
 |---|---|---|---|---|
-| 1 | Michigan Business Development Program Projects | Statewide Michigan | Project approvals with company, location, investment, projected jobs, and approval date. The report page states it was updated November 13, 2026. | https://www.michiganbusiness.org/reports-data/michigan-business-development-program-projects/ |
+| 1 | Michigan Business Development Program Projects | Statewide Michigan | Project approvals with company, location, investment, projected jobs, and approval date. The report page states it was updated November 12, 2026. | https://www.michiganbusiness.org/reports-data/michigan-business-development-program-projects/ |
 | 1 | Lansing Economic Area Partnership news | Mid-Michigan | Local business expansion, brownfield redevelopment, workforce and employer growth announcements. | https://www.purelansing.com/stay-connected/news/ |
 | 1 | Indiana Economic Development Corporation news | Indiana, including Fort Wayne | State project announcements with investment and expected job creation. | https://iedc.in.gov/events/news |
 | 1 | Greater Fort Wayne Inc. news | Fort Wayne and Allen County | Local expansion pipeline, company projects, and workforce initiatives. | https://www.greaterfortwayneinc.com/news/ |
