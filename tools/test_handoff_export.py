@@ -40,11 +40,11 @@ class HandoffExportTest(unittest.TestCase):
 
             output = (root / "LLM_HANDOFF.txt").read_text(encoding="utf-8")
             self.assertIn(
-                "\\n\\n" + "=" * 78 + "\\nAUTHORITATIVE DOCUMENT: PROJECT_OBJECTIVES.md\\n",
+                "\n\n" + "=" * 78 + "\nAUTHORITATIVE DOCUMENT: PROJECT_OBJECTIVES.md\n",
                 output
             )
             self.assertNotIn(
-                "\\\\n\\\\n" + "=" * 78,
+                "\\n\\n" + "=" * 78,
                 output
             )
             self.assertIn("AUTHORITATIVE DOCUMENT: PROJECT_OBJECTIVES.md", output)
