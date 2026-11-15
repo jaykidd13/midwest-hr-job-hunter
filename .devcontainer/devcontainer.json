@@ -1,7 +1,9 @@
 {
   "name": "Midwest HR Job Hunter",
   "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
-  "forwardPorts": [5055],
+  "forwardPorts": [
+    5055
+  ],
   "portsAttributes": {
     "5055": {
       "label": "Midwest HR Job Hunter",
@@ -11,7 +13,8 @@
   "postCreateCommand": "python -m pip install --upgrade pip && python -m pip install -r requirements.txt",
   "remoteEnv": {
     "HOST": "0.0.0.0",
-    "PORT": "5055"
+    "PORT": "5055",
+    "APP_DATA_DIR": "/workspaces/.midwest-hr-job-hunter-data"
   },
   "customizations": {
     "vscode": {
@@ -20,5 +23,6 @@
         "ms-python.vscode-pylance"
       ]
     }
-  }
+  },
+  "postStartCommand": "python tools/codespaces_start.py"
 }
