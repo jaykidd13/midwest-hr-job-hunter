@@ -81,5 +81,7 @@ The dashboard now supports an on-demand source scan for enabled curated HTTPS so
 - Extracts likely expansion, investment, project, construction, workforce, and hiring text blocks into a candidate review queue.
 - Deduplicates repeated candidate signals and reopens a reviewed candidate when its extracted summary materially changes.
 - Never creates a job listing or expansion project automatically. A person must inspect the source and decide whether to track it.
+- A new candidate can be opened in the project form. The company and project classification remain blank for human confirmation, while the original candidate title, source URL, source type, and extracted summary are carried into the form and preserved as evidence when saved.
+- Saving a candidate-backed project marks that candidate reviewed only after the project and evidence records have been written. Invalid, stale, or duplicate submissions do not silently promote the candidate.
 
 The scan is user-triggered from the dashboard. It is not a background server scheduler. The separate weekly research automation reports broader regional signals and is not connected to the user's local database.
