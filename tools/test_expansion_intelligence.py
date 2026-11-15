@@ -262,6 +262,128 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.assertEqual(count, 1)
         self.assertGreater(row["hiring_priority_score"], 0)
 
+
+    def test_source_scanner_adds_candidates_and_deduplicates_repeated_scans(self):
+        from expansion_intelligence import scan_expansion_sources
+
+        class FakeResponse:
+            headers = {"Content-Type": "text/html; charset=utf-8", "ETag": '"v1"'}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def geturl(self):
+                return "https://www.michiganbusiness.org/reports-data/michigan-business-development-program-projects/"
+
+            def read(self, limit):
+                return b"""<html><body><article>
+                    <h2><a href="/press-releases/example-expansion">
+                    Company announces new manufacturing facility expansion in Lansing
+                    </a></h2>
+                    <p>The project will create 120 new jobs and add production capacity.</p>
+                    </article></body></html>"""
+
+        def fake_opener(request, timeout):
+            self.assertEqual(timeout, 10)
+            self.assertIn("MidwestHRJobHunter", request.headers.get("User-agent", ""))
+            return FakeResponse()
+
+        with app_module.db() as connection:
+            connection.execute("UPDATE expansion_sources SET enabled=0")
+            connection.execute("UPDATE expansion_sources SET enabled=1 WHERE id=1")
+            first = scan_expansion_sources(connection, opener=fake_opener)
+            count_after_first = connection.execute(
+                "SELECT COUNT(*) FROM expansion_candidates"
+            ).fetchone()[0]
+            second = scan_expansion_sources(connection, opener=fake_opener)
+            count_after_second = connection.execute(
+                "SELECT COUNT(*) FROM expansion_candidates"
+            ).fetchone()[0]
+            source = connection.execute(
+                "SELECT last_status, last_content_hash, last_etag FROM expansion_sources WHERE id=1"
+            ).fetchone()
+        self.assertEqual(first["checked"], 1)
+        self.assertGreaterEqual(first["candidates_added"], 1)
+        self.assertEqual(second["candidates_added"], 0)
+        self.assertEqual(count_after_first, count_after_second)
+        self.assertEqual(source["last_status"], "ok")
+        self.assertTrue(source["last_content_hash"])
+        self.assertEqual(source["last_etag"], '"v1"')
+
+    def test_source_scanner_blocks_cross_host_redirects(self):
+        from expansion_intelligence import scan_expansion_sources
+
+        class FakeResponse:
+            headers = {"Content-Type": "text/html"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def geturl(self):
+                return "https://evil.example/redirected"
+
+            def read(self, limit):
+                return b"<html><p>Company expansion and 100 new jobs</p></html>"
+
+        with app_module.db() as connection:
+            connection.execute("UPDATE expansion_sources SET enabled=0")
+            connection.execute("UPDATE expansion_sources SET enabled=1 WHERE id=1")
+            result = scan_expansion_sources(connection, opener=lambda *args, **kwargs: FakeResponse())
+            source = connection.execute(
+                "SELECT last_status, last_error FROM expansion_sources WHERE id=1"
+            ).fetchone()
+            candidates = connection.execute(
+                "SELECT COUNT(*) FROM expansion_candidates"
+            ).fetchone()[0]
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(source["last_status"], "error")
+        self.assertIn("redirected outside", source["last_error"])
+        self.assertEqual(candidates, 0)
+
+    def test_candidate_review_status_is_persisted(self):
+        from expansion_intelligence import scan_expansion_sources
+
+        class FakeResponse:
+            headers = {"Content-Type": "text/html"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def geturl(self):
+                return "https://www.michiganbusiness.org/reports-data/michigan-business-development-program-projects/"
+
+            def read(self, limit):
+                return b"<article><h2>Major manufacturing expansion adds 100 new jobs</h2></article>"
+
+        with app_module.db() as connection:
+            connection.execute("UPDATE expansion_sources SET enabled=0")
+            connection.execute("UPDATE expansion_sources SET enabled=1 WHERE id=1")
+            scan_expansion_sources(connection, opener=lambda *args, **kwargs: FakeResponse())
+            candidate = connection.execute(
+                "SELECT id FROM expansion_candidates WHERE review_status='new' LIMIT 1"
+            ).fetchone()
+        self.assertIsNotNone(candidate)
+        response = self.client.post(
+            f"/expansion-intelligence/candidate/{candidate['id']}/review",
+            data={"review_status": "reviewed"},
+        )
+        self.assertEqual(response.status_code, 302)
+        with app_module.db() as connection:
+            status = connection.execute(
+                "SELECT review_status FROM expansion_candidates WHERE id=?",
+                (candidate["id"],),
+            ).fetchone()["review_status"]
+        self.assertEqual(status, "reviewed")
+
     def test_dashboard_renders_curated_sources_and_verified_seed_projects(self):
         response = self.client.get("/expansion-intelligence")
         self.assertEqual(response.status_code, 200)
