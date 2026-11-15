@@ -24,17 +24,16 @@ details{margin-top:12px}form.edit{display:grid;grid-template-columns:repeat(auto
   <div class="app-nav-inner">
     <a class="app-brand" href="/">Midwest HR Job Hunter</a>
     <div class="app-nav-links">
-      <a href="/" class="{% if request.path == '/' or request.path.startswith('/job/') %}active{% endif %}" {% if request.path == '/' or request.path.startswith('/job/') %}aria-current="page"{% endif %}>Dashboard</a>
-      <a href="/regional-employers" class="{% if request.path.startswith('/regional-employers') %}active{% endif %}" {% if request.path.startswith('/regional-employers') %}aria-current="page"{% endif %}>Employer research</a>
-      <a href="/expansion-intelligence">Expansion intelligence</a>
-<a href="/hr-resources" class="{% if request.path.startswith('/hr-resources') %}active{% endif %}" {% if request.path.startswith('/hr-resources') %}aria-current="page"{% endif %}>HR resources</a>
-      <a href="/resumes" class="{% if request.path.startswith('/resumes') %}active{% endif %}" {% if request.path.startswith('/resumes') %}aria-current="page"{% endif %}>Resume library</a>
+      <a href="/" class="{% if request.path == '/' or request.path.startswith('/job/') %}active{% endif %}">Dashboard</a>
+      <a href="/regional-employers" class="{% if request.path.startswith('/regional-employers') %}active{% endif %}">Employer research</a>
+      <a href="/hr-resources" class="{% if request.path.startswith('/hr-resources') %}active{% endif %}">HR resources</a>
+      <a href="/expansion-intelligence" class="{% if request.path.startswith('/expansion-intelligence') %}active{% endif %}">Expansion intelligence</a>
     </div>
   </div>
 </nav>
 
-
-<div id="regional-batch-verify" style="margin: 16px 0; padding: 14px; border: 1px solid #888; border-radius: 8px;">
+<main>
+<section id="regional-batch-verify" class="panel">
   <h3 style="margin-top: 0;">Automated ATS Verification</h3>
   <p>Test eligible employers with supported public ATS feeds. Verified employers with active listings can be added to the scan list automatically. Existing sources are not duplicated.</p>
   <form method="post" action="{{ url_for('batch_verify_regional_employers') }}"
@@ -47,7 +46,7 @@ details{margin-top:12px}form.edit{display:grid;grid-template-columns:repeat(auto
   <small>Automatically inspects career pages and records discovered ATS boards.</small>
 </form>
 
-</div>
+</section>
 {% with messages = get_flashed_messages(with_categories=true) %}
   {% for category, message in messages %}
     <div role="status" style="margin: 10px 0; padding: 10px; border: 1px solid #888; border-radius: 6px;">
@@ -55,7 +54,6 @@ details{margin-top:12px}form.edit{display:grid;grid-template-columns:repeat(auto
     </div>
   {% endfor %}
 {% endwith %}
-<main>
 <div class="top"><h1>Regional Employer Research Queue</h1>
 <p><a href="/">← Back to Job Hunter dashboard</a></p>
 <p>Verify career pages, applicant tracking systems and public feeds before adding employers to live scans.</p></div>
@@ -68,11 +66,23 @@ details{margin-top:12px}form.edit{display:grid;grid-template-columns:repeat(auto
 
 <form class="filters" method="get">
 <div><label>Search</label><input name="q" value="{{ q }}" placeholder="Company, city, industry"></div>
-<div><label>Region</label><select name="region">
-<option value="">All regions</option>
+<div><label>Expansion group</label><select name="region">
+<option value="">All groups</option>
 <option value="regional_150_mile" {% if region == 'regional_150_mile' %}selected{% endif %}>Regional expansion</option>
 <option value="chicagoland" {% if region == 'chicagoland' %}selected{% endif %}>Chicagoland</option>
-<option value="expansion_intelligence" {% if region == 'expansion_intelligence' %}selected{% endif %}>Expansion intelligence</option>
+</select></div>
+<div><label>Specific region priority</label><select id="region-name-filter" name="region_name">
+<option value="">All specific regions</option>
+<option value="West Michigan">West Michigan · Priority 1</option>
+<option value="Central Michigan">Central Michigan · Priority 2</option>
+<option value="Southeast Michigan">Southeast Michigan · Priority 3</option>
+<option value="Southeast and West Michigan">Southeast and West Michigan · Mixed</option>
+<option value="Statewide Michigan">Statewide Michigan · Priority 4</option>
+<option value="Chicagoland">Chicagoland · Priority 5</option>
+<option value="Northwest Ohio">Northwest Ohio · Priority 6</option>
+<option value="Northeast Indiana">Northeast Indiana · Priority 6</option>
+<option value="North Central Indiana">North Central Indiana · Priority 6</option>
+<option value="Milwaukee-Chicago Rail Corridor">Milwaukee-Chicago Rail Corridor · Priority 7</option>
 </select></div>
 <div><label>Status</label><select name="status"><option value="">All statuses</option>
 {% for item in statuses %}<option value="{{ item }}" {% if status == item %}selected{% endif %}>{{ item.replace('_',' ') }}</option>{% endfor %}
@@ -83,7 +93,7 @@ details{margin-top:12px}form.edit{display:grid;grid-template-columns:repeat(auto
 <div><button type="submit">Filter</button> <a href="/regional-employers">Clear</a></div>
 </form>
 
-<p>Showing {{ targets|length }} of {{ total }} employers.</p>
+<p id="employer-result-count">Showing {{ targets|length }} of {{ total }} employers.</p>
 
 <!-- KAIZEN: career candidate review -->
 {% set career_candidates = targets | selectattr("career_url_candidate") | list %}
@@ -121,23 +131,14 @@ details{margin-top:12px}form.edit{display:grid;grid-template-columns:repeat(auto
 {% endif %}
 
 {% for target in targets %}
-<section class="employer">
+<section class="employer" data-region="{{ target.region }}" data-priority="{{ target.priority }}" data-company="{{ target.company }}">
 <strong>{{ target.company }}</strong>
 <p>{{ target.city }}, {{ target.state }} · {{ target.industry }} · Priority {{ target.priority }}</p>
 <small>Status: {{ target.status.replace('_',' ') }} · ATS: {{ target.ats_platform or 'Not identified' }}</small>
-{% if target.expansion_projects %}
-<details><summary>Expansion signals ({{ target.expansion_projects|length }})</summary>
-{% for signal in target.expansion_projects %}
-<div style="padding:8px 0;border-bottom:1px solid #ddd">
-<strong>{{ signal.project_name }}</strong>
-<p>{{ signal.project_type }} · {{ signal.lifecycle_stage|replace('_',' ') }} · Research priority {{ signal.hiring_priority_score }}/100</p>
-{% if signal.projected_jobs is not none %}<small>{{ signal.projected_jobs }} projected jobs. This is a project estimate, not a count of current vacancies.</small>{% endif %}
-{% if signal.source_url %}<p><a href="{{ signal.source_url }}" target="_blank" rel="noopener noreferrer">Open expansion evidence</a></p>{% endif %}
-{% if signal.source_summary %}<p>{{ signal.source_summary }}</p>{% endif %}
+<div class="research-meta">
+{% if target.research_checked_at %}<span>ATS inspection: <time class="local-timestamp" datetime="{{ target.research_checked_at }}">{{ target.research_checked_at }}</time> <span class="relative-time"></span></span>{% endif %}
+{% if target.career_discovery_checked_at %}<span>Career search: <time class="local-timestamp" datetime="{{ target.career_discovery_checked_at }}">{{ target.career_discovery_checked_at }}</time> <span class="relative-time"></span></span>{% endif %}
 </div>
-{% endfor %}
-</details>
-{% endif %}
 <details><summary>Edit research record</summary>
 <form class="edit" method="post" action="/regional-employers/update/{{ target._index }}">
 <div><label>Status</label><select name="status">
@@ -153,5 +154,93 @@ details{margin-top:12px}form.edit{display:grid;grid-template-columns:repeat(auto
 <div class="wide"><button type="submit">Save employer</button></div>
 </form></details></section>
 {% else %}<p>No employers match these filters.</p>{% endfor %}
-</main><script src="{{ url_for('static', filename='js/ui.js') }}" defer></script>
+</main>
+<script>
+(function () {
+  "use strict";
+  const regionOrder = {
+    "West Michigan": 0,
+    "Southeast and West Michigan": 1,
+    "Central Michigan": 2,
+    "Southeast Michigan": 3,
+    "Statewide Michigan": 4,
+    "Chicagoland": 5,
+    "Northwest Ohio": 6,
+    "Northeast Indiana": 6,
+    "North Central Indiana": 6,
+    "Milwaukee-Chicago Rail Corridor": 7
+  };
+  const cards = Array.from(document.querySelectorAll(".employer[data-region]"));
+  const filter = document.getElementById("region-name-filter");
+  const count = document.getElementById("employer-result-count");
+  const params = new URLSearchParams(window.location.search);
+
+  if (filter) filter.value = params.get("region_name") || "";
+
+  cards.sort((a, b) => {
+    const regionDifference =
+      (regionOrder[a.dataset.region] ?? 99) -
+      (regionOrder[b.dataset.region] ?? 99);
+    if (regionDifference) return regionDifference;
+    const priorityDifference =
+      (a.dataset.priority === "A" ? 0 : 1) -
+      (b.dataset.priority === "A" ? 0 : 1);
+    if (priorityDifference) return priorityDifference;
+    return (a.dataset.company || "").localeCompare(
+      b.dataset.company || "", "en", {sensitivity: "base"}
+    );
+  });
+  cards.forEach(card => card.parentNode.appendChild(card));
+
+  function applyRegionFilter() {
+    const selected = filter ? filter.value : "";
+    let visible = 0;
+    cards.forEach(card => {
+      const show = !selected || card.dataset.region === selected;
+      card.hidden = !show;
+      if (show) visible++;
+    });
+    if (count) {
+      count.textContent = "Showing " + visible + " of " + cards.length +
+        " matching employers" + (selected ? " in " + selected : "") + ".";
+    }
+  }
+  applyRegionFilter();
+
+  const dateFormatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Detroit",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit"
+  });
+  const relativeFormatter = new Intl.RelativeTimeFormat("en", {numeric: "auto"});
+  const now = Date.now();
+  document.querySelectorAll("time.local-timestamp").forEach(element => {
+    const date = new Date(element.getAttribute("datetime"));
+    if (Number.isNaN(date.getTime())) return;
+    element.textContent = dateFormatter.format(date);
+    element.title = date.toLocaleString("en-US", {
+      timeZone: "America/Detroit",
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short"
+    });
+    const minutes = Math.round((date.getTime() - now) / 60000);
+    const relative = Math.abs(minutes) < 60
+      ? relativeFormatter.format(minutes, "minute")
+      : Math.abs(minutes) < 1440
+        ? relativeFormatter.format(Math.round(minutes / 60), "hour")
+        : relativeFormatter.format(Math.round(minutes / 1440), "day");
+    const label = element.parentElement.querySelector(".relative-time");
+    if (label) label.textContent = "(" + relative + ")";
+  });
+})();
+</script>
+<script src="{{ url_for('static', filename='js/ui.js') }}" defer></script>
 </body></html>
