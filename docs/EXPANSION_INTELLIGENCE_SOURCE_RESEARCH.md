@@ -70,6 +70,16 @@ These examples were identified during the research pass. They are research candi
 - Treat third-party reporting as corroboration unless the primary source is unavailable.
 - Recheck delayed projects and do not continue ranking cancelled or completed projects as active signals.
 
-## Automation status
+## Source scanning and review workflow
 
-The current implementation provides a manual evidence capture workflow and a curated source directory. It does not yet fetch or parse these websites automatically. Source polling, deduplication across sources, and review queues are separate follow-on work and must not be represented as implemented.
+The dashboard now supports an on-demand source scan for enabled curated HTTPS sources. The scanner:
+- Uses a fixed hostname allowlist derived from the curated source directory.
+- Allows only HTTPS redirects that remain on the original source host.
+- Applies a 10-second request timeout and a 2 MB response limit.
+- Sends a descriptive user agent and conditional request headers when ETag or Last-Modified values are available.
+- Records scan time, status, errors, content hashes, and server validators.
+- Extracts likely expansion, investment, project, construction, workforce, and hiring text blocks into a candidate review queue.
+- Deduplicates repeated candidate signals and reopens a reviewed candidate when its extracted summary materially changes.
+- Never creates a job listing or expansion project automatically. A person must inspect the source and decide whether to track it.
+
+The scan is user-triggered from the dashboard. It is not a background server scheduler. The separate weekly research automation reports broader regional signals and is not connected to the user's local database.
