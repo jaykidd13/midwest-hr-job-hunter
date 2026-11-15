@@ -11,7 +11,7 @@ import sqlite3
 from datetime import date, datetime, timezone
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
@@ -224,9 +224,15 @@ class _ExpansionPageParser(HTMLParser):
                 block = self.blocks.pop(index)
                 text = " ".join(block["parts"])
                 text = re.sub(r"\s+", " ", text).strip()
-                if 35 <= len(text) <= 6000:
+                parent_is_container = any(
+                    item["tag"] in {"article", "tr"} for item in self.blocks
+                )
+                if (
+                    35 <= len(text) <= 6000
+                    and (tag in {"article", "tr"} or not parent_is_container)
+                ):
                     self.completed.append({
-                        "tag": "_candidate",
+                        "tag": tag,
                         "parts": [text],
                         "links": block["links"],
                     })
@@ -244,8 +250,6 @@ class _ExpansionPageParser(HTMLParser):
         host = (urlparse(source_url).hostname or "").lower()
         found = {}
         for block in self.completed:
-            if block["tag"] != "_candidate":
-                continue
             text = block["parts"][0]
             if not signals.search(text):
                 continue
@@ -269,7 +273,23 @@ class _ExpansionPageParser(HTMLParser):
         return list(found.values())
 
 
-def scan_expansion_sources(connection, opener=urlopen):
+class _SameHostRedirectHandler(HTTPRedirectHandler):
+    """Allow only HTTPS redirects that remain on the source's original host."""
+
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        original = urlparse(request.full_url)
+        target = urlparse(new_url)
+        if (
+            target.scheme != "https"
+            or (target.hostname or "").lower() != (original.hostname or "").lower()
+        ):
+            raise ValueError("Source redirect left its original HTTPS host")
+        return super().redirect_request(
+            request, fp, code, message, headers, new_url
+        )
+
+
+def scan_expansion_sources(connection, opener=None):
     """Fetch enabled, curated HTTPS sources and queue candidate signals for review."""
     allowed_hosts = {
         (urlparse(item["url"]).hostname or "").lower()
@@ -303,7 +323,12 @@ def scan_expansion_sources(connection, opener=urlopen):
                     "Accept": "text/html,application/xhtml+xml",
                 },
             )
-            response = opener(request, timeout=10)
+            if opener is None:
+                response = build_opener(_SameHostRedirectHandler()).open(
+                    request, timeout=10
+                )
+            else:
+                response = opener(request, timeout=10)
             with response:
                 final_url = response.geturl()
                 final_host = (urlparse(final_url).hostname or "").lower()
