@@ -18,6 +18,7 @@ from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
 from qualification import evaluate_job, extract_description_salary, is_internship_job
 from sources import SOURCE_CATALOG, BLOCKED_DOMAINS, ROLE_SEARCHES
 from discovery import load_boards, scan_boards, is_relevant_job
+from expansion_intelligence import expansion_bp, init_expansion_schema
 from pypdf import PdfReader
 from docx import Document
 
@@ -25,6 +26,7 @@ BASE = Path(__file__).resolve().parent
 DB = BASE / 'jobs.db'
 RESUME_STORAGE = BASE / 'private_resumes'
 app = Flask(__name__)
+app.register_blueprint(expansion_bp)
 # Use a deployment-provided key when available. The local fallback is
 # intentionally ephemeral so no predictable signing key is shipped in source.
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
@@ -411,6 +413,9 @@ def init_db():
         ]:
             if name not in existing:
                 c.execute(f'ALTER TABLE jobs ADD COLUMN {name} {definition}')
+
+        # Keep expansion intelligence in its own additive tables.
+        init_expansion_schema(c)
 
         # Associate previously discovered listings with their employer boards.
         histories = c.execute(
