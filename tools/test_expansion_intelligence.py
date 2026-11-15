@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,6 +23,70 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.db_patch.stop()
         self.base_patch.stop()
         self.temp.cleanup()
+
+    def test_tracking_expansion_adds_research_target_without_creating_job_or_duplicates(self):
+        with app_module.db() as connection:
+            project = connection.execute(
+                "SELECT * FROM expansion_projects ORDER BY id LIMIT 1"
+            ).fetchone()
+            self.assertIsNotNone(project)
+            project_id = project["id"]
+            company = project["company"]
+
+        targets_path = Path(self.temp.name) / "regional_employer_targets.json"
+        targets_path.write_text(json.dumps({"version": 1, "targets": []}), encoding="utf-8")
+
+        response = self.client.post(f"/expansion-intelligence/{project_id}/track-employer")
+        self.assertEqual(response.status_code, 302)
+        data = json.loads(targets_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(data["targets"]), 1)
+        target = data["targets"][0]
+        self.assertEqual(target["company"], company)
+        self.assertEqual(target["status"], "research_required")
+        self.assertEqual(target["group"], "expansion_intelligence")
+        self.assertEqual(len(target["expansion_projects"]), 1)
+        self.assertEqual(target["expansion_projects"][0]["project_id"], project_id)
+        self.assertEqual(target["ats_platform"], "")
+        self.assertEqual(target["public_feed_url"], "")
+
+        self.client.post(f"/expansion-intelligence/{project_id}/track-employer")
+        data = json.loads(targets_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(data["targets"]), 1)
+        self.assertEqual(len(data["targets"][0]["expansion_projects"]), 1)
+        with app_module.db() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM jobs").fetchone()[0], 0)
+
+    def test_tracking_expansion_preserves_existing_employer_research_state(self):
+        with app_module.db() as connection:
+            project = connection.execute(
+                "SELECT * FROM expansion_projects ORDER BY id LIMIT 1"
+            ).fetchone()
+            project_id = project["id"]
+            company = project["company"]
+            city = project["city"] or ""
+            state = project["state"] or ""
+
+        existing = {
+            "company": company, "city": city, "state": state,
+            "status": "feed_verified", "ats_platform": "SmartRecruiters",
+            "ats_url": "https://careers.smartrecruiters.com/Example",
+            "board_token": "Example", "career_url": "https://example.com/careers",
+            "public_feed_url": "https://api.smartrecruiters.com/v1/companies/Example/postings",
+            "notes": "Existing verified employer research.",
+        }
+        targets_path = Path(self.temp.name) / "regional_employer_targets.json"
+        targets_path.write_text(json.dumps({"version": 1, "targets": [existing]}), encoding="utf-8")
+
+        response = self.client.post(f"/expansion-intelligence/{project_id}/track-employer")
+        self.assertEqual(response.status_code, 302)
+        data = json.loads(targets_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(data["targets"]), 1)
+        target = data["targets"][0]
+        self.assertEqual(target["status"], "feed_verified")
+        self.assertEqual(target["ats_platform"], "SmartRecruiters")
+        self.assertEqual(target["board_token"], "Example")
+        self.assertEqual(target["notes"], "Existing verified employer research.")
+        self.assertEqual(len(target["expansion_projects"]), 1)
 
     def test_projects_without_reported_investment_use_python_none(self):
         with app_module.db() as connection:
