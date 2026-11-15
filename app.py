@@ -2142,6 +2142,111 @@ def update_regional_employer(target_index):
     flash("Employer record updated.", "success")
     return redirect("/regional-employers")
 
+@app.route('/expansion-intelligence/<int:project_id>/track-employer', methods=['POST'])
+def track_expansion_employer(project_id):
+    """Explicitly link an expansion signal to the separate employer research queue."""
+    data_path = BASE / "regional_employer_targets.json"
+    with db() as connection:
+        project = connection.execute(
+            "SELECT * FROM expansion_projects WHERE id=?", (project_id,)
+        ).fetchone()
+        evidence = connection.execute(
+            """SELECT source_name, source_url, evidence_summary
+               FROM expansion_evidence WHERE project_id=?
+               ORDER BY COALESCE(published_date, created_at) DESC, id DESC
+               LIMIT 1""",
+            (project_id,),
+        ).fetchone()
+
+    if not project:
+        return "Expansion project not found.", 404
+
+    try:
+        data = json.loads(data_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        flash("Employer research data could not be read. No record was changed.", "error")
+        return redirect(url_for("expansion_intelligence.expansion_dashboard"))
+
+    targets = data.get("targets")
+    if not isinstance(targets, list):
+        flash("Employer research data has an invalid structure. No record was changed.", "error")
+        return redirect(url_for("expansion_intelligence.expansion_dashboard"))
+
+    def company_key(value):
+        return re.sub(r"[^a-z0-9]", "", str(value or "").casefold())
+
+    company = str(project["company"] or "").strip()
+    city = str(project["city"] or "").strip()
+    state = str(project["state"] or "").strip().upper()
+    if not company:
+        flash("The expansion project has no company name. It cannot be tracked.", "error")
+        return redirect(url_for("expansion_intelligence.expansion_dashboard"))
+
+    target = next((
+        item for item in targets
+        if isinstance(item, dict)
+        and company_key(item.get("company")) == company_key(company)
+        and str(item.get("city") or "").strip().casefold() == city.casefold()
+        and str(item.get("state") or "").strip().upper() == state
+    ), None)
+
+    signal = {
+        "project_id": int(project["id"]),
+        "project_name": str(project["project_name"] or "")[:180],
+        "project_type": str(project["project_type"] or "")[:100],
+        "lifecycle_stage": str(project["lifecycle_stage"] or "")[:60],
+        "projected_jobs": project["projected_jobs"],
+        "hiring_priority_score": int(project["hiring_priority_score"] or 0),
+        "source_name": str(evidence["source_name"] if evidence else "")[:180],
+        "source_url": str(evidence["source_url"] if evidence else "")[:500],
+        "source_summary": str(evidence["evidence_summary"] if evidence else "")[:1000],
+    }
+
+    created = target is None
+    if created:
+        target = {
+            "company": company,
+            "region": str(project["region"] or state or "Expansion intelligence")[:120],
+            "state": state,
+            "city": city,
+            "industry": "Unclassified expansion employer",
+            "priority": "A" if signal["hiring_priority_score"] >= 70 else (
+                "B" if signal["hiring_priority_score"] >= 40 else "C"
+            ),
+            "group": "expansion_intelligence",
+            "ats_platform": "",
+            "career_url": str(project["career_url"] or "").strip(),
+            "public_feed_url": "",
+            "status": "research_required",
+            "notes": "Added from a manually tracked expansion project. Expansion job estimates are not confirmed vacancies.",
+            "expansion_projects": [],
+        }
+        targets.append(target)
+
+    linked = target.setdefault("expansion_projects", [])
+    if not isinstance(linked, list):
+        linked = []
+        target["expansion_projects"] = linked
+    if any(
+        isinstance(item, dict) and item.get("project_id") == signal["project_id"]
+        for item in linked
+    ):
+        flash("This expansion project is already linked to the employer research record.", "success")
+        return redirect(url_for("regional_employers"))
+
+    linked.append(signal)
+    data_path.write_text(
+        json.dumps(data, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    flash(
+        ("Employer added to" if created else "Expansion signal linked to")
+        + " the employer research queue. Career-page and ATS research remain separate; no job was created.",
+        "success",
+    )
+    return redirect(url_for("regional_employers"))
+
+
 @app.route('/discover/boards', methods=['POST'])
 def add_discovery_board():
     company = request.form.get('company', '').strip()
