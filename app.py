@@ -939,7 +939,8 @@ def save_job(job):
 
                 for field in (
                     'description', 'salary', 'employment_type',
-                    'posted_date', 'location', 'work_location'
+                    'posted_date', 'location', 'work_location',
+                    'weekly_hours'
                 ):
                     incoming = str(job.get(field) or '').strip()
                     existing = str(merged.get(field) or '').strip()
@@ -989,7 +990,7 @@ def save_job(job):
                     json.dumps(updated_ev.reasons),
                     json.dumps(updated_ev.missing_or_unclear),
                     updated_estimates.get('contract_duration_weeks'),
-                    updated_estimates.get('weekly_hours'),
+                    merged.get('weekly_hours'),
                     updated_estimates.get('annualized_min'),
                     updated_estimates.get('annualized_max'),
                     updated_estimates.get('contract_total_min'),
@@ -1020,7 +1021,11 @@ def save_job(job):
             job.get('visa_evidence',''),
             job.get('work_location',''),
             estimates.get('contract_duration_weeks'),
-            estimates.get('weekly_hours'),
+            (
+                job.get('weekly_hours')
+                if job.get('weekly_hours') not in (None, '')
+                else estimates.get('weekly_hours')
+            ),
             estimates.get('annualized_min'),
             estimates.get('annualized_max'),
             estimates.get('contract_total_min'),
