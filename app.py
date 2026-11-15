@@ -4004,32 +4004,469 @@ def set_master_resume(resume_id):
 
 @app.route("/resumes/<int:resume_id>/delete", methods=["POST"])
 def delete_resume(resume_id):
-    with db() as c:
-        record = c.execute(
-            "SELECT stored_filename FROM resumes WHERE id=?", (resume_id,)
-        ).fetchone()
+    target = None
+    quarantine = None
 
-        if not record:
-            return "Resume not found.", 404
-
-        stored_name = record["stored_filename"]
-        if stored_name != Path(stored_name).name:
-            return "Invalid stored filename.", 400
-
-        target = Path(RESUME_STORAGE) / stored_name
-        c.execute("DELETE FROM resumes WHERE id=?", (resume_id,))
+    def restore_staged_file():
+        if quarantine is None or not (
+            quarantine.exists() or quarantine.is_symlink()
+        ):
+            return True
+        if target.exists() or target.is_symlink():
+            return False
+        try:
+            quarantine.rename(target)
+            return True
+        except OSError:
+            return False
 
     try:
-        target.unlink(missing_ok=True)
+        with db() as c:
+            record = c.execute(
+                "SELECT stored_filename FROM resumes WHERE id=?", (resume_id,)
+            ).fetchone()
+
+            if not record:
+                return "Resume not found.", 404
+
+            stored_name = record["stored_filename"]
+            if stored_name != Path(stored_name).name:
+                return "Invalid stored filename.", 400
+
+            target = Path(RESUME_STORAGE) / stored_name
+            if target.is_dir() and not target.is_symlink():
+                raise OSError("Stored resume path is not a file")
+
+            if target.exists() or target.is_symlink():
+                quarantine = target.with_name(
+                    f".{stored_name}.{uuid.uuid4().hex}.deleting"
+                )
+                target.rename(quarantine)
+
+            deleted = c.execute(
+                "DELETE FROM resumes WHERE id=?", (resume_id,)
+            ).rowcount
+            if deleted != 1:
+                raise sqlite3.IntegrityError(
+                    "Resume record was not deleted exactly once"
+                )
     except OSError:
-        flash(
-            "Resume record deleted, but its private file could not be removed.",
-            "warning",
-        )
+        restored = restore_staged_file()
+        if restored:
+            flash(
+                "Resume file could not be staged for deletion. "
+                "The database record and original file were retained.",
+                "error",
+            )
+        else:
+            flash(
+                "Resume file staging failed and automatic restoration was "
+                "unsuccessful. A private recovery file may remain.",
+                "error",
+            )
         return redirect(url_for("resume_manager"))
+    except sqlite3.Error:
+        restored = restore_staged_file()
+        if restored:
+            flash(
+                "Resume deletion could not be committed. "
+                "The database record and original file were retained.",
+                "error",
+            )
+        else:
+            flash(
+                "Resume deletion failed and automatic file restoration was "
+                "unsuccessful. The staged file remains in private storage.",
+                "error",
+            )
+        return redirect(url_for("resume_manager"))
+
+    if quarantine is not None:
+        try:
+            quarantine.unlink()
+        except OSError:
+            app.logger.exception(
+                "Resume record %s was deleted but staged file cleanup failed",
+                resume_id,
+            )
+            flash(
+                "Resume record deleted, but its staged private file could not "
+                "be removed. The file remains in private storage for cleanup.",
+                "warning",
+            )
+            return redirect(url_for("resume_manager"))
 
     flash("Resume deleted.", "success")
     return redirect(url_for("resume_manager"))
+
+
+@app.route("/_local/ui-diagnostics", methods=["GET"])
+def local_ui_diagnostics():
+    """Read-only browser diagnostics, restricted to loopback clients."""
+    if request.remote_addr not in {"127.0.0.1", "::1"}:
+        return "Local diagnostics are only available on this device.", 403
+
+    page = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local UI Diagnostics</title>
+<style>
+body{font:15px system-ui,sans-serif;margin:16px;color:#17243b}
+button{font:inherit;padding:10px 14px;margin:8px 8px 8px 0}
+iframe{display:block;width:100%;height:65vh;border:1px solid #aab4c3;border-radius:8px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f4f8;padding:12px;border-radius:8px}
+</style>
+</head>
+<body>
+<h1>Dashboard browser audit</h1>
+<p>This page reads the dashboard in this browser. It does not submit forms or change job data.</p>
+<button id="refresh" type="button">Run audit again</button>
+<button id="copy" type="button">Copy report</button>
+<p id="state">Loading dashboard…</p>
+<iframe id="dashboard" title="Dashboard under inspection" src="/"></iframe>
+<h2>Computed browser report</h2>
+<pre id="report">Waiting for dashboard…</pre>
+<script>
+(() => {
+  const frame = document.getElementById("dashboard");
+  const report = document.getElementById("report");
+  const state = document.getElementById("state");
+  const selectors = [
+    ".app-nav",
+    ".app-nav-inner",
+    ".app-brand",
+    ".app-nav-links",
+    ".app-nav-links a",
+    ".dashboard-quick-nav",
+    ".dashboard-quick-nav a",
+    "#shortlist-panel .job",
+    "#shortlist-panel .job .top",
+    "#shortlist-panel .job .inline-status-form",
+    "#shortlist-panel .job .inline-status-form select"
+  ];
+  function audit() {
+    try {
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      if (!win || !doc || !doc.body) throw new Error("Dashboard document unavailable");
+      const details = selectors.flatMap(selector => {
+        const matches = Array.from(doc.querySelectorAll(selector));
+        if (!matches.length) return [{selector, found:false}];
+        return matches.map((element, index) => {
+          const css = win.getComputedStyle(element);
+          const rect = element.getBoundingClientRect();
+          return {
+            selector, index, found:true,
+            text:(element.innerText || element.textContent || "").trim().slice(0,100),
+            display:css.display, position:css.position,
+            background:css.backgroundColor, color:css.color,
+            fontSize:css.fontSize, fontWeight:css.fontWeight,
+            padding:css.padding, margin:css.margin, gap:css.gap,
+            boxShadow:css.boxShadow, flexDirection:css.flexDirection,
+            flexWrap:css.flexWrap, overflowX:css.overflowX,
+            gridTemplateColumns:css.gridTemplateColumns,
+            width:Math.round(rect.width), height:Math.round(rect.height),
+            left:Math.round(rect.left), right:Math.round(rect.right),
+            top:Math.round(rect.top), bottom:Math.round(rect.bottom),
+            scrollWidth:element.scrollWidth, clientWidth:element.clientWidth,
+            horizontalOverflow:element.scrollWidth > element.clientWidth
+          };
+        });
+      });
+      const result = {
+        capturedAt:new Date().toISOString(),
+        viewport:{width:win.innerWidth,height:win.innerHeight,
+          devicePixelRatio:win.devicePixelRatio},
+        document:{scrollWidth:doc.documentElement.scrollWidth,
+          clientWidth:doc.documentElement.clientWidth,
+          horizontalOverflow:doc.documentElement.scrollWidth > doc.documentElement.clientWidth},
+        media:{mobile560:win.matchMedia("(max-width:560px)").matches,
+          mobile650:win.matchMedia("(max-width:650px)").matches},
+        elements:details
+      };
+      report.textContent = JSON.stringify(result,null,2);
+      state.textContent = "Audit complete. Review the report below.";
+    } catch (error) {
+      report.textContent = String(error);
+      state.textContent = "Audit could not inspect the dashboard.";
+    }
+  }
+  frame.addEventListener("load", () => setTimeout(audit,250));
+  document.getElementById("refresh").addEventListener("click", () => {
+    state.textContent = "Refreshing dashboard…";
+    frame.contentWindow.location.reload();
+  });
+  document.getElementById("copy").addEventListener("click", async () => {
+    const value = report.textContent;
+    try {
+      await navigator.clipboard.writeText(value);
+      state.textContent = "Report copied to clipboard.";
+    } catch (_) {
+      const field = document.createElement("textarea");
+      field.value = value;
+      document.body.appendChild(field);
+      field.select();
+      const copied = document.execCommand("copy");
+      field.remove();
+      state.textContent = copied ? "Report copied to clipboard." : "Select and copy the report text manually.";
+    }
+  });
+})();
+</script>
+</body>
+</html>"""
+    return Response(page, mimetype="text/html")
+
+
+EXPANSION_STAGES = (
+    "announced", "site_selection", "permitting", "construction",
+    "equipment_installation", "initial_hiring", "ramp_up",
+    "steady_state", "delayed", "cancelled", "completed",
+)
+EXPANSION_CONFIDENCE = ("low", "medium", "high")
+
+
+@app.route("/expansion-intelligence", methods=["GET", "POST"])
+def expansion_intelligence():
+    """Separate, evidence-led pipeline for employer expansion projects."""
+    if request.method == "POST":
+        action = request.form.get("action", "create").strip()
+        if action == "update_stage":
+            try:
+                project_id = int(request.form.get("project_id", ""))
+            except (TypeError, ValueError):
+                return "A valid project ID is required.", 400
+            stage = request.form.get("lifecycle_stage", "").strip()
+            if stage not in EXPANSION_STAGES:
+                return "Invalid expansion lifecycle stage.", 400
+            with db() as connection:
+                changed = connection.execute(
+                    "UPDATE expansion_projects SET lifecycle_stage=?, updated_at=? WHERE id=?",
+                    (stage, datetime.now().isoformat(timespec="seconds"), project_id),
+                ).rowcount
+            if changed != 1:
+                return "Expansion project not found.", 404
+            flash("Expansion project stage updated.", "success")
+            return redirect(url_for("expansion_intelligence"))
+
+        required = {
+            key: request.form.get(key, "").strip()
+            for key in ("company", "project_name", "location", "project_type", "evidence_url")
+        }
+        if any(not value for value in required.values()):
+            return "Company, project, location, project type, and evidence URL are required.", 400
+        stage = request.form.get("lifecycle_stage", "announced").strip()
+        confidence = request.form.get("confidence", "medium").strip()
+        if stage not in EXPANSION_STAGES:
+            return "Invalid expansion lifecycle stage.", 400
+        if confidence not in EXPANSION_CONFIDENCE:
+            return "Invalid evidence confidence.", 400
+
+        def optional_https_url(name):
+            value = request.form.get(name, "").strip()
+            if not value:
+                return None
+            parsed = urlparse(value)
+            if parsed.scheme != "https" or not parsed.netloc:
+                raise ValueError(name.replace("_", " ").title() + " must be an HTTPS URL.")
+            return value
+
+        def optional_date(name):
+            value = request.form.get(name, "").strip()
+            if not value:
+                return None
+            try:
+                datetime.strptime(value, "%Y-%m-%d")
+            except ValueError:
+                raise ValueError(name.replace("_", " ").title() + " must use YYYY-MM-DD.")
+            return value
+
+        try:
+            evidence_url = optional_https_url("evidence_url")
+            career_url = optional_https_url("career_url")
+            dates = {
+                name: optional_date(name)
+                for name in (
+                    "announcement_date", "construction_start_date",
+                    "opening_date", "hiring_start_date", "evidence_published_at",
+                )
+            }
+            investment_raw = request.form.get("investment_amount", "").strip()
+            investment = float(investment_raw) if investment_raw else None
+            jobs_raw = request.form.get("projected_jobs", "").strip()
+            projected_jobs = int(jobs_raw) if jobs_raw else None
+            if investment is not None and investment < 0:
+                raise ValueError("Investment amount cannot be negative.")
+            if projected_jobs is not None and projected_jobs < 0:
+                raise ValueError("Projected jobs cannot be negative.")
+        except ValueError as exc:
+            return str(exc), 400
+
+        now = datetime.now().isoformat(timespec="seconds")
+        with db() as connection:
+            connection.execute(
+                """
+                INSERT INTO expansion_projects (
+                    company, parent_company, operating_name, project_name,
+                    location, project_type, lifecycle_stage, announcement_date,
+                    construction_start_date, opening_date, hiring_start_date,
+                    investment_amount, projected_jobs, evidence_url,
+                    evidence_published_at, confidence, workforce_implications,
+                    supplier_implications, career_url, ats_info, hr_hiring_signals,
+                    likely_hiring_window, relocation_evidence, last_checked,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                          ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    required["company"],
+                    request.form.get("parent_company", "").strip() or None,
+                    request.form.get("operating_name", "").strip() or None,
+                    required["project_name"], required["location"], required["project_type"],
+                    stage, dates["announcement_date"], dates["construction_start_date"],
+                    dates["opening_date"], dates["hiring_start_date"], investment,
+                    projected_jobs, evidence_url, dates["evidence_published_at"], confidence,
+                    request.form.get("workforce_implications", "").strip() or None,
+                    request.form.get("supplier_implications", "").strip() or None,
+                    career_url, request.form.get("ats_info", "").strip() or None,
+                    request.form.get("hr_hiring_signals", "").strip() or None,
+                    request.form.get("likely_hiring_window", "").strip() or None,
+                    request.form.get("relocation_evidence", "").strip() or None,
+                    now, now, now,
+                ),
+            )
+        flash("Expansion project saved separately from job listings.", "success")
+        return redirect(url_for("expansion_intelligence"))
+
+    query = request.args.get("q", "").strip()
+    selected_stage = request.args.get("stage", "").strip()
+    if selected_stage not in EXPANSION_STAGES:
+        selected_stage = ""
+    clauses = []
+    parameters = []
+    if query:
+        pattern = "%" + query + "%"
+        clauses.append("(company LIKE ? OR parent_company LIKE ? OR project_name LIKE ? OR location LIKE ?)")
+        parameters.extend((pattern, pattern, pattern, pattern))
+    if selected_stage:
+        clauses.append("lifecycle_stage=?")
+        parameters.append(selected_stage)
+    where_sql = " WHERE " + " AND ".join(clauses) if clauses else ""
+    with db() as connection:
+        projects = connection.execute(
+            "SELECT * FROM expansion_projects" + where_sql + " ORDER BY updated_at DESC, id DESC",
+            parameters,
+        ).fetchall()
+        stage_rows = connection.execute(
+            "SELECT lifecycle_stage, COUNT(*) AS total FROM expansion_projects GROUP BY lifecycle_stage"
+        ).fetchall()
+    counts = {row["lifecycle_stage"]: row["total"] for row in stage_rows}
+    total = sum(counts.values())
+    page = """
+    <!doctype html><html lang="en"><head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Expansion Intelligence | Midwest HR Job Hunter</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <style>
+      .exp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+      .exp-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+      .exp-form label{display:block;font-weight:650;margin:5px 0}
+      .exp-form .wide{grid-column:1/-1}
+      .exp-card{background:#fff;border:1px solid #dce3ed;border-radius:12px;padding:16px;margin:12px 0}
+      .exp-card h3{margin:0 0 6px}.exp-meta{color:#68758a;font-size:13px}
+      .exp-counts{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+      .exp-counts span{padding:7px 10px;border:1px solid #dce3ed;border-radius:8px;background:#fff}
+      .exp-card form{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+      .exp-card form select{max-width:240px}
+      @media(max-width:680px){.exp-grid,.exp-form{grid-template-columns:1fr}.exp-form .wide{grid-column:auto}}
+    </style></head><body>
+    <nav class="app-nav" aria-label="Main navigation"><div class="app-nav-inner">
+      <a class="app-brand" href="/">Midwest HR Job Hunter</a><div class="app-nav-links">
+      <a href="/">Dashboard</a><a href="/regional-employers">Employer research</a>
+      <a href="/hr-resources">HR resources</a><a href="/expansion-intelligence" class="active">Expansion intelligence</a>
+      <a href="/resumes">Resume library</a></div></div></nav>
+    <main class="container"><h1>Expansion Intelligence</h1>
+    <p class="muted">Track employer investments and hiring signals separately from actual job postings. Every project needs a source URL. An expansion announcement is not a job opening.</p>
+    {% with messages=get_flashed_messages(with_categories=true) %}
+      {% for category,message in messages %}<p role="status" class="flash">{{ message }}</p>{% endfor %}
+    {% endwith %}
+    <div class="exp-counts"><span><strong>{{ total }}</strong> projects</span>
+      {% for stage,count in counts.items() %}<span>{{ stage|replace('_',' ')|title }}: {{ count }}</span>{% endfor %}
+    </div>
+    <section class="exp-card"><h2>Add expansion project</h2>
+    <form method="post" class="exp-form">
+      <div><label for="company">Company *</label><input id="company" name="company" required maxlength="200"></div>
+      <div><label for="parent_company">Parent company</label><input id="parent_company" name="parent_company" maxlength="200"></div>
+      <div><label for="operating_name">Operating name / subsidiary</label><input id="operating_name" name="operating_name" maxlength="200"></div>
+      <div><label for="project_name">Project name *</label><input id="project_name" name="project_name" required maxlength="240"></div>
+      <div><label for="location">Project location *</label><input id="location" name="location" required maxlength="240"></div>
+      <div><label for="project_type">Project type *</label><input id="project_type" name="project_type" required placeholder="New facility, expansion, acquisition..." maxlength="120"></div>
+      <div><label for="lifecycle_stage">Lifecycle stage</label><select id="lifecycle_stage" name="lifecycle_stage">
+        {% for stage in stages %}<option value="{{ stage }}">{{ stage|replace('_',' ')|title }}</option>{% endfor %}
+      </select></div>
+      <div><label for="confidence">Evidence confidence</label><select id="confidence" name="confidence">
+        {% for item in confidence_levels %}<option value="{{ item }}" {% if item == 'medium' %}selected{% endif %}>{{ item|title }}</option>{% endfor %}
+      </select></div>
+      <div><label for="announcement_date">Announcement date</label><input id="announcement_date" name="announcement_date" type="date"></div>
+      <div><label for="construction_start_date">Construction start</label><input id="construction_start_date" name="construction_start_date" type="date"></div>
+      <div><label for="opening_date">Expected / actual opening</label><input id="opening_date" name="opening_date" type="date"></div>
+      <div><label for="hiring_start_date">Hiring start</label><input id="hiring_start_date" name="hiring_start_date" type="date"></div>
+      <div><label for="investment_amount">Investment amount (USD millions)</label><input id="investment_amount" name="investment_amount" type="number" min="0" step="0.01"></div>
+      <div><label for="projected_jobs">Projected jobs</label><input id="projected_jobs" name="projected_jobs" type="number" min="0" step="1"></div>
+      <div class="wide"><label for="evidence_url">Evidence URL * (HTTPS)</label><input id="evidence_url" name="evidence_url" type="url" required placeholder="Official company announcement, agency, permit, or credible trade source"></div>
+      <div><label for="evidence_published_at">Evidence publication date</label><input id="evidence_published_at" name="evidence_published_at" type="date"></div>
+      <div><label for="career_url">Company career page (HTTPS)</label><input id="career_url" name="career_url" type="url"></div>
+      <div><label for="ats_info">ATS / hiring platform</label><input id="ats_info" name="ats_info"></div>
+      <div><label for="likely_hiring_window">Likely hiring window</label><input id="likely_hiring_window" name="likely_hiring_window" placeholder="Unverified estimate, if applicable"></div>
+      <div class="wide"><label for="workforce_implications">Workforce implications</label><textarea id="workforce_implications" name="workforce_implications" rows="2"></textarea></div>
+      <div class="wide"><label for="supplier_implications">Supplier / logistics implications</label><textarea id="supplier_implications" name="supplier_implications" rows="2"></textarea></div>
+      <div class="wide"><label for="hr_hiring_signals">HR hiring signals</label><textarea id="hr_hiring_signals" name="hr_hiring_signals" rows="2"></textarea></div>
+      <div class="wide"><label for="relocation_evidence">Relocation evidence</label><textarea id="relocation_evidence" name="relocation_evidence" rows="2"></textarea></div>
+      <div class="wide"><button type="submit">Save expansion project</button></div>
+    </form></section>
+    <section><h2>Research pipeline ({{ projects|length }} shown)</h2>
+      <form method="get" class="exp-form">
+        <div><label for="q">Search company, project, or location</label><input id="q" name="q" value="{{ query }}"></div>
+        <div><label for="stage-filter">Lifecycle stage</label><select id="stage-filter" name="stage">
+          <option value="">All stages</option>{% for stage in stages %}<option value="{{ stage }}" {% if selected_stage == stage %}selected{% endif %}>{{ stage|replace('_',' ')|title }}</option>{% endfor %}
+        </select></div><div><button type="submit">Filter projects</button></div>
+      </form>
+      {% for project in projects %}
+      <article class="exp-card">
+        <h3>{{ project.company }}: {{ project.project_name }}</h3>
+        <p class="exp-meta">{{ project.location }} · {{ project.project_type }} · {{ project.lifecycle_stage|replace('_',' ')|title }} · {{ project.confidence|title }} confidence</p>
+        {% if project.parent_company %}<p>Parent: {{ project.parent_company }}</p>{% endif %}
+        {% if project.operating_name %}<p>Operating name: {{ project.operating_name }}</p>{% endif %}
+        <p><a href="{{ project.evidence_url }}" target="_blank" rel="noopener noreferrer">Open evidence source</a>
+        {% if project.evidence_published_at %} · Published {{ project.evidence_published_at }}{% endif %}
+        · Last checked {{ project.last_checked }}</p>
+        <p>Announcement: {{ project.announcement_date or 'Not recorded' }} · Construction: {{ project.construction_start_date or 'Not recorded' }} · Opening: {{ project.opening_date or 'Not recorded' }} · Hiring: {{ project.hiring_start_date or 'Not recorded' }}</p>
+        <p>Investment: {% if project.investment_amount is not none %}&#36;{{ '%.2f'|format(project.investment_amount) }} million / USD{% else %}Not stated{% endif %} · Projected jobs: {{ project.projected_jobs if project.projected_jobs is not none else 'Not stated' }}</p>
+        {% if project.workforce_implications %}<p><strong>Workforce:</strong> {{ project.workforce_implications }}</p>{% endif %}
+        {% if project.supplier_implications %}<p><strong>Supplier impact:</strong> {{ project.supplier_implications }}</p>{% endif %}
+        {% if project.hr_hiring_signals %}<p><strong>HR signals:</strong> {{ project.hr_hiring_signals }}</p>{% endif %}
+        {% if project.likely_hiring_window %}<p><strong>Likely hiring window:</strong> {{ project.likely_hiring_window }}</p>{% endif %}
+        {% if project.career_url %}<p><a href="{{ project.career_url }}" target="_blank" rel="noopener noreferrer">Career page</a></p>{% endif %}
+        {% if project.ats_info %}<p><strong>ATS:</strong> {{ project.ats_info }}</p>{% endif %}
+        {% if project.relocation_evidence %}<p><strong>Relocation evidence:</strong> {{ project.relocation_evidence }}</p>{% endif %}
+        <form method="post"><input type="hidden" name="action" value="update_stage">
+          <input type="hidden" name="project_id" value="{{ project.id }}">
+          <label for="stage-{{ project.id }}">Update stage</label>
+          <select id="stage-{{ project.id }}" name="lifecycle_stage">
+            {% for stage in stages %}<option value="{{ stage }}" {% if project.lifecycle_stage == stage %}selected{% endif %}>{{ stage|replace('_',' ')|title }}</option>{% endfor %}
+          </select><button type="submit">Save stage</button>
+        </form>
+      </article>
+      {% else %}<p>No expansion projects match these filters.</p>{% endfor %}
+    </section></main></body></html>
+    """
+    return render_template_string(
+        page, projects=projects, stages=EXPANSION_STAGES,
+        confidence_levels=EXPANSION_CONFIDENCE, counts=counts, total=total,
+        query=query, selected_stage=selected_stage,
+    )
 
 
 @app.errorhandler(413)
