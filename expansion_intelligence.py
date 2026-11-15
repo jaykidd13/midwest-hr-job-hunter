@@ -706,6 +706,7 @@ def review_expansion_candidate(candidate_id):
 def expansion_dashboard():
     if request.method == "POST":
         form = request.form
+        candidate_id_raw = form.get("candidate_id", "").strip()
         company = form.get("company", "").strip()[:160]
         project_name = form.get("project_name", "").strip()[:180]
         project_type = form.get("project_type", "").strip()
@@ -766,6 +767,23 @@ def expansion_dashboard():
         city = form.get("city", "").strip()[:100] or None
         region = form.get("region", "").strip()[:100] or None
         with _database() as connection:
+            candidate = None
+            if candidate_id_raw:
+                try:
+                    candidate_id = int(candidate_id_raw)
+                except ValueError:
+                    flash("Invalid source candidate. Reopen it from the review queue.", "error")
+                    return redirect(url_for("expansion_intelligence.expansion_dashboard"))
+                candidate = connection.execute(
+                    """SELECT c.*, s.name AS source_name, s.source_type
+                       FROM expansion_candidates c
+                       JOIN expansion_sources s ON s.id=c.source_id
+                       WHERE c.id=? AND c.review_status='new'""",
+                    (candidate_id,),
+                ).fetchone()
+                if not candidate:
+                    flash("This candidate is no longer awaiting review. Refresh the queue.", "error")
+                    return redirect(url_for("expansion_intelligence.expansion_dashboard"))
             duplicate = connection.execute(
                 """SELECT id FROM expansion_projects
                    WHERE company=? COLLATE NOCASE
@@ -800,9 +818,9 @@ def expansion_dashboard():
                 ),
             )
             project_id = cursor.lastrowid
-            source_name = form.get("source_name", "").strip()[:180]
-            source_url = form.get("source_url", "").strip()[:500]
-            summary = form.get("evidence_summary", "").strip()[:3000]
+            source_name = (candidate["source_name"] if candidate else form.get("source_name", "").strip())[:180]
+            source_url = (candidate["candidate_url"] if candidate else form.get("source_url", "").strip())[:500]
+            summary = (candidate["summary"] if candidate else form.get("evidence_summary", "").strip())[:3000]
             confidence = form.get("evidence_confidence", "medium").strip()
             if source_name or source_url or summary:
                 if not source_name or not valid_https_url(source_url) or not summary or confidence not in CONFIDENCE_LEVELS:
@@ -820,7 +838,14 @@ def expansion_dashboard():
                      summary, confidence),
                 )
                 _recalculate(connection, project_id)
-        flash("Expansion project saved separately from job listings.", "success")
+                if candidate:
+                    connection.execute(
+                        """UPDATE expansion_candidates
+                           SET review_status='reviewed', reviewed_at=CURRENT_TIMESTAMP
+                           WHERE id=? AND review_status='new'""",
+                        (candidate["id"],),
+                    )
+        flash("Expansion project and its source evidence saved. Candidate marked reviewed.", "success") if candidate_id_raw else flash("Expansion project saved separately from job listings.", "success")
         return redirect(url_for("expansion_intelligence.expansion_dashboard"))
 
     search_query = request.args.get("q", "").strip()[:100]
@@ -878,6 +903,16 @@ def expansion_dashboard():
         sources = connection.execute(
             "SELECT * FROM expansion_sources WHERE enabled=1 ORDER BY region, name"
         ).fetchall()
+        candidate_draft = None
+        candidate_draft_id = request.args.get("candidate_id", "").strip()
+        if candidate_draft_id.isdigit():
+            candidate_draft = connection.execute(
+                """SELECT c.*, s.name AS source_name, s.source_type
+                   FROM expansion_candidates c
+                   JOIN expansion_sources s ON s.id=c.source_id
+                   WHERE c.id=? AND c.review_status='new'""",
+                (int(candidate_draft_id),),
+            ).fetchone()
         candidates = connection.execute(
             """SELECT c.*, s.name AS source_name, s.region AS source_region
                FROM expansion_candidates c
@@ -916,6 +951,7 @@ def expansion_dashboard():
     return render_template(
         "expansion_intelligence.html", projects=projects, sources=sources,
         evidence_rows=evidence_rows, counts=counts, candidates=candidates,
+        candidate_draft=candidate_draft,
         scan_counts=scan_counts,
         filters={
             "q": search_query, "state": state_filter,
