@@ -114,6 +114,8 @@
       <option value="newest" {% if sort_order == 'newest' %}selected{% endif %}>Newest</option>
       <option value="salary" {% if sort_order == 'salary' %}selected{% endif %}>Highest salary</option>
       <option value="score" {% if sort_order == 'score' %}selected{% endif %}>Match score</option>
+      <option value="opportunity" {% if sort_order == 'opportunity' %}selected{% endif %}>Best opportunity</option>
+      <option value="compatibility" {% if sort_order == 'compatibility' %}selected{% endif %}>Highest resume fit</option>
       <option value="location" {% if sort_order == 'location' %}selected{% endif %}>Location priority</option>
       <option value="application" {% if sort_order == 'application' %}selected{% endif %}>Application stage</option>
     </select>
@@ -197,6 +199,7 @@
       <h3 class="job-card-title"><a href="/job/{{j.id}}">{{j.title}}</a></h3>
       <p class="job-employer-location"><strong>{{j.company}}</strong><span>{{j.location}}</span></p>
       <div class="job-card-context">
+        {% if j.source == "Adzuna" %}<a href="https://www.adzuna.com/" aria-label="Adzuna job listing source" target="_blank" rel="noopener">Adzuna</a>{% endif %}
         <span class="job-location-priority">{{ j.location_label }} location fit</span>
         <span class="job-freshness"><b>{{ j.posting_recency_label }}</b>{% if j.posting_age_warning %}<em>{{ j.posting_age_warning }}</em>{% endif %}</span>
         {% if j.posted_date %}<span>Posted {{j.posted_date}}</span>{% endif %}
