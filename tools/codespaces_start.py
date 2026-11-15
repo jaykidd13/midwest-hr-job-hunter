@@ -6,14 +6,15 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = Path(os.environ.get("APP_DATA_DIR", "/workspaces/.midwest-hr-job-hunter-data"))
 DB_PATH = DATA_DIR / "jobs.db"
-LOG_PATH = Path("/tmp/midwest-hr-job-hunter.log")
-HOST = os.environ.get("HOST", "0.0.0.0")
+LOG_PATH = Path(tempfile.gettempdir()) / "midwest-hr-job-hunter.log"
+HOST = os.environ.get("HOST", "0.0.0.0")  # nosec B104: Codespaces port forwarding requires interface binding
 PORT = int(os.environ.get("PORT", "5055"))
 
 
