@@ -20,7 +20,7 @@ Build a separate, evidence-backed pipeline for company expansions, new facilitie
 
 ## Seeded projects in the first release
 
-The application seeds ten source-backed project records from official MEDC and Indiana sources. Seed data preserves reported qualifiers such as "at least", "up to", and "approximately" rather than displaying every investment as an exact amount. These are project signals, not job listings. Each seeded record includes its source URL and publication or approval date, and the seed operation is idempotent.
+The application seeds fourteen source-backed project records from official MEDC and Indiana sources. Seed data preserves reported qualifiers such as "at least", "up to", and "approximately" rather than displaying every investment as an exact amount. These are project signals, not job listings. Each seeded record includes its source URL and publication or approval date, and the seed operation is idempotent.
 
 - Niowave: Clinton County / Lansing region, at least 73 jobs, more than $85 million in investment.
 - Prism Controls: Vergennes Township, 28 jobs, $3,824,583 investment.
@@ -32,6 +32,10 @@ The application seeds ten source-backed project records from official MEDC and I
 - Vertical Autonomy: Jackson, 70 projected jobs, up to $27.82 million investment.
 - Slate Auto: Troy, 392 projected jobs, up to $10.4 million investment.
 - Sweetwater: Fort Wayne, 300 new jobs, $36.7 million distribution-center and campus investment. The City of Fort Wayne source separately identifies 75 temporary construction jobs, which are not included in the 300 new jobs field.
+- OPmobility: Rossford, Ohio, 541 full-time-equivalent positions at a new automotive exterior-components manufacturing facility.
+- Whirlpool Corporation: Perrysburg, Ohio, 100 full-time-equivalent positions at a new subassembly and plastic injection molding facility.
+- Polyethics Industries: Antwerp, Ohio, 250 full-time-equivalent positions at its planned first U.S. manufacturing facility.
+- Arc Solutions / Novamatiq: Hicksville, Ohio, 65 full-time-equivalent positions through expansion and operations consolidation.
 
 ## Current examples proving source value
 
