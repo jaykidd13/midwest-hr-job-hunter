@@ -206,7 +206,6 @@ def salary_check(salary, employment_type='', description=''):
 
     if is_hourly:
         hours = _weekly_hours(combined)
-        is_part_time = bool(re.search(r'\bpart[- ]time\b', combined))
 
         if hours is None:
             return 'verify', (
