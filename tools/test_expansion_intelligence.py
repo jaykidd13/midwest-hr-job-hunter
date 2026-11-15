@@ -203,6 +203,7 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.assertIn("Niowave", body)
         self.assertIn("Sweetwater", body)
         self.assertIn("at least $85,000,000", body)
+        self.assertIn("Why this score?", body)
         self.assertNotIn("No expansion projects recorded yet", body)
 
 
