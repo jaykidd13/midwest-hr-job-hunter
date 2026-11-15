@@ -50,5 +50,50 @@ class SalaryExtractionSafetyTests(unittest.TestCase):
         self.assertEqual(result.decision, "salary_verification")
 
 
+
+    def test_contract_duration_does_not_use_hr_experience_years(self):
+        from app import contract_estimates
+
+        result = contract_estimates({
+            "title": "HR Generalist",
+            "employment_type": "Contract",
+            "salary": "$30 per hour",
+            "description": (
+                "Requires 5 years of HR experience. "
+                "This is a 12-month contract with 40 hours per week."
+            ),
+        })
+        self.assertEqual(result["contract_duration_weeks"], 52.0)
+        self.assertEqual(result["weekly_hours"], 40.0)
+        self.assertEqual(result["contract_total_min"], 62400.0)
+        self.assertEqual(result["annualized_min"], 62400.0)
+
+    def test_vendor_contract_responsibility_does_not_create_contract_estimates(self):
+        from app import contract_estimates
+
+        result = contract_estimates({
+            "title": "HR Manager",
+            "employment_type": "Full-time",
+            "salary": "$90,000",
+            "description": (
+                "Manage vendor contracts and procurement relationships. "
+                "Requires 5 years of HR experience."
+            ),
+        })
+        self.assertEqual(result, {})
+
+    def test_explicit_contract_duration_is_recognized(self):
+        from app import contract_estimates
+
+        result = contract_estimates({
+            "title": "HR Analyst",
+            "employment_type": "Contract",
+            "salary": "$35 per hour",
+            "description": "12-month contract, 40 hours per week.",
+        })
+        self.assertEqual(result["contract_duration_weeks"], 52.0)
+        self.assertEqual(result["contract_total_min"], 72800.0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
