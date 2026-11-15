@@ -95,5 +95,52 @@ class SalaryExtractionSafetyTests(unittest.TestCase):
         self.assertEqual(result["contract_total_min"], 72800.0)
 
 
+class HourlyScheduleSafetyTests(unittest.TestCase):
+    def test_hourly_salary_without_weekly_hours_requires_verification(self):
+        self.assertEqual(
+            salary_check("$34 per hour", "Full-time")[0],
+            "verify"
+        )
+
+    def test_hourly_salary_with_explicit_37_5_hours_uses_scheduled_hours(self):
+        status, reason = salary_check(
+            "$36 per hour", "Full-time", "37.5 hours per week"
+        )
+        self.assertEqual(status, "pass")
+        self.assertIn("37.5 hours per week", reason)
+
+    def test_hourly_salary_with_explicit_30_hours_does_not_assume_full_time(self):
+        status, _ = salary_check(
+            "$40 per hour", "Part-time", "30 hours per week"
+        )
+        self.assertEqual(status, "overlap")
+
+
+class ContractHourlyScheduleSafetyTests(unittest.TestCase):
+    def test_contract_hourly_estimate_is_not_annualized_without_hours(self):
+        from app import contract_estimates
+
+        result = contract_estimates({
+            "title": "HR Generalist",
+            "employment_type": "Contract",
+            "salary": "$34 per hour",
+            "description": "12-month contract.",
+        })
+        self.assertEqual(result, {})
+
+    def test_contract_hourly_estimate_uses_explicit_hours(self):
+        from app import contract_estimates
+
+        result = contract_estimates({
+            "title": "HR Generalist",
+            "employment_type": "Contract",
+            "salary": "$34 per hour",
+            "weekly_hours": 37.5,
+            "description": "12-month contract.",
+        })
+        self.assertEqual(result["weekly_hours"], 37.5)
+        self.assertEqual(result["annualized_min"], 66300.0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
