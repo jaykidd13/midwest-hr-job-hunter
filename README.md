@@ -29,7 +29,7 @@ The initial scoring rules are transparent heuristics, not a validated hiring pre
 
 Open `/expansion-intelligence` from the application navigation to track company expansions, new facilities, acquisitions, production changes, project stages, and source-backed evidence. This is a separate discovery channel and does not create job listings. Its transparent priority score is a research heuristic, not a prediction that an HR vacancy exists.
 
-The initial release includes a curated regional source directory and manual evidence capture. Automatic source polling and parsing are not implemented yet. See [regional source research](docs/EXPANSION_INTELLIGENCE_SOURCE_RESEARCH.md).
+The expansion dashboard includes a curated regional source directory, manual evidence capture, a bounded HTTPS source scanner, duplicate-aware candidate extraction, and a human review queue. Scanning is user-triggered from the dashboard. Candidate extraction never creates a job or expansion project automatically. See [regional source research](docs/EXPANSION_INTELLIGENCE_SOURCE_RESEARCH.md).
 
 ## Current project specification
 
