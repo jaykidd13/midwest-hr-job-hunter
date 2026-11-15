@@ -25,7 +25,7 @@ details{margin-top:12px}form.edit{display:grid;grid-template-columns:repeat(auto
     <a class="app-brand" href="/">Midwest HR Job Hunter</a>
     <div class="app-nav-links">
       <a href="/" class="{% if request.path == '/' or request.path.startswith('/job/') %}active{% endif %}">Dashboard</a>
-      <a href="/regional-employers" class="{% if request.path.startswith('/regional-employers') %}active{% endif %}">Employer research</a>
+      <a href="/regional-employers" class="{% if request.path.startswith('/regional-employers') %}active{% endif %}" {% if request.path.startswith('/regional-employers') %}aria-current="page"{% endif %}>Employer research</a>
       <a href="/hr-resources" class="{% if request.path.startswith('/hr-resources') %}active{% endif %}">HR resources</a>
       <a href="/expansion-intelligence" class="{% if request.path.startswith('/expansion-intelligence') %}active{% endif %}">Expansion intelligence</a>
       <a href="/resumes" class="{% if request.path.startswith('/resumes') %}active{% endif %}" {% if request.path.startswith('/resumes') %}aria-current="page"{% endif %}>Resume library</a>
