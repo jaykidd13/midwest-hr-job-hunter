@@ -2210,7 +2210,16 @@ def track_expansion_employer(project_id):
         return redirect(url_for("expansion_intelligence.expansion_dashboard"))
 
     def company_key(value):
-        return re.sub(r"[^a-z0-9]", "", str(value or "").casefold())
+        normalized = re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold())
+        parts = normalized.split()
+        legal_suffixes = {
+            "inc", "incorporated", "llc", "ltd", "limited", "corp",
+            "corporation", "co", "company", "plc", "lp", "llp",
+            "gmbh", "ag", "sa", "sarl", "bv", "nv",
+        }
+        while parts and parts[-1] in legal_suffixes:
+            parts.pop()
+        return "".join(parts)
 
     company = str(project["company"] or "").strip()
     city = str(project["city"] or "").strip()
