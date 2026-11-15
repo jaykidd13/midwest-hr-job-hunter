@@ -68,6 +68,39 @@ button{padding:10px 15px;border:0;border-radius:7px;background:#175e91;color:whi
 <div class="field"><label>Publication date</label><input name="published_date" type="date"></div><div class="field"><label>Confidence</label><select name="confidence">{% for item in confidence_levels %}<option value="{{ item }}" {% if item == 'medium' %}selected{% endif %}>{{ item|title }}</option>{% endfor %}</select></div>
 <div class="field"><label>Evidence summary</label><textarea name="evidence_summary" required maxlength="3000"></textarea></div><button type="submit">Add evidence and rescore</button></form></div>
 </article>{% else %}<p>No expansion projects recorded yet. Use the form above to add the first source-backed signal.</p>{% endfor %}</div></section>
+<section class="panel">
+<h2>Automatic source scan</h2>
+<p class="muted">Fetch enabled official sources, detect likely expansion or hiring announcements, and queue them for human review. Scanning never creates a project or job automatically.</p>
+<div class="stats">
+<div class="stat"><strong>{{ scan_counts.new }}</strong><span class="muted">New candidates</span></div>
+<div class="stat"><strong>{{ scan_counts.reviewed }}</strong><span class="muted">Reviewed</span></div>
+<div class="stat"><strong>{{ scan_counts.dismissed }}</strong><span class="muted">Dismissed</span></div>
+<div class="stat"><strong>{{ scan_counts.sources_checked }}/{{ counts.sources }}</strong><span class="muted">Sources checked</span></div>
+<div class="stat"><strong>{{ scan_counts.sources_failed }}</strong><span class="muted">Source errors</span></div>
+</div>
+<form method="post" action="{{ url_for('expansion_intelligence.scan_expansion_sources_route') }}" class="actions">
+<button type="submit">Scan regional sources now</button>
+</form>
+</section>
+<section class="panel"><h2>Review queue ({{ candidates|length }} new)</h2>
+<p class="muted">Candidate extraction is intentionally conservative and may include false positives. Open the source before deciding whether to track it as a project.</p>
+{% for candidate in candidates %}
+<article class="evidence">
+<strong>{{ candidate.title }}</strong>
+<p class="muted">{{ candidate.source_name }} · {{ candidate.source_region }} · First seen {{ candidate.first_seen }} · Last seen {{ candidate.last_seen }}</p>
+<p>{{ candidate.summary }}</p>
+<a href="{{ candidate.candidate_url }}" target="_blank" rel="noopener noreferrer">Open source item</a>
+<div class="actions">
+<form method="post" action="{{ url_for('expansion_intelligence.review_expansion_candidate', candidate_id=candidate.id) }}">
+<input type="hidden" name="review_status" value="reviewed"><button type="submit">Mark reviewed</button>
+</form>
+<form method="post" action="{{ url_for('expansion_intelligence.review_expansion_candidate', candidate_id=candidate.id) }}">
+<input type="hidden" name="review_status" value="dismissed"><button type="submit">Dismiss</button>
+</form>
+</div>
+</article>
+{% else %}<p class="muted">No new candidates yet. Run a source scan to populate the review queue.</p>{% endfor %}
+</section>
 <section class="panel"><h2>Regional source directory</h2><p class="muted">Official starting points for regional monitoring. They are not yet automatically polled, and project claims should be checked against the source.</p><div class="sources">{% for source in sources %}<article class="source"><h3>{{ source.name }}</h3><p class="muted">{{ source.region }} · {{ source.source_type }}</p><p>{{ source.description }}</p><a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">Open source</a></article>{% endfor %}</div></section>
 <section class="panel"><h2>Recent evidence</h2>{% for item in evidence_rows %}<article class="evidence"><strong>{{ item.company }}: {{ item.project_name }}</strong><p>{{ item.evidence_summary }}</p><p class="muted">{{ item.source_name }} · {{ item.confidence|title }} confidence{% if item.published_date %} · {{ item.published_date }}{% endif %}</p><a href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer">Open evidence</a></article>{% else %}<p class="muted">Evidence records will appear here as projects are researched.</p>{% endfor %}</section>
 </body></html>
