@@ -23,6 +23,16 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.base_patch.stop()
         self.temp.cleanup()
 
+    def test_projects_without_reported_investment_use_python_none(self):
+        with app_module.db() as connection:
+            for company in ("OPmobility", "Whirlpool Corporation", "Polyethics Industries", "Arc Solutions / Novamatiq"):
+                row = connection.execute(
+                    "SELECT investment_amount FROM expansion_projects WHERE company=?",
+                    (company,),
+                ).fetchone()
+                self.assertIsNotNone(row, company)
+                self.assertIsNone(row["investment_amount"], company)
+
     def test_priority_score_is_transparent_and_not_probability(self):
         low = calculate_hiring_potential({
             "projected_jobs": None, "lifecycle_stage": "announcement",
