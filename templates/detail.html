@@ -128,6 +128,7 @@ a{color:#145da0}
 <p>No supported requirement categories were identified in the available job description.</p>
 {% else %}
 <div class="resume-match-summary">
+  {% if resume_match_score.score is not none %}<span><b>{{resume_match_score.score}}%</b> Weighted requirement fit</span>{% endif %}
   <span><b>{{resume_match.counts.supported}}</b> Supported</span>
   <span><b>{{resume_match.counts.partially_supported}}</b> Partially supported</span>
   <span><b>{{resume_match.counts.not_evidenced}}</b> Not evidenced</span>
@@ -153,6 +154,24 @@ a{color:#145da0}
 <p>No master resume is selected. <a href="{{url_for('resume_manager')}}">Choose a master resume</a> to compare this job with your experience.</p>
 {% endif %}
 <p class="muted"><small>This is an evidence-based comparison, not an ATS score or a prediction of hiring success. Missing resume evidence does not prove you lack the experience.</small></p>
+</section>
+
+<section class="contract ai-review" aria-labelledby="ai-review-heading">
+<h2 id="ai-review-heading">AI job evidence review</h2>
+<p>Optional analysis of the public job description. Gemini does not change the match score, qualification decision, salary status, or application data.</p>
+<form method="post" action="/job/{{job.id}}/analyze-gemini"><button type="submit">Analyze job evidence with Gemini</button></form>
+{% if ai_review_stale %}
+<p><b>Previous review is out of date.</b> The job description has changed since it was analyzed. Run a new review to refresh it.</p>
+{% elif ai_review %}
+<p><small>Model: {{ai_review.model}} · Reviewed: {{ai_review.reviewed_at}}</small></p>
+<h3>Role summary</h3><p>{{ai_review.result.role_summary}}</p>
+<h3>HR responsibilities</h3><ul>{% for item in ai_review.result.hr_responsibilities %}<li>{{item}}</li>{% endfor %}</ul>
+<h3>Experience requirements</h3><ul>{% for item in ai_review.result.experience_requirements %}<li>{{item}}</li>{% endfor %}</ul>
+{% for key, label in [('compensation','Compensation'),('relocation','Relocation'),('visa_sponsorship','Visa sponsorship'),('work_arrangement','Work arrangement')] %}
+<h3>{{label}}</h3><p>{{ai_review.result[key].status}}: {{ai_review.result[key].interpretation}}</p>{% if ai_review.result[key].quote %}<blockquote>{{ai_review.result[key].quote}}</blockquote>{% endif %}
+{% endfor %}
+{% if ai_review.result.cautions %}<h3>Cautions</h3><ul>{% for item in ai_review.result.cautions %}<li>{{item}}</li>{% endfor %}</ul>{% endif %}
+{% endif %}
 </section>
 
 <section class="contract">
