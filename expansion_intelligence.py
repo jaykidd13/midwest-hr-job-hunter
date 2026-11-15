@@ -201,6 +201,7 @@ class _ExpansionPageParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.blocks = []
+        self.completed = []
 
     def handle_starttag(self, tag, attrs):
         if tag in self.BLOCK_TAGS:
@@ -224,7 +225,7 @@ class _ExpansionPageParser(HTMLParser):
                 text = " ".join(block["parts"])
                 text = re.sub(r"\s+", " ", text).strip()
                 if 35 <= len(text) <= 6000:
-                    self.blocks.append({
+                    self.completed.append({
                         "tag": "_candidate",
                         "parts": [text],
                         "links": block["links"],
@@ -242,7 +243,7 @@ class _ExpansionPageParser(HTMLParser):
         )
         host = (urlparse(source_url).hostname or "").lower()
         found = {}
-        for block in self.blocks:
+        for block in self.completed:
             if block["tag"] != "_candidate":
                 continue
             text = block["parts"][0]
@@ -451,6 +452,41 @@ def init_expansion_schema(connection):
             last_checked TEXT,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )
+    """)
+    existing_source_columns = {
+        row["name"] for row in connection.execute("PRAGMA table_info(expansion_sources)")
+    }
+    for column, declaration in (
+        ("last_status", "TEXT"),
+        ("last_error", "TEXT"),
+        ("last_content_hash", "TEXT"),
+        ("last_etag", "TEXT"),
+        ("last_modified", "TEXT"),
+    ):
+        if column not in existing_source_columns:
+            connection.execute(
+                f"ALTER TABLE expansion_sources ADD COLUMN {column} {declaration}"
+            )
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS expansion_candidates (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            candidate_url TEXT NOT NULL,
+            summary TEXT NOT NULL,
+            fingerprint TEXT NOT NULL,
+            first_seen TEXT NOT NULL,
+            last_seen TEXT NOT NULL,
+            review_status TEXT NOT NULL DEFAULT 'new'
+                CHECK (review_status IN ('new', 'reviewed', 'dismissed')),
+            reviewed_at TEXT,
+            UNIQUE(source_id, fingerprint),
+            FOREIGN KEY(source_id) REFERENCES expansion_sources(id)
+        )
+    """)
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS idx_expansion_candidates_review
+        ON expansion_candidates(review_status, last_seen DESC)
     """)
     connection.executemany(
         """INSERT OR IGNORE INTO expansion_sources
