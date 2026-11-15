@@ -147,7 +147,9 @@ def calculate_hiring_potential(project, evidence_summaries=()):
 
     combined_evidence = " ".join(str(item or "") for item in evidence_summaries).lower()
     if re.search(r"\b(?:human resources|hr manager|hr director|hr generalist|talent acquisition|recruit(?:er|ing|ment))\b", combined_evidence):
-        score += 20
+        # Direct HR/recruiting evidence is the strongest actionable signal.
+        # The combined maximum can exceed 100, making the final score cap meaningful.
+        score += 25
         reasons.append("Evidence explicitly references HR or recruiting activity")
 
     if any("high" == str(item.get("confidence", "")).lower()
