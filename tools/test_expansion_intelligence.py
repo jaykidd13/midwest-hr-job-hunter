@@ -116,6 +116,76 @@ class ExpansionIntelligenceTests(unittest.TestCase):
                 "SELECT COUNT(*) FROM expansion_projects"
             ).fetchone()[0], 0)
 
+    def test_completed_and_cancelled_projects_do_not_rank_as_live_signals(self):
+        for stage in ("completed", "cancelled"):
+            result = calculate_hiring_potential({
+                "projected_jobs": 500, "lifecycle_stage": stage,
+                "project_type": "New facility",
+            }, [{"confidence": "high", "evidence_summary": "Recruiting HR managers"}])
+            self.assertEqual(result["score"], 0)
+            self.assertEqual(result["label"], "Closed / completed")
+
+    def test_stage_change_recalculates_project_priority(self):
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO expansion_projects
+                   (company, project_name, project_type, lifecycle_stage,
+                    projected_jobs, hiring_priority_score, hiring_priority_label)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                ("Stage Test Co", "Factory", "New facility", "announcement", 300, 36, "Watch"),
+            )
+            project_id = cursor.lastrowid
+        response = self.client.post(
+            f"/expansion-intelligence/{project_id}/stage",
+            data={"lifecycle_stage": "initial_hiring"},
+        )
+        self.assertEqual(response.status_code, 302)
+        with app_module.db() as connection:
+            row = connection.execute(
+                "SELECT lifecycle_stage, hiring_priority_score FROM expansion_projects WHERE id=?",
+                (project_id,),
+            ).fetchone()
+        self.assertEqual(row["lifecycle_stage"], "initial_hiring")
+        self.assertGreater(row["hiring_priority_score"], 36)
+
+    def test_add_evidence_recalculates_score_and_rejects_bad_dates(self):
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO expansion_projects
+                   (company, project_name, project_type, lifecycle_stage)
+                   VALUES (?, ?, ?, ?)""",
+                ("Evidence Test Co", "New line", "New production line", "construction"),
+            )
+            project_id = cursor.lastrowid
+        bad = self.client.post(
+            f"/expansion-intelligence/{project_id}/evidence",
+            data={"source_name": "Source", "source_url": "https://example.org/news",
+                  "published_date": "not-a-date", "evidence_summary": "New HR team",
+                  "confidence": "high"},
+        )
+        self.assertEqual(bad.status_code, 302)
+        with app_module.db() as connection:
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM expansion_evidence WHERE project_id=?", (project_id,)
+            ).fetchone()[0], 0)
+        good = self.client.post(
+            f"/expansion-intelligence/{project_id}/evidence",
+            data={"source_name": "Source", "source_url": "https://example.org/news",
+                  "published_date": "2026-10-15", "evidence_summary": "Company is recruiting an HR manager",
+                  "confidence": "high"},
+        )
+        self.assertEqual(good.status_code, 302)
+        with app_module.db() as connection:
+            row = connection.execute(
+                "SELECT hiring_priority_score FROM expansion_projects WHERE id=?",
+                (project_id,),
+            ).fetchone()
+            count = connection.execute(
+                "SELECT COUNT(*) FROM expansion_evidence WHERE project_id=?", (project_id,)
+            ).fetchone()[0]
+        self.assertEqual(count, 1)
+        self.assertGreater(row["hiring_priority_score"], 0)
+
     def test_dashboard_renders_curated_sources_and_empty_state(self):
         response = self.client.get("/expansion-intelligence")
         self.assertEqual(response.status_code, 200)
