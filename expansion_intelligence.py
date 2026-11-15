@@ -11,6 +11,7 @@ import sqlite3
 from datetime import date, datetime, timezone
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse
+from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
@@ -298,7 +299,10 @@ def scan_expansion_sources(connection, opener=None):
     sources = connection.execute(
         "SELECT * FROM expansion_sources WHERE enabled=1 ORDER BY id"
     ).fetchall()
-    result = {"checked": 0, "failed": 0, "candidates_added": 0, "candidates_seen": 0}
+    result = {
+        "checked": 0, "failed": 0, "candidates_added": 0,
+        "candidates_changed": 0, "candidates_seen": 0, "not_modified": 0,
+    }
     for source in sources:
         source_id = source["id"]
         source_url = source["url"]
@@ -321,6 +325,10 @@ def scan_expansion_sources(connection, opener=None):
                 headers={
                     "User-Agent": "MidwestHRJobHunter-ExpansionMonitor/1.0",
                     "Accept": "text/html,application/xhtml+xml",
+                    **({"If-None-Match": source["last_etag"]}
+                       if source["last_etag"] else {}),
+                    **({"If-Modified-Since": source["last_modified"]}
+                       if source["last_modified"] else {}),
                 },
             )
             if opener is None:
@@ -364,11 +372,29 @@ def scan_expansion_sources(connection, opener=None):
                     if cursor.rowcount:
                         result["candidates_added"] += 1
                     else:
-                        connection.execute(
-                            """UPDATE expansion_candidates SET last_seen=?
+                        existing_candidate = connection.execute(
+                            """SELECT summary FROM expansion_candidates
                                WHERE source_id=? AND fingerprint=?""",
-                            (checked_at, source_id, candidate["fingerprint"]),
+                            (source_id, candidate["fingerprint"]),
+                        ).fetchone()
+                        changed = (
+                            existing_candidate is not None
+                            and existing_candidate["summary"] != candidate["summary"]
                         )
+                        connection.execute(
+                            """UPDATE expansion_candidates
+                               SET title=?, summary=?, last_seen=?,
+                                   review_status=CASE WHEN ? THEN 'new' ELSE review_status END,
+                                   reviewed_at=CASE WHEN ? THEN NULL ELSE reviewed_at END
+                               WHERE source_id=? AND fingerprint=?""",
+                            (
+                                candidate["title"], candidate["summary"], checked_at,
+                                int(changed), int(changed), source_id,
+                                candidate["fingerprint"],
+                            ),
+                        )
+                        if changed:
+                            result["candidates_changed"] += 1
                     result["candidates_seen"] += 1
                 etag = response.headers.get("ETag")
                 modified = response.headers.get("Last-Modified")
@@ -379,6 +405,23 @@ def scan_expansion_sources(connection, opener=None):
                        WHERE id=?""",
                     (checked_at, digest, etag, modified, source_id),
                 )
+        except HTTPError as exc:
+            if exc.code == 304:
+                connection.execute(
+                    """UPDATE expansion_sources
+                       SET last_checked=?, last_status='not_modified', last_error=NULL
+                       WHERE id=?""",
+                    (checked_at, source_id),
+                )
+                result["not_modified"] += 1
+                continue
+            connection.execute(
+                """UPDATE expansion_sources
+                   SET last_checked=?, last_status='error', last_error=?
+                   WHERE id=?""",
+                (checked_at, "HTTP " + str(exc.code) + ": " + str(exc.reason)[:450], source_id),
+            )
+            result["failed"] += 1
         except Exception as exc:
             connection.execute(
                 """UPDATE expansion_sources
