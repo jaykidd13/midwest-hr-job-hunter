@@ -840,9 +840,8 @@ def contract_estimates(job):
         part_time = bool(re.search(r'\bpart[- ]time\b', employment + ' ' + title + ' ' + description.lower()))
 
         if hours is None:
-            if part_time:
-                return {}
-            hours = 40
+            # Do not invent a 40-hour schedule for hourly contract estimates.
+            return {}
 
         if hours <= 0 or hours > 168:
             return {}
