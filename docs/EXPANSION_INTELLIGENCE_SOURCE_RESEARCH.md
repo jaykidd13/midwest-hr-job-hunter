@@ -83,5 +83,8 @@ The dashboard now supports an on-demand source scan for enabled curated HTTPS so
 - Never creates a job listing or expansion project automatically. A person must inspect the source and decide whether to track it.
 - A new candidate can be opened in the project form. The company and project classification remain blank for human confirmation, while the original candidate title, source URL, source type, and extracted summary are carried into the form and preserved as evidence when saved.
 - Saving a candidate-backed project marks that candidate reviewed only after the project and evidence records have been written. Invalid, stale, or duplicate submissions do not silently promote the candidate.
+- A saved project can be explicitly sent to the regional employer research queue. The handoff creates or updates a company-and-location research record and preserves project stage, projected job estimate, priority score, and the latest source evidence.
+- New expansion employers are placed at the top of the research queue so the next small research batch processes them first. Existing employer ATS status, verified feeds, career URLs, and notes are preserved.
+- Employer research only discovers career pages and supported ATS boards. A board is promoted into active job scanning only through the existing feed-verification process; expansion estimates are never treated as current vacancies.
 
 The scan is user-triggered from the dashboard. It is not a background server scheduler. The separate weekly research automation reports broader regional signals and is not connected to the user's local database.
