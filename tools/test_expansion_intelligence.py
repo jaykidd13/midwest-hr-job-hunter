@@ -70,10 +70,10 @@ class ExpansionIntelligenceTests(unittest.TestCase):
             ).fetchone()[0], 7)
             self.assertEqual(connection.execute(
                 "SELECT COUNT(*) FROM expansion_projects"
-            ).fetchone()[0], 10)
+            ).fetchone()[0], 14)
             self.assertEqual(connection.execute(
                 "SELECT COUNT(*) FROM expansion_evidence"
-            ).fetchone()[0], 11)
+            ).fetchone()[0], 15)
             self.assertEqual(connection.execute(
                 "SELECT title FROM jobs WHERE id=?", (existing_id,)
             ).fetchone()["title"], "Existing role")
@@ -202,6 +202,7 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.assertIn("Illinois EDC Business Growth Tracker", body)
         self.assertIn("Niowave", body)
         self.assertIn("Sweetwater", body)
+        self.assertIn("OPmobility", body)
         self.assertIn("at least $85,000,000", body)
         self.assertIn("Why this score?", body)
         self.assertNotIn("No expansion projects recorded yet", body)
