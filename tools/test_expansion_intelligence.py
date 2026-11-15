@@ -123,6 +123,23 @@ class ExpansionIntelligenceTests(unittest.TestCase):
                 ("Unsafe Example", "Bad stage"),
             ).fetchone()[0], 0)
 
+    def test_non_finite_investment_and_invalid_state_are_rejected(self):
+        for state, investment in (("Michigan", "1000"), ("MI", "nan"), ("MI", "inf")):
+            response = self.client.post("/expansion-intelligence", data={
+                "company": "Invalid data example",
+                "project_name": "Invalid investment or state",
+                "project_type": "Facility expansion",
+                "lifecycle_stage": "announcement",
+                "state": state,
+                "investment_amount": investment,
+            })
+            self.assertEqual(response.status_code, 302)
+        with app_module.db() as connection:
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM expansion_projects WHERE company=?",
+                ("Invalid data example",),
+            ).fetchone()[0], 0)
+
     def test_completed_and_cancelled_projects_do_not_rank_as_live_signals(self):
         for stage in ("completed", "cancelled"):
             result = calculate_hiring_potential({
