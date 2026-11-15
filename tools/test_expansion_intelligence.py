@@ -632,5 +632,72 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.assertNotIn("No expansion projects recorded yet", body)
 
 
+    def test_three_new_michigan_expansion_projects_are_seeded_with_accurate_counts(self):
+        with app_module.db() as connection:
+            rows = {
+                row["company"]: dict(row)
+                for row in connection.execute("SELECT * FROM expansion_projects")
+            }
+            evidence = {
+                row["company"]: row["evidence_count"]
+                for row in connection.execute(
+                    """SELECT p.company, COUNT(e.id) AS evidence_count
+                       FROM expansion_projects p
+                       LEFT JOIN expansion_evidence e ON e.project_id=p.id
+                       GROUP BY p.id"""
+                )
+            }
+
+        self.assertIn("Hansae Mobility USA Manufacturing", rows)
+        self.assertEqual(rows["Hansae Mobility USA Manufacturing"]["projected_jobs"], 102)
+        self.assertEqual(rows["Hansae Mobility USA Manufacturing"]["investment_amount"], 93214535)
+        self.assertEqual(rows["Hansae Mobility USA Manufacturing"]["parent_company"], "Hansae Mobility Co., Ltd.")
+        self.assertGreaterEqual(evidence["Hansae Mobility USA Manufacturing"], 1)
+
+        self.assertIn("Methode Electronics", rows)
+        self.assertEqual(rows["Methode Electronics"]["city"], "Southfield")
+        self.assertEqual(rows["Methode Electronics"]["projected_jobs"], 90)
+        self.assertEqual(rows["Methode Electronics"]["investment_amount"], 3700000)
+        self.assertGreaterEqual(evidence["Methode Electronics"], 1)
+
+        self.assertIn("LG Energy Solution Michigan", rows)
+        self.assertEqual(rows["LG Energy Solution Michigan"]["city"], "Lansing")
+        self.assertEqual(rows["LG Energy Solution Michigan"]["lifecycle_stage"], "ramp_up")
+        self.assertIsNone(rows["LG Energy Solution Michigan"]["projected_jobs"])
+        self.assertIn("1,700", rows["LG Energy Solution Michigan"]["description"])
+        self.assertEqual(
+            rows["LG Energy Solution Michigan"]["career_url"],
+            "https://lgenergymi.com/apply-now/",
+        )
+        self.assertGreaterEqual(evidence["LG Energy Solution Michigan"], 1)
+
+    def test_verified_lifecycle_corrections_advance_announcement_without_downgrading(self):
+        with app_module.db() as connection:
+            connection.execute(
+                "UPDATE expansion_projects SET lifecycle_stage='announcement' WHERE company='Niowave'"
+            )
+            connection.execute(
+                "UPDATE expansion_projects SET lifecycle_stage='announcement' WHERE company='Shoulder Innovations'"
+            )
+            init_expansion_schema(connection)
+            stages = {
+                row["company"]: row["lifecycle_stage"]
+                for row in connection.execute(
+                    "SELECT company, lifecycle_stage FROM expansion_projects WHERE company IN ('Niowave','Shoulder Innovations')"
+                )
+            }
+            self.assertEqual(stages["Niowave"], "construction")
+            self.assertEqual(stages["Shoulder Innovations"], "construction")
+
+            connection.execute(
+                "UPDATE expansion_projects SET lifecycle_stage='ramp_up' WHERE company='Niowave'"
+            )
+            init_expansion_schema(connection)
+            stage = connection.execute(
+                "SELECT lifecycle_stage FROM expansion_projects WHERE company='Niowave'"
+            ).fetchone()["lifecycle_stage"]
+        self.assertEqual(stage, "ramp_up")
+
+
 if __name__ == "__main__":
     unittest.main()
