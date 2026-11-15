@@ -821,6 +821,7 @@ def expansion_dashboard():
             source_name = (candidate["source_name"] if candidate else form.get("source_name", "").strip())[:180]
             source_url = (candidate["candidate_url"] if candidate else form.get("source_url", "").strip())[:500]
             summary = (candidate["summary"] if candidate else form.get("evidence_summary", "").strip())[:3000]
+            source_type = candidate["source_type"] if candidate else form.get("source_type", "").strip()[:100]
             confidence = form.get("evidence_confidence", "medium").strip()
             if source_name or source_url or summary:
                 if not source_name or not valid_https_url(source_url) or not summary or confidence not in CONFIDENCE_LEVELS:
@@ -833,7 +834,7 @@ def expansion_dashboard():
                         published_date, evidence_summary, confidence)
                        VALUES (?, ?, ?, ?, ?, ?, ?)""",
                     (project_id, source_name, source_url,
-                     form.get("source_type", "").strip()[:100] or None,
+                     source_type or None,
                      form.get("evidence_published_date", "").strip() or None,
                      summary, confidence),
                 )
