@@ -15,7 +15,10 @@ from resume_analysis import analyze_resume_text
 from resume_job_match import compare_resume_to_job
 from datetime import datetime, date, timedelta
 from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
-from qualification import evaluate_job, extract_description_salary, is_internship_job
+from qualification import (
+    evaluate_job, extract_description_salary, is_internship_job,
+    _salary_range_is_reversed,
+)
 from sources import SOURCE_CATALOG, BLOCKED_DOMAINS, ROLE_SEARCHES
 from discovery import load_boards, scan_boards, is_relevant_job
 from expansion_intelligence import expansion_bp, init_expansion_schema
@@ -762,6 +765,9 @@ def contract_estimates(job):
         salary_base,
         maxsplit=1
     )[0].replace(',', '')
+
+    if _salary_range_is_reversed(salary_base):
+        return {}
 
     amounts = []
     for match in re.finditer(
