@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Expansion Intelligence | Midwest HR Job Hunter</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+<style>
+body{font:16px Arial,sans-serif;max-width:1240px;margin:22px auto;padding:0 14px;color:#202833}
+h1,h2,h3{line-height:1.2}.muted{color:#647181;font-size:14px}.panel,.project,.source{border:1px solid #dce2e8;border-radius:12px;padding:16px;background:#fff;margin:14px 0}
+.stats,.row,.actions{display:flex;gap:10px;flex-wrap:wrap}.stat{border:1px solid #dce2e8;border-radius:9px;padding:12px 16px;min-width:115px}.stat strong{display:block;font-size:23px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.field label{display:block;font-weight:700;margin:10px 0 5px}.field input,.field select,.field textarea{box-sizing:border-box;width:100%;padding:10px;border:1px solid #bbc5cf;border-radius:7px;font:inherit}.field textarea{min-height:90px}
+button{padding:10px 15px;border:0;border-radius:7px;background:#175e91;color:white;font:inherit;cursor:pointer}.flash{padding:11px;border-radius:8px;background:#f0f3f6;margin:10px 0}.project-head{display:flex;justify-content:space-between;gap:12px;align-items:start}.score{font-size:25px;font-weight:700;white-space:nowrap}.tag{display:inline-block;padding:5px 8px;border-radius:6px;background:#edf1f5;font-size:13px}.evidence{border-top:1px solid #e4e8ed;padding-top:10px;margin-top:10px}.evidence-form{background:#f7f9fb;padding:12px;border-radius:9px;margin-top:12px}.sources{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.source{margin:0;overflow-wrap:anywhere}.source h3{margin-top:0}.project-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.project{margin:0;overflow-wrap:anywhere}.section-intro{max-width:850px}.actions{margin-top:12px}
+@media(max-width:800px){.grid,.project-list,.sources{grid-template-columns:1fr}.project-head{display:block}.score{font-size:22px}}
+</style></head><body>
+<nav class="app-nav" aria-label="Main navigation"><div class="app-nav-inner">
+<a class="app-brand" href="/">Midwest HR Job Hunter</a><div class="app-nav-links">
+<a href="/" class="{% if request.path == '/' or request.path.startswith('/job/') %}active{% endif %}" {% if request.path == '/' or request.path.startswith('/job/') %}aria-current="page"{% endif %}>Dashboard</a>
+<a href="/regional-employers" class="{% if request.path.startswith('/regional-employers') %}active{% endif %}" {% if request.path.startswith('/regional-employers') %}aria-current="page"{% endif %}>Employer research</a>
+<a href="/expansion-intelligence" class="active" aria-current="page">Expansion intelligence</a>
+<a href="/hr-resources" class="{% if request.path.startswith('/hr-resources') %}active{% endif %}" {% if request.path.startswith('/hr-resources') %}aria-current="page"{% endif %}>HR resources</a>
+<a href="/resumes" class="{% if request.path.startswith('/resumes') %}active{% endif %}" {% if request.path.startswith('/resumes') %}aria-current="page"{% endif %}>Resume library</a>
+</div></div></nav>
+<header class="section-intro"><p class="muted">INDEPENDENT DISCOVERY CHANNEL</p><h1>Expansion Intelligence</h1>
+<p>Track company expansions, new facilities, acquisitions, and hiring ramps before they become job postings. Projects and evidence stay separate from job listings and employer ATS feeds.</p></header>
+{% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}<div class="flash" role="status">{{ message }}</div>{% endfor %}{% endwith %}
+<div class="stats"><div class="stat"><strong>{{ counts.projects }}</strong><span class="muted">Projects tracked</span></div><div class="stat"><strong>{{ counts.evidence }}</strong><span class="muted">Evidence records</span></div><div class="stat"><strong>{{ counts.sources }}</strong><span class="muted">Starter sources</span></div></div>
+<section class="panel" id="add-project"><h2>Add an expansion signal</h2><p class="muted">Record only what a source supports. Investment is not a proxy for headcount, and a project announcement is not a job opening.</p>
+<form method="post"><div class="grid">
+<div class="field"><label for="company">Company *</label><input id="company" name="company" maxlength="160" required></div>
+<div class="field"><label for="parent_company">Parent company</label><input id="parent_company" name="parent_company" maxlength="160"></div>
+<div class="field"><label for="operating_name">Operating name / subsidiary</label><input id="operating_name" name="operating_name" maxlength="160"></div>
+<div class="field"><label for="project_name">Project name *</label><input id="project_name" name="project_name" maxlength="180" required></div>
+<div class="field"><label for="project_type">Project type *</label><select id="project_type" name="project_type" required>{% for item in project_types %}<option value="{{ item }}">{{ item }}</option>{% endfor %}</select></div>
+<div class="field"><label for="lifecycle_stage">Lifecycle stage *</label><select id="lifecycle_stage" name="lifecycle_stage">{% for item in project_stages %}<option value="{{ item }}">{{ item|replace('_',' ')|title }}</option>{% endfor %}</select></div>
+<div class="field"><label for="city">City</label><input id="city" name="city" maxlength="100"></div>
+<div class="field"><label for="region">Region / county</label><input id="region" name="region" maxlength="100"></div>
+<div class="field"><label for="state">State abbreviation</label><input id="state" name="state" maxlength="2" placeholder="MI"></div>
+<div class="field"><label for="projected_jobs">Projected new jobs</label><input id="projected_jobs" name="projected_jobs" type="number" min="0" step="1"></div>
+<div class="field"><label for="investment_amount">Investment amount (USD)</label><input id="investment_amount" name="investment_amount" type="number" min="0" step="0.01"></div>
+<div class="field"><label for="career_url">Official career page</label><input id="career_url" name="career_url" type="url" placeholder="https://"></div>
+<div class="field"><label for="announcement_date">Announcement date</label><input id="announcement_date" name="announcement_date" type="date"></div>
+<div class="field"><label for="expected_construction_date">Expected construction date</label><input id="expected_construction_date" name="expected_construction_date" type="date"></div>
+<div class="field"><label for="expected_opening_date">Expected opening date</label><input id="expected_opening_date" name="expected_opening_date" type="date"></div>
+<div class="field"><label for="expected_hiring_start_date">Expected hiring start</label><input id="expected_hiring_start_date" name="expected_hiring_start_date" type="date"></div>
+</div>
+<div class="field"><label for="description">Project notes</label><textarea id="description" name="description" maxlength="3000"></textarea></div>
+<h3>Initial evidence</h3><div class="grid">
+<div class="field"><label for="source_name">Source name</label><input id="source_name" name="source_name" maxlength="180"></div>
+<div class="field"><label for="source_url">Source URL</label><input id="source_url" name="source_url" type="url" placeholder="https://"></div>
+<div class="field"><label for="source_type">Source type</label><input id="source_type" name="source_type" maxlength="100"></div>
+<div class="field"><label for="evidence_published_date">Publication date</label><input id="evidence_published_date" name="evidence_published_date" type="date"></div>
+<div class="field"><label for="evidence_confidence">Evidence confidence</label><select id="evidence_confidence" name="evidence_confidence">{% for item in confidence_levels %}<option value="{{ item }}" {% if item == 'medium' %}selected{% endif %}>{{ item|title }}</option>{% endfor %}</select></div>
+<div class="field"><label for="evidence_summary">What does the source establish?</label><input id="evidence_summary" name="evidence_summary" maxlength="3000"></div>
+</div><div class="actions"><button type="submit">Save expansion project</button></div></form></section>
+<section class="panel"><h2>Project pipeline ({{ projects|length }})</h2><p class="muted">Priority scores are transparent research heuristics, not predicted probabilities or claims that an HR vacancy exists.</p>
+<div class="project-list">{% for project in projects %}<article class="project">
+<div class="project-head"><div><h3>{{ project.company }}: {{ project.project_name }}</h3><p class="muted">{{ project.city or 'Location not recorded' }}{% if project.state %}, {{ project.state }}{% endif %}{% if project.region %} · {{ project.region }}{% endif %}</p></div><div class="score">{{ project.hiring_priority_score }}<small>/100</small></div></div>
+<p><span class="tag">{{ project.hiring_priority_label }}</span> <span class="tag">{{ project.lifecycle_stage|replace('_',' ')|title }}</span> <span class="tag">{{ project.project_type }}</span></p>
+<div class="row muted">{% if project.projected_jobs is not none %}<span>Projected jobs: {{ project.projected_jobs }}</span>{% endif %}{% if project.investment_amount is not none %}<span>Investment: ${{ '{:,.0f}'.format(project.investment_amount) }}</span>{% endif %}{% if project.expected_hiring_start_date %}<span>Expected hiring: {{ project.expected_hiring_start_date }}</span>{% endif %}<span>Evidence: {{ project.evidence_count }}</span></div>
+{% if project.description %}<p>{{ project.description }}</p>{% endif %}{% if project.career_url %}<p><a href="{{ project.career_url }}" target="_blank" rel="noopener noreferrer">Official career page</a></p>{% endif %}
+<div class="evidence-form"><strong>Add evidence</strong><form method="post" action="{{ url_for('expansion_intelligence.add_expansion_evidence', project_id=project.id) }}">
+<div class="field"><label>Source name</label><input name="source_name" required maxlength="180"></div><div class="field"><label>Source URL</label><input name="source_url" type="url" required placeholder="https://" maxlength="500"></div>
+<div class="field"><label>Publication date</label><input name="published_date" type="date"></div><div class="field"><label>Confidence</label><select name="confidence">{% for item in confidence_levels %}<option value="{{ item }}" {% if item == 'medium' %}selected{% endif %}>{{ item|title }}</option>{% endfor %}</select></div>
+<div class="field"><label>Evidence summary</label><textarea name="evidence_summary" required maxlength="3000"></textarea></div><button type="submit">Add evidence and rescore</button></form></div>
+</article>{% else %}<p>No expansion projects recorded yet. Use the form above to add the first source-backed signal.</p>{% endfor %}</div></section>
+<section class="panel"><h2>Regional source directory</h2><p class="muted">Official starting points for regional monitoring. They are not yet automatically polled, and project claims should be checked against the source.</p><div class="sources">{% for source in sources %}<article class="source"><h3>{{ source.name }}</h3><p class="muted">{{ source.region }} · {{ source.source_type }}</p><p>{{ source.description }}</p><a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">Open source</a></article>{% endfor %}</div></section>
+<section class="panel"><h2>Recent evidence</h2>{% for item in evidence_rows %}<article class="evidence"><strong>{{ item.company }}: {{ item.project_name }}</strong><p>{{ item.evidence_summary }}</p><p class="muted">{{ item.source_name }} · {{ item.confidence|title }} confidence{% if item.published_date %} · {{ item.published_date }}{% endif %}</p><a href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer">Open evidence</a></article>{% else %}<p class="muted">Evidence records will appear here as projects are researched.</p>{% endfor %}</section>
+</body></html>
