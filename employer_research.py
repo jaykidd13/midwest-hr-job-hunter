@@ -60,6 +60,19 @@ def identify_ats(url):
     parsed = urlparse(str(url).strip())
     host = (parsed.hostname or "").rstrip(".").lower()
 
+    query = parse_qs(parsed.query)
+    path = parsed.path.lower()
+
+    if host == "recruitingbypaycor.com" and path == "/career/careerhome.action":
+        token = (query.get("clientId") or [""])[0]
+        if re.fullmatch(r"[A-Za-z0-9_-]+", token):
+            return {"platform": "Paycor", "token": token, "url": url}
+
+    if host == "workforcenow.adp.com" and path.endswith("/recruitment/recruitment.html"):
+        token = (query.get("cid") or [""])[0]
+        if re.fullmatch(r"[A-Za-z0-9_-]+", token):
+            return {"platform": "ADP Workforce Now", "token": token, "url": url}
+
     if host.endswith((".myworkdayjobs.com", ".myworkdaysite.com")):
         labels = host.split(".")
         prefix = labels[:-2]
