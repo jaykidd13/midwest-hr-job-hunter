@@ -699,5 +699,48 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.assertEqual(stage, "ramp_up")
 
 
+    def test_expansion_link_matches_legal_entity_suffix_and_preserves_verified_ats(self):
+        with app_module.db() as connection:
+            project = connection.execute(
+                "SELECT * FROM expansion_projects WHERE company='Methode Electronics'"
+            ).fetchone()
+            self.assertIsNotNone(project)
+            project_id = project["id"]
+
+        existing = {
+            "company": "Methode Electronics, Inc.",
+            "city": "Southfield",
+            "state": "MI",
+            "status": "feed_verified",
+            "ats_platform": "SmartRecruiters",
+            "ats_url": "https://careers.smartrecruiters.com/Methode",
+            "board_token": "Methode",
+            "career_url": "https://www.methode.com/careers",
+            "public_feed_url": "https://api.smartrecruiters.com/v1/companies/Methode/postings",
+            "notes": "Existing verified employer research.",
+        }
+        targets_path = Path(self.temp.name) / "regional_employer_targets.json"
+        targets_path.write_text(
+            json.dumps({"version": 1, "targets": [existing]}),
+            encoding="utf-8",
+        )
+
+        response = self.client.post(
+            f"/expansion-intelligence/{project_id}/track-employer"
+        )
+        self.assertEqual(response.status_code, 302)
+        data = json.loads(targets_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(data["targets"]), 1)
+        target = data["targets"][0]
+        self.assertEqual(target["company"], "Methode Electronics, Inc.")
+        self.assertEqual(target["status"], "feed_verified")
+        self.assertEqual(target["ats_platform"], "SmartRecruiters")
+        self.assertEqual(target["board_token"], "Methode")
+        self.assertEqual(target["public_feed_url"], existing["public_feed_url"])
+        self.assertEqual(target["notes"], existing["notes"])
+        self.assertEqual(len(target["expansion_projects"]), 1)
+        self.assertEqual(target["expansion_projects"][0]["project_id"], project_id)
+
+
 if __name__ == "__main__":
     unittest.main()
