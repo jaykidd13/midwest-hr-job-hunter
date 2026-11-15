@@ -116,6 +116,38 @@ class HourlyScheduleSafetyTests(unittest.TestCase):
         self.assertEqual(status, "reject")
 
 
+class BonusExclusionSafetyTests(unittest.TestCase):
+    def test_sign_on_bonus_is_not_counted_as_base_salary(self):
+        self.assertEqual(
+            salary_check("$70k-$90k plus $5k sign-on bonus")[0],
+            "pass"
+        )
+
+    def test_percentage_annual_bonus_is_not_counted_as_base_salary(self):
+        self.assertEqual(
+            salary_check("$70k-$90k plus 10% annual bonus")[0],
+            "pass"
+        )
+
+    def test_commission_amount_is_not_counted_as_base_salary(self):
+        self.assertEqual(
+            salary_check("$70k-$90k + $5k commission")[0],
+            "pass"
+        )
+
+    def test_contract_estimates_exclude_sign_on_bonus(self):
+        from app import contract_estimates
+
+        result = contract_estimates({
+            "title": "Contract HR Generalist",
+            "employment_type": "Contract",
+            "salary": "$70k-$90k plus $5k sign-on bonus",
+            "contract_duration": "12 months",
+        })
+        self.assertEqual(result["annualized_min"], 70000.0)
+        self.assertEqual(result["annualized_max"], 90000.0)
+
+
 class ReversedSalaryRangeSafetyTests(unittest.TestCase):
     def test_reversed_salary_range_requires_verification(self):
         self.assertEqual(salary_check("$90,000-$70,000")[0], "verify")
