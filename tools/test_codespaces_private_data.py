@@ -28,11 +28,11 @@ class CodespacesPrivateDataTests(unittest.TestCase):
             INSERT INTO jobs(title) VALUES ('private test record');
             """
         )
+        connection.execute(
+            "INSERT INTO resumes(stored_filename) VALUES (?)",
+            ("resume-test.pdf",),
+        )
         if include_resume:
-            connection.execute(
-                "INSERT INTO resumes(stored_filename) VALUES (?)",
-                ("resume-test.pdf",),
-            )
             (source / "private_resumes" / "resume-test.pdf").write_bytes(b"test resume")
         connection.commit()
         connection.close()
