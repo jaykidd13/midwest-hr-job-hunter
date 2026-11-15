@@ -18,6 +18,7 @@ PAGES = (
     "/",
     "/regional-employers",
     "/hr-resources",
+    "/expansion-intelligence",
     "/resumes",
 )
 
@@ -127,6 +128,7 @@ def main():
                                 "Dashboard": "/",
                                 "Employer research": "/regional-employers",
                                 "HR resources": "/hr-resources",
+                                "Expansion intelligence": "/expansion-intelligence",
                                 "Resume library": "/resumes",
                             }
                             for label, href in expected_links.items():
