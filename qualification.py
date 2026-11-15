@@ -300,10 +300,18 @@ def evaluate_job(job):
         job.get('description')
     )
 
+    schedule_context = title + ' ' + desc
+    structured_hours = job.get('weekly_hours')
+    if structured_hours is not None and str(structured_hours).strip():
+        structured_hours_text = str(structured_hours).strip()
+        if re.fullmatch(r'\d+(?:\.\d+)?', structured_hours_text):
+            structured_hours_text += ' hours per week'
+        schedule_context += ' ' + structured_hours_text
+
     salary_status, salary_reason = salary_check(
         salary_value,
         employment,
-        title + ' ' + desc
+        schedule_context
     )
     reasons.append(salary_reason)
 
