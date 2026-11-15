@@ -1454,8 +1454,14 @@ def index():
                 job.get('description') or '', job.get('title') or ''
             )
         job['resume_match'] = score_resume_match(resume_comparison)
+        job['compatibility_score'] = job['resume_match'].get('score')
+        job['compatibility_counts'] = job['resume_match'].get('counts', {})
+        job['compatibility_confidence'] = job['resume_match'].get('confidence', 'none')
+        job['compatibility_reason'] = job['resume_match'].get('reason', '')
         freshness = freshness_assessment(job.get('posted_date'), job.get('refreshed_date'))
+        job['freshness_score'] = freshness.get('score')
         response = response_history_by_company.get(str(job.get('company') or '').casefold(), {})
+        job['response_history_label'] = response.get('label', 'Insufficient tracked application history')
         job['opportunity_score'] = calculate_opportunity_score(
             job['resume_match'].get('score'), job.get('score'),
             freshness.get('score'), response.get('rate')
