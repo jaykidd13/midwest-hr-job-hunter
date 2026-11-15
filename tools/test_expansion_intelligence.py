@@ -441,6 +441,59 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.assertIn("redirected outside", source["last_error"])
         self.assertEqual(candidates, 0)
 
+    def test_candidate_can_be_promoted_with_source_evidence_after_human_confirmation(self):
+        with app_module.db() as connection:
+            cursor = connection.execute(
+                """INSERT INTO expansion_candidates
+                   (source_id, title, candidate_url, summary, fingerprint, first_seen, last_seen)
+                   VALUES (1, ?, ?, ?, ?, ?, ?)""",
+                (
+                    "Example Manufacturing announces Lansing facility expansion",
+                    "https://www.michiganbusiness.org/press-releases/example-expansion",
+                    "The company plans a new facility and expects to create 120 jobs.",
+                    "candidate-promotion-test", "2026-11-14", "2026-11-14",
+                ),
+            )
+            candidate_id = cursor.lastrowid
+
+        prepared = self.client.get(f"/expansion-intelligence?candidate_id={candidate_id}")
+        self.assertEqual(prepared.status_code, 200)
+        prepared_body = prepared.get_data(as_text=True)
+        self.assertIn("candidate_id", prepared_body)
+        self.assertIn("Example Manufacturing announces Lansing facility expansion", prepared_body)
+        self.assertIn("https://www.michiganbusiness.org/press-releases/example-expansion", prepared_body)
+
+        response = self.client.post("/expansion-intelligence", data={
+            "candidate_id": str(candidate_id),
+            "company": "Example Manufacturing",
+            "project_name": "Lansing facility expansion",
+            "project_type": "Facility expansion",
+            "lifecycle_stage": "announcement",
+            "city": "Lansing", "state": "MI",
+            "projected_jobs": "120",
+            "description": "New facility and production expansion.",
+            "evidence_confidence": "medium",
+        })
+        self.assertEqual(response.status_code, 302)
+        with app_module.db() as connection:
+            project = connection.execute(
+                "SELECT id FROM expansion_projects WHERE company=?",
+                ("Example Manufacturing",),
+            ).fetchone()
+            evidence = connection.execute(
+                "SELECT source_name, source_url, evidence_summary FROM expansion_evidence WHERE project_id=?",
+                (project["id"],),
+            ).fetchone()
+            candidate_status = connection.execute(
+                "SELECT review_status FROM expansion_candidates WHERE id=?",
+                (candidate_id,),
+            ).fetchone()["review_status"]
+            jobs_count = connection.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+        self.assertIsNotNone(project)
+        self.assertEqual(evidence["source_url"], "https://www.michiganbusiness.org/press-releases/example-expansion")
+        self.assertIn("120 jobs", evidence["evidence_summary"])
+        self.assertEqual(candidate_status, "reviewed")
+        self.assertEqual(jobs_count, 0)
     def test_candidate_review_status_is_persisted(self):
         from expansion_intelligence import scan_expansion_sources
 
