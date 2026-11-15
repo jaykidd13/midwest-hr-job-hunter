@@ -67,7 +67,41 @@ class HRResourcesTests(unittest.TestCase):
                 "SELECT COUNT(*) AS n FROM hr_resources"
             ).fetchone()["n"]
         self.assertIsNotNone(job, "HR_RESOURCE_MIGRATION_DAMAGED_EXISTING_DATA")
-        self.assertGreaterEqual(count, 6, "HR_RESOURCE_SEEDS_MISSING")
+        self.assertGreaterEqual(count, 18, "HR_RESOURCE_SEEDS_MISSING")
+        with app_module.db() as conn:
+            categories = {
+                row["resource_type"]
+                for row in conn.execute(
+                    "SELECT DISTINCT resource_type FROM hr_resources"
+                )
+            }
+            names = {
+                row["name"]
+                for row in conn.execute("SELECT name FROM hr_resources")
+            }
+        self.assertTrue(
+            {
+                "Employment Law & Compliance",
+                "HR Knowledge & Research",
+                "Compensation & Workforce Data",
+                "Education & Training",
+                "HR Job Board",
+            }.issubset(categories),
+            "HR_RESOURCE_CATEGORIES_INCOMPLETE"
+        )
+        self.assertTrue(
+            {
+                "Greater Ann Arbor SHRM",
+                "Greater Grand Rapids Association for HR Management",
+                "SHRM Greater Lansing",
+                "SHRM Livingston County",
+                "SHRM Kalamazoo",
+                "U.S. Department of Labor Wage and Hour Division",
+                "Equal Employment Opportunity Commission",
+                "U.S. Bureau of Labor Statistics Occupational Employment and Wage Statistics",
+            }.issubset(names),
+            "HR_RESOURCE_CORE_DIRECTORY_INCOMPLETE"
+        )
 
     def test_hr_resource_seeds_exist(self):
         with app_module.db() as conn:
@@ -93,6 +127,15 @@ class HRResourcesTests(unittest.TestCase):
         body = response.get_data(as_text=True)
         self.assertIn("HR Professional Resources", body)
         self.assertIn("SHRM", body, "HR_RESOURCE_DIRECTORY_RENDER_MISSING")
+
+    def test_category_filter_returns_only_matching_resources(self):
+        response = self.client.get(
+            "/hr-resources?type=Employment+Law+%26+Compliance"
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn("U.S. Department of Labor Wage and Hour Division", body)
+        self.assertNotIn("Greater Ann Arbor SHRM", body)
 
     def test_create_edit_search_and_url_validation(self):
         response = self.client.post(
