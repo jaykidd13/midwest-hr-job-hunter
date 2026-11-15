@@ -199,5 +199,37 @@ class EmployerRouteTests(unittest.TestCase):
         )
 
 
+    def test_verification_rejects_mismatched_board_token_and_http_source(self):
+        self.write_json("regional_employer_targets.json", {
+            "targets": [
+                {
+                    "company": "Acme",
+                    "status": "ats_identified",
+                    "ats_platform": "greenhouse",
+                    "ats_url": "https://boards.greenhouse.io/acme",
+                    "board_token": "different-company"
+                },
+                {
+                    "company": "Example",
+                    "status": "ats_identified",
+                    "ats_platform": "greenhouse",
+                    "ats_url": "http://boards.greenhouse.io/example",
+                    "board_token": "example"
+                }
+            ]
+        })
+        self.write_json("job_boards.json", [])
+
+        with patch("discovery.verify_board_feed") as verify:
+            response = self.ajax_post("/regional-employers/verify")
+
+        self.assertEqual(response.status_code, 200)
+        result = response.get_json()
+        self.assertEqual(result["checked"], 0)
+        self.assertEqual(result["skipped"], 2)
+        verify.assert_not_called()
+        self.assertEqual(self.read_json("job_boards.json"), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
