@@ -59,6 +59,25 @@ def _salary_numbers(value):
     return out
 
 
+def _salary_range_is_reversed(value):
+    text = str(value or '').lower().replace(',', '')
+    pattern = r'(?<![a-z])\\$?\\s*(\\d+(?:\\.\\d+)?)\\s*(k)?'
+    matches = list(re.finditer(pattern, text))
+
+    for index in range(len(matches) - 1):
+        separator = text[matches[index].end():matches[index + 1].start()]
+        if not re.fullmatch(r'\\s*(?:-|to)\\s*', separator):
+            continue
+
+        endpoints = _salary_numbers(
+            matches[index].group(0) + '-' + matches[index + 1].group(0)
+        )
+        if len(endpoints) == 2 and endpoints[0] > endpoints[1]:
+            return True
+
+    return False
+
+
 def _weekly_hours(text):
     text = str(text or "").lower()
 
@@ -186,6 +205,9 @@ def salary_check(salary, employment_type='', description=''):
 
     if not nums:
         return 'verify', 'Could not reliably interpret compensation; verify before applying.'
+
+    if _salary_range_is_reversed(text):
+        return 'verify', 'Salary range endpoints are reversed; verify the compensation figures.'
 
     low, high = min(nums), max(nums)
 
