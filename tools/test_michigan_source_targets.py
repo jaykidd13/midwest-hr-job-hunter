@@ -155,7 +155,7 @@ class MichiganSourceTargetTests(unittest.TestCase):
     def test_verified_regional_employer_career_pages_are_not_mistaken_for_feeds(self):
         by_name = {x["company"]: x for x in self.targets}
         expected = {
-            "AM General", "Beacon Health System", "Cleveland-Cliffs",
+            "AM General", "Beacon Health System", "Cleveland-Cliffs", "Shambaugh & Son", "Trelleborg", "Libbey",
             "Forest River", "Goshen Health", "Lippert", "MasterBrand",
             "NIBCO", "Patrick Industries", "Sullair", "THOR Industries",
             "University of Notre Dame", "BAE Systems", "Do It Best",
@@ -176,6 +176,9 @@ class MichiganSourceTargetTests(unittest.TestCase):
                 self.assertEqual(target["career_discovery_checked_at"], "2026-11-16")
         self.assertIn("joined Parkview Health", by_name["Goshen Health"]["notes"])
         self.assertIn("Hitachi Global Air Power", by_name["Sullair"]["notes"])
+        self.assertIn("iCIMS", by_name["Shambaugh & Son"]["notes"])
+        self.assertIn("OneRecruiter", by_name["Trelleborg"]["career_url"])
+        self.assertIn("LinkedIn", by_name["Libbey"]["notes"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
