@@ -762,7 +762,7 @@ def fetch_workday(board):
         [str(term).strip() for term in configured_terms if str(term).strip()]
         if isinstance(configured_terms, list)
         else list(WORKDAY_SEARCH_TERMS)
-    )
+    )[:len(WORKDAY_SEARCH_TERMS)]
     queries.extend(term for term in search_terms if term.lower() != base_query.lower())
 
     targeted_count = 0
