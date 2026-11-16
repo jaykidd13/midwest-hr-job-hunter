@@ -666,6 +666,19 @@ def is_relevant_job(job):
         r"workforce development",
     ]
 
+    # Preserve specific HR and recruiting occupations when the trailing
+    # department or business-unit label happens to match an exclusion.
+    # Generic operational titles containing "HR" remain excluded below.
+    protected_direct_title_patterns = [
+        r"\\bhr\\s+(?:generalist|business partner|manager|director|specialist|"
+        r"coordinator|administrator|assistant|consultant|representative|"
+        r"analyst|advisor|adviser|lead)\\b",
+        r"\\b(?:sales\\s+)?recruit(?:er|ing|ment)\\b",
+    ]
+
+    if any(re.search(pattern, title) for pattern in protected_direct_title_patterns):
+        return True
+
     if any(re.search(pattern, title) for pattern in excluded_title_patterns):
         return False
 
