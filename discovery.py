@@ -17,6 +17,7 @@ MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 TIMEOUT_SECONDS = 15
 WORKDAY_PAGE_SIZE = 20
 MAX_WORKDAY_RESULTS = 200
+MAX_WORKDAY_DETAIL_REQUESTS = 30
 
 
 def load_boards():
@@ -777,11 +778,37 @@ def fetch_workday(board):
                 "description": "",
                 "posted_date": "",
                 "posted_label": str(item.get("postedOn") or ""),
+                "_workday_external_path": external_path,
             })
         if len(page) < WORKDAY_PAGE_SIZE or (
             total is not None and offset + WORKDAY_PAGE_SIZE >= total
         ):
             break
+
+    detail_requests = 0
+    for job in jobs:
+        external_path = job.pop("_workday_external_path", "")
+        if not external_path or not is_relevant_job(job):
+            continue
+        if detail_requests >= MAX_WORKDAY_DETAIL_REQUESTS:
+            continue
+        detail_requests += 1
+        detail_url = (
+            "https://" + host + "/wday/cxs/" + tenant + "/" + site + external_path
+        )
+        try:
+            detail = fetch_json(detail_url)
+            info = detail.get("jobPostingInfo", {}) if isinstance(detail, dict) else {}
+            if not isinstance(info, dict):
+                continue
+            job["description"] = clean_html(info.get("jobDescription", ""))
+            job["posted_date"] = normalize_date(info.get("startDate"))
+            job["employment_type"] = str(info.get("timeType") or "")
+            if info.get("location"):
+                job["location"] = str(info["location"])
+        except Exception:
+            # Keep the valid public listing when its optional detail endpoint fails.
+            continue
 
     return jobs
 
