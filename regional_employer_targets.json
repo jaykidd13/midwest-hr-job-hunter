@@ -982,6 +982,20 @@
       "notes": "Official corporate careers portal verified. Current corporate listings include Human Resources roles such as Talent Acquisition Enablement Manager and Specialist, Talent Acquisition; verify each vacancy before application."
     },
     {
+      "company": "NSF",
+      "region": "Ann Arbor",
+      "state": "MI",
+      "city": "Ann Arbor",
+      "industry": "Public health standards, testing, and certification",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "Oracle",
+      "career_url": "https://hcnz.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/NSFCareers/jobs",
+      "public_feed_url": "",
+      "status": "ats_identified",
+      "notes": "Official NSF Oracle Cloud careers portal verified and lists Ann Arbor openings. Human Resources appears as a job category, but no public feed endpoint has been verified."
+    },
+    {
       "company": "Terumo Cardiovascular",
       "region": "Ann Arbor",
       "state": "MI",
@@ -1150,6 +1164,20 @@
       "notes": "Official MSUFCU careers and current openings page verified. ATS vendor and public feed not yet confirmed."
     },
     {
+      "company": "BISSELL",
+      "region": "Grand Rapids",
+      "state": "MI",
+      "city": "Grand Rapids",
+      "industry": "Consumer products and manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://careers.bissell.com/jobs",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official BISSELL job search verified with Grand Rapids manufacturing and corporate roles. ATS vendor and public feed not yet confirmed."
+    },
+    {
       "company": "Corewell Health",
       "region": "West Michigan",
       "state": "MI",
@@ -1212,6 +1240,34 @@
       "verification_message": "Public feed verified."
     },
     {
+      "company": "Trane Technologies",
+      "region": "Grand Rapids",
+      "state": "MI",
+      "city": "Grand Rapids",
+      "industry": "HVAC and industrial manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://careers.tranetechnologies.com/",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official Trane Technologies careers portal verified with a Grand Rapids Human Resources Business Partner posting supporting a factory team. ATS vendor and public feed not yet confirmed."
+    },
+    {
+      "company": "Consumers Energy",
+      "region": "Jackson",
+      "state": "MI",
+      "city": "Jackson",
+      "industry": "Electric utility and energy",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://careers.consumersenergy.com/viewalljobs/",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official Consumers Energy careers portal verified, with job categories including administrative, business, and management roles and location-specific searches for Jackson and Ann Arbor. ATS vendor and public feed not yet confirmed."
+    },
+    {
       "company": "Auto-Owners Insurance Group",
       "region": "Lansing",
       "state": "MI",
@@ -1224,6 +1280,20 @@
       "public_feed_url": "",
       "status": "careers_page_found",
       "notes": "Official Auto-Owners career opportunities page verified. ATS vendor and public feed not yet confirmed."
+    },
+    {
+      "company": "Jackson Financial",
+      "region": "Lansing",
+      "state": "MI",
+      "city": "Lansing",
+      "industry": "Insurance and financial services",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://www.jackson.com/the-jackson-difference/careers.html",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official Jackson careers page verified; Lansing is identified as its corporate headquarters and includes Human Resources among career paths. ATS vendor and public feed not yet confirmed."
     },
     {
       "company": "Planned Parenthood of Michigan",
@@ -1266,6 +1336,20 @@
       "ats_url": "https://trinityhealth.wd1.myworkdayjobs.com/Jobs/login?pk_vid=0c64288927d6c9c81587477469ae7569",
       "board_token": "trinityhealth",
       "research_result": "ats_found"
+    },
+    {
+      "company": "Dart Container",
+      "region": "Lansing",
+      "state": "MI",
+      "city": "Mason",
+      "industry": "Foodservice packaging and manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://jobs.dart.biz/",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official Dart Container job portal verified. Mason is the company's corporate headquarters and major manufacturing/R&D campus. ATS vendor and public feed not yet confirmed."
     },
     {
       "company": "MyMichigan Health",
