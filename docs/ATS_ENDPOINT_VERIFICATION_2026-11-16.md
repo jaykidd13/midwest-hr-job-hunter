@@ -54,3 +54,25 @@ Disposition:
 ## Safety and data-integrity decision
 
 Neither employer has been promoted to `feed_verified`. Neither source has been activated in `job_boards.json`. No job records are generated from search snippets or manually inspected page content. A future adapter must prove stable pagination, requisition identity, location parsing, application URL preservation, and duplicate-safe ingestion before activation.
+
+## Additional regional ATS identification
+
+Verification date: 2026-11-16
+
+The regional employer expansion identified four additional ATS platforms from official employer career portals:
+
+| Employer | Official portal | Identified platform |
+|---|---|---|
+| Shambaugh & Son | https://careers-emcorgroup.icims.com/jobs/search?hashed=-625856116 | iCIMS |
+| Franklin Electric | https://franklin-electric.pinpointhq.com/franklin-electric | Pinpoint |
+| Do It Best | https://do-it-best-careers.careerplug.com/jobs | CareerPlug |
+| Trelleborg | https://trelleborg-intranet.onecruiter.com/jobs | OneRecruiter |
+
+The detector records the platform and portal URL but deliberately leaves the board token blank. The portal hostname does not provide a verified stable token, and inventing one could create a false feed configuration.
+
+Disposition:
+- Mark the ATS platform as identified when the official portal is inspected.
+- Keep the public feed URL blank.
+- Do not add these employers to `job_boards.json`.
+- Do not treat a public HTML job page as an API feed.
+- A future adapter must independently verify stable requisition IDs, pagination, locations, application URLs, and duplicate-safe ingestion before activation.
