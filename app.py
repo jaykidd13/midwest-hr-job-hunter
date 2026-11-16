@@ -778,52 +778,73 @@ def location_priority(job):
     return 13, "Exclude: relocation assistance not verified"
 
 
-def posting_age_minutes(value):
+def _posting_now(now=None):
+    if now is None:
+        return datetime.now().astimezone()
+    if now.tzinfo is None:
+        return now.replace(tzinfo=datetime.now().astimezone().tzinfo)
+    return now
+
+
+def _parse_posting_datetime(value, now=None):
     if not value:
         return None
 
-    text = str(value).strip().lower()
-    now = datetime.now()
+    current = _posting_now(now)
+    text = str(value).strip()
+    folded = text.casefold()
 
-    if text in ("just now", "just posted", "today"):
-        return 0
+    if folded in {"just now", "just posted", "today"}:
+        return current
+    if folded == "yesterday":
+        return current - timedelta(days=1)
 
     relative = re.search(
         r"(\d+)\+?\s*(minute|min|hour|hr|day|week|month)s?\s+ago",
-        text
+        folded
     )
     if relative:
         amount = int(relative.group(1))
         unit = relative.group(2)
         multipliers = {
-            "minute": 1, "min": 1,
-            "hour": 60, "hr": 60,
-            "day": 1440, "week": 10080,
-            "month": 43200
+            "minute": 1, "min": 1, "hour": 60, "hr": 60,
+            "day": 1440, "week": 10080, "month": 43200
         }
-        return amount * multipliers[unit]
+        return current - timedelta(minutes=amount * multipliers[unit])
 
+    parsed = None
     try:
-        posted = datetime.fromisoformat(
-            str(value).strip().replace("Z", "+00:00")
-        )
-        if posted.tzinfo:
-            now = datetime.now(posted.tzinfo)
-        return max(0, (now - posted).total_seconds() / 60)
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError:
-        pass
+        for fmt in (
+            "%Y-%m-%d", "%m/%d/%Y", "%m-%d-%Y",
+            "%b %d, %Y", "%B %d, %Y", "%Y/%m/%d"
+        ):
+            try:
+                parsed = datetime.strptime(text, fmt)
+                break
+            except ValueError:
+                continue
 
-    for fmt in (
-        "%Y-%m-%d", "%m/%d/%Y", "%m-%d-%Y",
-        "%b %d, %Y", "%B %d, %Y", "%Y/%m/%d"
-    ):
-        try:
-            posted = datetime.strptime(str(value).strip(), fmt)
-            return max(0, (now - posted).total_seconds() / 60)
-        except ValueError:
-            pass
+    if parsed is None:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=current.tzinfo)
+    if parsed > current + timedelta(days=1):
+        return None
+    return parsed
 
-    return None
+
+def posting_age_minutes(value, now=None):
+    current = _posting_now(now)
+    posted = _parse_posting_datetime(value, current)
+    if posted is None:
+        return None
+
+    age = (current - posted).total_seconds() / 60
+    if age < -1440:
+        return None
+    return max(0, age)
 
 
 def posted_sort_value(value):
