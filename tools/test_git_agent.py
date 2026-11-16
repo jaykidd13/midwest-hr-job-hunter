@@ -61,7 +61,7 @@ class GitAgentValidationTests(unittest.TestCase):
 
     def test_only_owner_comments_are_handled_by_poll_loop(self):
         self.assertEqual(git_agent.OWNER_LOGIN, "jaykidd13")
-        self.assertEqual(git_agent.ISSUE_NUMBER, 3)
+        self.assertEqual(git_agent.ISSUE_NUMBER, 52)
 
 
 if __name__ == "__main__":
