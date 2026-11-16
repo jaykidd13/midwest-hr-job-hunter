@@ -152,5 +152,60 @@ class WorkdayDetectionTests(unittest.TestCase):
         self.assertEqual(adp["token"], "cdd81bde-c04d-4821-8470-4bfe169d4493")
 
 
+
+    def test_regional_ats_hosts_are_identified_without_invented_tokens(self):
+        cases = [
+            ("https://careers-emcorgroup.icims.com/jobs/search?hashed=-625856116", "iCIMS"),
+            ("https://franklin-electric.pinpointhq.com/franklin-electric", "Pinpoint"),
+            ("https://do-it-best-careers.careerplug.com/jobs", "CareerPlug"),
+            ("https://trelleborg-intranet.onecruiter.com/jobs", "OneRecruiter"),
+            ("https://trelleborg.onecruiter.com/jobs/316476-warehouse-associate", "OneRecruiter"),
+        ]
+        for url, expected_platform in cases:
+            with self.subTest(url=url):
+                result = employer_research.identify_ats(url)
+                self.assertIsNotNone(result)
+                self.assertEqual(result["platform"], expected_platform)
+                self.assertEqual(result["token"], "")
+                self.assertEqual(result["url"], url)
+
+    def test_career_page_research_detects_new_regional_ats_links(self):
+        cases = [
+            ("https://careers-emcorgroup.icims.com/jobs/search?hashed=-625856116", "iCIMS"),
+            ("https://franklin-electric.pinpointhq.com/franklin-electric", "Pinpoint"),
+            ("https://do-it-best-careers.careerplug.com/jobs", "CareerPlug"),
+            ("https://trelleborg-intranet.onecruiter.com/jobs", "OneRecruiter"),
+        ]
+        class FakeHeaders:
+            def get(self, key, default=""):
+                return "text/html" if key == "Content-Type" else default
+
+        for ats_url, expected_platform in cases:
+            class FakeResponse:
+                headers = FakeHeaders()
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *args):
+                    return False
+
+                def geturl(self):
+                    return "https://employer.example/careers"
+
+                def read(self, limit):
+                    return f'<a href="{ats_url}">Careers</a>'.encode()
+
+            with self.subTest(url=ats_url):
+                with patch.object(employer_research, "urlopen", return_value=FakeResponse()):
+                    result = employer_research.research_career_page(
+                        "https://employer.example/careers"
+                    )
+                self.assertTrue(result["success"])
+                self.assertTrue(result["ats_found"])
+                self.assertEqual(result["platform"], expected_platform)
+                self.assertEqual(result["token"], "")
+                self.assertEqual(result["ats_url"], ats_url)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
