@@ -88,8 +88,19 @@ def load():
     return set(data)
 
 def poll(processed):
-    pages = json.loads(gh("--paginate", "--slurp", f"repos/{REPO}/issues/{ISSUE}/comments?per_page=100"))
-    comments = [x for page in pages for x in page] if pages and isinstance(pages[0], list) else pages
+    raw = gh(f"repos/{REPO}/issues/{ISSUE}/comments?per_page=100")
+    if not raw.strip():
+        raise RuntimeError("GitHub issue-comments endpoint returned an empty response")
+    try:
+        comments = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise RuntimeError(
+            f"GitHub issue-comments response was not valid JSON: {raw[:500]!r}"
+        ) from e
+    if not isinstance(comments, list):
+        raise RuntimeError(
+            f"GitHub issue-comments response was {type(comments).__name__}, not a list"
+        )
     for c in comments:
         cid = c.get("id")
         if type(cid) is not int or cid in processed or (c.get("user") or {}).get("login") != OWNER:
