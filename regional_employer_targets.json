@@ -528,12 +528,12 @@
       "priority": "A",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.amgeneral.com/careers/find-jobs/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:00",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Beacon Health System",
@@ -544,12 +544,12 @@
       "priority": "A",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.beaconhealthsystem.org/beacon-careers/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:00",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Cleveland-Cliffs",
@@ -560,12 +560,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.clevelandcliffs.com/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:00",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Forest River",
@@ -576,12 +576,12 @@
       "priority": "A",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://forestriverinc.com/careers",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:59",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Goshen Health",
@@ -592,12 +592,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://goshenhealth.com/about/careers",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:00",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Goshen Health joined Parkview Health effective 2026-10-01; this careers page now identifies the facility as Parkview Goshen Hospital. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Lippert",
@@ -608,12 +608,12 @@
       "priority": "A",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.lippert.com/careers-home/jobs",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:59",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "MasterBrand",
@@ -624,12 +624,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.masterbrand.com/careers/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:00",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "NIBCO",
@@ -640,12 +640,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.nibco.com/go/NIBCO-Jobs/9632000/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:00",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Patrick Industries",
@@ -656,12 +656,12 @@
       "priority": "A",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.patrickind.com/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:00",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Sullair",
@@ -672,12 +672,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://america.sullair.com/en/careers",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:01",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Sullair careers are presented under Hitachi Global Air Power. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "THOR Industries",
@@ -688,12 +688,12 @@
       "priority": "A",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.thorindustries.com/careers",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:59",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "University of Notre Dame",
@@ -704,12 +704,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.nd.edu/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:01",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "BAE Systems",
@@ -720,12 +720,12 @@
       "priority": "A",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://jobs.baesystems.com/global/en/fort-wayne",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:57",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Dana Incorporated",
@@ -754,12 +754,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://do-it-best-careers.careerplug.com/jobs",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:58",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Fort Wayne Metals",
@@ -788,12 +788,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://franklin-electric.pinpointhq.com/franklin-electric",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:58",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "General Motors Fort Wayne Assembly",
@@ -822,12 +822,12 @@
       "priority": "A",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://jobs.lincolnfinancial.com/?locale=en_US",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:57",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Lutheran Health Network",
@@ -838,12 +838,12 @@
       "priority": "A",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.lutheranhealth.net/career-opportunities",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:55",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "MedPro Group",
@@ -854,12 +854,12 @@
       "priority": "A",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.medpro.com/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:57",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Parkview Health",
@@ -888,12 +888,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers-emcorgroup.icims.com/jobs/search?hashed=-625856116",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:59",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official EMCOR Group iCIMS job portal verified. Filter Company for Shambaugh & Son, L.P. ATS platform and public feed are not separately verified.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page or job portal verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Steel Dynamics",
@@ -922,12 +922,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.sweetwater.com/us/en",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:59",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Trelleborg",
@@ -938,12 +938,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://trelleborg-intranet.onecruiter.com/jobs",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:59",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official Trelleborg OneRecruiter job portal verified, including current Fort Wayne openings. Public feed not verified.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page or job portal verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Vera Bradley",
@@ -954,12 +954,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://verabradley.com/pages/careers",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:58",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Zimmer Biomet",
@@ -970,12 +970,12 @@
       "priority": "A",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.zimmerbiomet.com/us/en",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:59",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Allison Transmission",
@@ -1590,12 +1590,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.schooljobs.com/careers/bgsu",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:53",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Dana Incorporated",
@@ -1642,12 +1642,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://hylant.com/about/careers",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:53",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Libbey",
@@ -1658,12 +1658,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.libbey.com/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:53",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official Libbey site includes a Build your career section; its Search Jobs link directs to LinkedIn. ATS platform and public feed not verified.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page or job portal verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Marathon Petroleum",
@@ -1674,12 +1674,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://mpc.wd1.myworkdayjobs.com/MPCCareers",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:54",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Mercy Health",
@@ -1749,12 +1749,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://rlgbuilds.com/careers/available-positions",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:53",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Sauder Woodworking",
@@ -1765,12 +1765,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.sauder.com/About/Career-Opportunities",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:54",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Stellantis",
@@ -1799,12 +1799,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.andersonsinc.com/careers/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:53",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "The University of Toledo",
@@ -1815,12 +1815,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.utoledo.edu/en/jobs/search",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:53",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Owens Corning",
