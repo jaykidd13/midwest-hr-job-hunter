@@ -151,5 +151,34 @@ class MichiganSourceTargetTests(unittest.TestCase):
             self.assertEqual(target.get("public_feed_url", ""), "")
 
 
+
+    def test_verified_regional_employer_career_pages_are_not_mistaken_for_feeds(self):
+        by_name = {x["company"]: x for x in self.targets}
+        expected = {
+            "AM General", "Beacon Health System", "Cleveland-Cliffs", "Shambaugh & Son", "Trelleborg", "Libbey",
+            "Forest River", "Goshen Health", "Lippert", "MasterBrand",
+            "NIBCO", "Patrick Industries", "Sullair", "THOR Industries",
+            "University of Notre Dame", "BAE Systems", "Do It Best",
+            "Franklin Electric", "Lincoln Financial Group",
+            "Lutheran Health Network", "MedPro Group", "Sweetwater",
+            "Vera Bradley", "Zimmer Biomet", "Bowling Green State University",
+            "Hylant", "Marathon Petroleum", "Rudolph Libbe Group",
+            "Sauder Woodworking", "The Andersons", "The University of Toledo",
+        }
+        self.assertTrue(expected.issubset(by_name))
+        for name in expected:
+            target = by_name[name]
+            with self.subTest(company=name):
+                self.assertEqual(target["group"], "regional_150_mile")
+                self.assertTrue(target["career_url"].startswith("https://"))
+                self.assertEqual(target["status"], "careers_page_found")
+                self.assertEqual(target.get("public_feed_url", ""), "")
+                self.assertEqual(target["career_discovery_checked_at"], "2026-11-16")
+        self.assertIn("joined Parkview Health", by_name["Goshen Health"]["notes"])
+        self.assertIn("Hitachi Global Air Power", by_name["Sullair"]["notes"])
+        self.assertIn("iCIMS", by_name["Shambaugh & Son"]["notes"])
+        self.assertIn("OneRecruiter", by_name["Trelleborg"]["career_url"])
+        self.assertIn("LinkedIn", by_name["Libbey"]["notes"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
