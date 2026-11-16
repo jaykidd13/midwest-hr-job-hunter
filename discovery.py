@@ -1,4 +1,4 @@
-"""Read-only discovery from public Greenhouse, Lever, Ashby, and SmartRecruiters job boards."""
+"""Read-only discovery from public Greenhouse, Lever, Ashby, SmartRecruiters, and Workday job boards."""
 
 import json
 import re
