@@ -203,7 +203,7 @@ class MichiganSourceTargetTests(unittest.TestCase):
         self.assertIn("joined Parkview Health", by_name["Goshen Health"]["notes"])
         self.assertIn("Hitachi Global Air Power", by_name["Sullair"]["notes"])
         self.assertIn("iCIMS", by_name["Shambaugh & Son"]["notes"])
-        self.assertIn("OneRecruiter", by_name["Trelleborg"]["career_url"])
+        self.assertIn("onecruiter.com", by_name["Trelleborg"]["career_url"].lower())
         self.assertIn("LinkedIn", by_name["Libbey"]["notes"])
 
 if __name__ == "__main__":
