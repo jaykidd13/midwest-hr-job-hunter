@@ -67,7 +67,7 @@ def execute(action, args):
         return call([sys.executable, "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"], cwd=WORKTREE, timeout=300)
     if action == "legacy_function":
         name = args["name"]
-        c, source = call(["git", "show", f"{LEGACY}:app.py"], timeout=60)
+        c, source = call(["git", "show", f"{LEGACY}:app.py"], timeout=60, max_output=0)
         if c:
             return c, source
         import ast
