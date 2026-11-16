@@ -888,12 +888,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers-emcorgroup.icims.com/jobs/search?hashed=-625856116",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:59",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official EMCOR Group iCIMS job portal verified. Filter Company for Shambaugh & Son, L.P. ATS platform and public feed are not separately verified.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page or job portal verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Steel Dynamics",
@@ -938,12 +938,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://trelleborg-intranet.onecruiter.com/jobs",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:59",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official Trelleborg OneRecruiter job portal verified, including current Fort Wayne openings. Public feed not verified.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page or job portal verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Vera Bradley",
@@ -1658,12 +1658,12 @@
       "priority": "B",
       "group": "regional_150_mile",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.libbey.com/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:47:53",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official Libbey site includes a Build your career section; its Search Jobs link directs to LinkedIn. ATS platform and public feed not verified.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page or job portal verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Marathon Petroleum",
