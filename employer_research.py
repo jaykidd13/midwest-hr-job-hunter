@@ -13,7 +13,14 @@ ATS_HOSTS = {
     "jobs.eu.lever.co": "Lever",
     "jobs.ashbyhq.com": "Ashby",
     "careers.smartrecruiters.com": "SmartRecruiters",
+    "careers-emcorgroup.icims.com": "iCIMS",
+    "franklin-electric.pinpointhq.com": "Pinpoint",
+    "do-it-best-careers.careerplug.com": "CareerPlug",
+    "trelleborg-intranet.onecruiter.com": "OneRecruiter",
+    "trelleborg.onecruiter.com": "OneRecruiter",
 }
+
+TOKENLESS_ATS = {"iCIMS", "Pinpoint", "CareerPlug", "OneRecruiter"}
 
 class LinkParser(HTMLParser):
     def __init__(self):
@@ -116,6 +123,11 @@ def identify_ats(url):
     if not platform:
         return None
 
+    # These portals identify the ATS, but their host/path does not expose a
+    # stable employer board token. Keep token blank rather than inventing one.
+    if platform in TOKENLESS_ATS:
+        return {"platform": platform, "token": "", "url": url}
+
     parts = [p for p in parsed.path.split("/") if p]
     query = parse_qs(parsed.query)
 
@@ -199,6 +211,11 @@ def research_career_page(career_url):
             r'https?://(?:boards\.greenhouse\.io|job-boards\.greenhouse\.io|'
             r'jobs(?:\.eu)?\.lever\.co|jobs\.ashbyhq\.com|'
             r'careers\.smartrecruiters\.com|'
+            r'careers-emcorgroup\.icims\.com|'
+            r'franklin-electric\.pinpointhq\.com|'
+            r'do-it-best-careers\.careerplug\.com|'
+            r'trelleborg-intranet\.onecruiter\.com|'
+            r'trelleborg\.onecruiter\.com|'
             r'[A-Za-z0-9_-]+\.wd\d+\.myworkdayjobs\.com|'
             r'wd\d+\.myworkdaysite\.com)/[A-Za-z0-9_/?=&.%+-]+',
             html,
