@@ -186,7 +186,7 @@ class WorkdayDiscoveryTests(unittest.TestCase):
             "location": "Lansing, MI",
         }}
         with patch("discovery.fetch_json", side_effect=[
-            summary, detail, *([{"total": 0, "jobPostings": []}] * 6)
+            summary, *([{"total": 0, "jobPostings": []}] * 6), detail
         ]) as fetch:
             jobs = discovery.fetch_workday(self.board)
         self.assertEqual(fetch.call_count, 8)
