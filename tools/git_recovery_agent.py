@@ -21,13 +21,14 @@ FUNCTIONS = {
     "local_ui_diagnostics",
 }
 
-def call(argv, cwd=ROOT, timeout=240):
+def call(argv, cwd=ROOT, timeout=240, max_output=10000):
     p = subprocess.run(argv, cwd=cwd, text=True, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, timeout=timeout, check=False)
-    return p.returncode, p.stdout[-10000:]
+    return p.returncode, p.stdout[-max_output:] if max_output else p.stdout
 
 def gh(*args):
-    code, out = call(["gh", "api", *args], timeout=60)
+    # API payloads can exceed the bounded log output used by ordinary commands.
+    code, out = call(["gh", "api", *args], timeout=60, max_output=2_000_000)
     if code:
         raise RuntimeError(out[-2000:])
     return out
