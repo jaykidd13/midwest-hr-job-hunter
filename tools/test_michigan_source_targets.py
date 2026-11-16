@@ -171,6 +171,7 @@ class MichiganSourceTargetTests(unittest.TestCase):
                 self.assertTrue(target["career_url"].startswith("https://"))
                 self.assertEqual(target["status"], "careers_page_found")
                 self.assertEqual(target.get("public_feed_url", ""), "")
+                self.assertEqual(target["career_discovery_checked_at"], "2026-11-16")
                 self.assertEqual(
                     target["career_discovery_message"],
                     "Official employer careers page verified; ATS platform and public job feed not yet verified.",
