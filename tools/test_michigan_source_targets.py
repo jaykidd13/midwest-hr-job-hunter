@@ -69,5 +69,25 @@ class MichiganSourceTargetTests(unittest.TestCase):
                 )
 
 
+    def test_new_lansing_and_ann_arbor_employers_are_present(self):
+        by_name = {x["company"]: x for x in self.targets}
+        expected = {
+            "Auto-Owners Insurance Group",
+            "MSU Federal Credit Union",
+            "Delta Dental of Michigan",
+            "Domino's",
+            "Toyota Motor North America Research and Development",
+            "Hyundai America Technical Center",
+            "Terumo Cardiovascular",
+        }
+        self.assertTrue(expected.issubset(by_name))
+        for name in expected:
+            target = by_name[name]
+            self.assertEqual(target["state"], "MI")
+            self.assertEqual(target["status"], "careers_page_found")
+            self.assertTrue(target["career_url"].startswith("https://"))
+            self.assertEqual(target.get("public_feed_url", ""), "")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
