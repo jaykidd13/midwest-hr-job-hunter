@@ -78,19 +78,20 @@ def _candidate_score(company_key, company_tokens, candidate, title):
     searchable = host_key + title_key
     matched = [token for token in company_tokens if token in searchable]
     exact_identity = bool(company_key and company_key in searchable)
+    required_matches = max(2, (len(company_tokens) * 2 + 2) // 3)
     enough_identity = exact_identity or (
-        bool(company_tokens)
-        and len(matched) >= max(1, (len(company_tokens) + 1) // 2)
+        len(company_tokens) >= 2 and len(matched) >= required_matches
     )
     if not enough_identity:
         return None
-    path_title = (parsed.path + " " + title).lower()
-    career_hits = sum(1 for word in CAREER_WORDS if word in path_title)
-    if career_hits == 0:
+    path_key = parsed.path.lower()
+    path_hits = sum(1 for word in CAREER_WORDS if word in path_key)
+    title_hits = sum(1 for word in CAREER_WORDS if word in title.lower())
+    if path_hits + title_hits == 0:
         return None
     host_hits = sum(1 for token in matched if token in host_key)
-    title_hits = sum(1 for token in matched if token in title_key)
-    score = career_hits * 4 + host_hits * 3 + title_hits * 2
+    identity_title_hits = sum(1 for token in matched if token in title_key)
+    score = path_hits * 6 + title_hits * 2 + host_hits * 3 + identity_title_hits * 2
     if exact_identity:
         score += 8
     return score
