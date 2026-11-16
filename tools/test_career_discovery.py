@@ -112,6 +112,16 @@ class CareerDiscoveryQualityTests(unittest.TestCase):
             found = career_discovery.discover_career_page("Acme Manufacturing")
         self.assertEqual(found["candidate_count"], 2)
 
+    def test_ignores_legal_suffix_when_matching_employer_identity(self):
+        pages = [FakeResponse([result(
+            "https://careers.acme.example/jobs", "Acme Manufacturing Careers"
+        )])] * 3
+        with patch.object(career_discovery, "urlopen", side_effect=pages):
+            found = career_discovery.discover_career_page(
+                "Acme Manufacturing Corporation"
+            )
+        self.assertTrue(found["found"])
+
     def test_empty_employer_name_does_not_search(self):
         with patch.object(career_discovery, "urlopen") as opener:
             found = career_discovery.discover_career_page(" ")
