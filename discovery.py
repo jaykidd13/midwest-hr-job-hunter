@@ -6,6 +6,7 @@ import html
 from pathlib import Path
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
+from urllib.parse import urlparse
 from urllib.error import URLError, HTTPError
 
 BASE = Path(__file__).resolve().parent
