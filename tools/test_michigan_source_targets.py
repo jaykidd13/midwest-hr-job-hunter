@@ -89,5 +89,27 @@ class MichiganSourceTargetTests(unittest.TestCase):
             self.assertEqual(target.get("public_feed_url", ""), "")
 
 
+    def test_second_wave_michigan_employers_are_present(self):
+        by_name = {x["company"]: x for x in self.targets}
+        expected = {
+            "Dauch Corporation",
+            "BISSELL",
+            "Stryker",
+            "Haworth",
+            "Dow",
+            "DENSO",
+            "Detroit Thermal Systems",
+        }
+        self.assertTrue(expected.issubset(by_name))
+        for name in expected:
+            target = by_name[name]
+            self.assertEqual(target["state"], "MI")
+            self.assertTrue(target["career_url"].startswith("https://"))
+            self.assertIn(target["status"], {"careers_page_found", "ats_identified"})
+            self.assertEqual(target.get("public_feed_url", ""), "")
+        self.assertEqual(by_name["DENSO"]["ats_platform"], "Oracle HCM")
+        self.assertEqual(by_name["Detroit Thermal Systems"]["ats_platform"], "HiringThing")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1046,6 +1046,22 @@
       "research_result": "no_supported_ats_found"
     },
     {
+      "company": "DENSO",
+      "region": "Battle Creek",
+      "state": "MI",
+      "city": "Battle Creek",
+      "industry": "Automotive manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "Oracle HCM",
+      "career_url": "https://www.denso.com/us-ca/en/careers/locations/battle-creek-thermal/",
+      "public_feed_url": "",
+      "status": "ats_identified",
+      "notes": "Official DENSO Battle Creek location page and Oracle HCM job search verified. Search showed Human Resources among Battle Creek job categories. No public feed activated; validate feed endpoint before scanner integration.",
+      "ats_url": "https://hcwt.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs",
+      "board_token": ""
+    },
+    {
       "company": "Ford Motor Company",
       "region": "Southeast Michigan",
       "state": "MI",
@@ -1136,6 +1152,20 @@
       "research_result": "no_supported_ats_found"
     },
     {
+      "company": "Dauch Corporation",
+      "region": "Detroit Metro",
+      "state": "MI",
+      "city": "Detroit and Warren",
+      "industry": "Automotive manufacturing and metal forming",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://careers.dauch.com/en/category/human-resources-group-jobs/44944/8685360/1",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official HR careers category verified. Active Michigan listings included Human Resources Generalist in Warren, Human Resources Business Partner and Director Global HR Operations in Detroit, and Senior Benefits Analyst. ATS feed not yet verified."
+    },
+    {
       "company": "MSU Federal Credit Union",
       "region": "Lansing",
       "state": "MI",
@@ -1148,6 +1178,20 @@
       "public_feed_url": "",
       "status": "careers_page_found",
       "notes": "Official MSUFCU careers and current openings page verified. ATS vendor and public feed not yet confirmed."
+    },
+    {
+      "company": "BISSELL",
+      "region": "Grand Rapids",
+      "state": "MI",
+      "city": "Grand Rapids",
+      "industry": "Consumer products manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://careers.bissell.com/",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official careers portal verified. Corporate roles are explicitly listed as a career area; Grand Rapids is a listed global location. ATS feed not yet verified."
     },
     {
       "company": "Corewell Health",
@@ -1212,6 +1256,34 @@
       "verification_message": "Public feed verified."
     },
     {
+      "company": "Haworth",
+      "region": "Holland",
+      "state": "MI",
+      "city": "Holland",
+      "industry": "Office furniture manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://careers.haworth.com/careers",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official careers page confirms global headquarters in Holland and professional roles including human resources, finance, and engineering. ATS feed not yet verified."
+    },
+    {
+      "company": "Stryker",
+      "region": "Kalamazoo",
+      "state": "MI",
+      "city": "Kalamazoo and Portage",
+      "industry": "Medical device manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://careers.stryker.com/jobs?filter%5Bstate%5D%5B0%5D=Michigan",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official Michigan job search verified with 150 Michigan openings, including Kalamazoo and Portage. Corporate headquarters and manufacturing, logistics, and corporate functions are located in Kalamazoo. ATS feed not yet verified."
+    },
+    {
       "company": "Auto-Owners Insurance Group",
       "region": "Lansing",
       "state": "MI",
@@ -1268,6 +1340,20 @@
       "research_result": "ats_found"
     },
     {
+      "company": "Dow",
+      "region": "Midland",
+      "state": "MI",
+      "city": "Midland",
+      "industry": "Chemical manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://corporate.dow.com/en-us/careers/jobs/",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official global careers job search verified with Midland, Michigan professional vacancies. ATS feed not yet verified."
+    },
+    {
       "company": "MyMichigan Health",
       "region": "Central Michigan",
       "state": "MI",
@@ -1298,6 +1384,22 @@
       "public_feed_url": "",
       "status": "careers_page_found",
       "notes": "Official Delta Dental affiliate careers page identifies Delta Dental of Michigan, Ohio, and Indiana and describes more than 40 departments. Michigan office locations include Okemos. ATS vendor and public feed not yet confirmed."
+    },
+    {
+      "company": "Detroit Thermal Systems",
+      "region": "Detroit Metro",
+      "state": "MI",
+      "city": "Romulus",
+      "industry": "Automotive climate systems manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "HiringThing",
+      "career_url": "https://detroitthermalsystems.com/careers/",
+      "public_feed_url": "",
+      "status": "ats_identified",
+      "notes": "Official careers page links to HiringThing opportunities. HiringThing portal showed Romulus manufacturing roles and business support career areas including Human Resources. No public feed activated.",
+      "ats_url": "https://detroit-thermal-systems-llc.hiringthing.com/",
+      "board_token": ""
     },
     {
       "company": "Hyundai America Technical Center",
