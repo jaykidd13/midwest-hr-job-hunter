@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = "jaykidd13/midwest-hr-job-hunter"
-ISSUE_NUMBER = 3
+ISSUE_NUMBER = 52
 OWNER_LOGIN = "jaykidd13"
 REQUEST_MARKER = "<!-- termux-git-request -->"
 RESULT_MARKER = "<!-- termux-git-result -->"
