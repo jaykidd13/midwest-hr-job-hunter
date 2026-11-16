@@ -92,7 +92,7 @@ def execute(request: dict) -> dict:
         c2, out2 = run(["git", "log", "-1", "--format=%H%n%cs%n%s"])
         return {"exit_code": max(code, c2), "output": out + "\nHEAD COMMIT\n" + out2}
     if action == "fetch_main":
-        code, out = run(["git", "fetch", "--prune", "origin", "main"], timeout=240)
+        code, out = run(["git", "fetch", "origin", "refs/heads/main:refs/remotes/origin/main"], timeout=240)
         if code == 0:
             c2, out2 = run(["git", "rev-parse", "origin/main"])
             return {"exit_code": c2, "output": out + "\norigin/main: " + out2}
@@ -212,6 +212,7 @@ def poll_once(processed: set[int]) -> int:
             continue
         if (comment.get("user") or {}).get("login") != OWNER_LOGIN:
             continue
+        request = {}
         try:
             request = extract_request(comment.get("body") or "")
             if request is None:
@@ -220,8 +221,8 @@ def poll_once(processed: set[int]) -> int:
             action = str(request.get("action", "invalid"))
             result = execute(request)
         except Exception as exc:
-            request_id = str(locals().get("request", {}).get("id", "invalid"))
-            action = str(locals().get("request", {}).get("action", "invalid"))
+            request_id = str(request.get("id", "invalid")) if isinstance(request, dict) else "invalid"
+            action = str(request.get("action", "invalid")) if isinstance(request, dict) else "invalid"
             result = {"exit_code": 1,
                       "output": f"Request rejected/failed: {type(exc).__name__}: {exc}"}
         post_result(request_id, action, result)
