@@ -21,13 +21,14 @@ FUNCTIONS = {
     "local_ui_diagnostics",
 }
 
-def call(argv, cwd=ROOT, timeout=240):
+def call(argv, cwd=ROOT, timeout=240, max_output=10000):
     p = subprocess.run(argv, cwd=cwd, text=True, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, timeout=timeout, check=False)
-    return p.returncode, p.stdout[-10000:]
+    return p.returncode, p.stdout[-max_output:] if max_output else p.stdout
 
 def gh(*args):
-    code, out = call(["gh", "api", *args], timeout=60)
+    # API payloads can exceed the bounded log output used by ordinary commands.
+    code, out = call(["gh", "api", *args], timeout=60, max_output=2_000_000)
     if code:
         raise RuntimeError(out[-2000:])
     return out
@@ -66,7 +67,7 @@ def execute(action, args):
         return call([sys.executable, "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"], cwd=WORKTREE, timeout=300)
     if action == "legacy_function":
         name = args["name"]
-        c, source = call(["git", "show", f"{LEGACY}:app.py"], timeout=60)
+        c, source = call(["git", "show", f"{LEGACY}:app.py"], timeout=60, max_output=0)
         if c:
             return c, source
         import ast
@@ -88,8 +89,19 @@ def load():
     return set(data)
 
 def poll(processed):
-    pages = json.loads(gh("--paginate", "--slurp", f"repos/{REPO}/issues/{ISSUE}/comments?per_page=100"))
-    comments = [x for page in pages for x in page] if pages and isinstance(pages[0], list) else pages
+    raw = gh(f"repos/{REPO}/issues/{ISSUE}/comments?per_page=100")
+    if not raw.strip():
+        raise RuntimeError("GitHub issue-comments endpoint returned an empty response")
+    try:
+        comments = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise RuntimeError(
+            f"GitHub issue-comments response was not valid JSON: {raw[:500]!r}"
+        ) from e
+    if not isinstance(comments, list):
+        raise RuntimeError(
+            f"GitHub issue-comments response was {type(comments).__name__}, not a list"
+        )
     for c in comments:
         cid = c.get("id")
         if type(cid) is not int or cid in processed or (c.get("user") or {}).get("login") != OWNER:
