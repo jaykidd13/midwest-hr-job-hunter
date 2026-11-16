@@ -40,5 +40,19 @@ class RecoveryAgentPollingTests(unittest.TestCase):
                 git_recovery_agent.poll(set())
 
 
+    def test_legacy_function_reads_unbounded_source_before_ast_parse(self):
+        source = "def posting_age_days(value, now=None):\\n    return 0\\n" + ("# preserved source\\n" * 2000)
+        with patch.object(git_recovery_agent, "call", return_value=(0, source)) as mocked:
+            code, snippet = git_recovery_agent.execute("legacy_function", {"name": "posting_age_days"})
+        self.assertEqual(code, 0)
+        self.assertEqual(snippet, "def posting_age_days(value, now=None):\\n    return 0")
+        mocked.assert_called_once_with(
+            ["git", "show", f"{git_recovery_agent.LEGACY}:app.py"],
+            timeout=60,
+            max_output=0,
+        )
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
