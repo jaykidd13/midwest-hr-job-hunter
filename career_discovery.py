@@ -65,7 +65,7 @@ def _canonical_candidate_url(candidate):
     netloc = host if port in (None, 80, 443) else host + ":" + str(port)
     query = urlencode([
         (key, value) for key, value in parse_qsl(parsed.query, keep_blank_values=True)
-        if key.lower() not in TRACKING_PARAMETERS
+        if key.lower() not in TRACKING_PARAMETERS and not key.lower().startswith("utm_")
     ])
     path = parsed.path.rstrip("/") or "/"
     return urlunparse((parsed.scheme.lower(), netloc, path, "", query, ""))
@@ -77,7 +77,8 @@ def _candidate_score(company_key, company_tokens, candidate, title):
     title_key = normalize(title)
     searchable = host_key + title_key
     matched = [token for token in company_tokens if token in searchable]
-    exact_identity = bool(company_key and company_key in searchable)
+    identity_key = "".join(company_tokens) or company_key
+    exact_identity = bool(identity_key and identity_key in searchable)
     required_matches = max(2, (len(company_tokens) * 2 + 2) // 3)
     enough_identity = exact_identity or (
         len(company_tokens) >= 2 and len(matched) >= required_matches
