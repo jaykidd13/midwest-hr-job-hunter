@@ -89,5 +89,25 @@ class MichiganSourceTargetTests(unittest.TestCase):
             self.assertEqual(target.get("public_feed_url", ""), "")
 
 
+    def test_additional_michigan_employers_have_official_career_sources(self):
+        by_name = {x["company"]: x for x in self.targets}
+        expected = {
+            "Dart Container",
+            "Jackson Financial",
+            "Consumers Energy",
+            "NSF",
+            "BISSELL",
+            "Trane Technologies",
+        }
+        self.assertTrue(expected.issubset(by_name))
+        for name in expected:
+            target = by_name[name]
+            self.assertEqual(target["state"], "MI")
+            self.assertEqual(target["group"], "regional_150_mile")
+            self.assertIn(target["status"], {"careers_page_found", "ats_identified"})
+            self.assertTrue(target["career_url"].startswith("https://"))
+            self.assertEqual(target.get("public_feed_url", ""), "")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
