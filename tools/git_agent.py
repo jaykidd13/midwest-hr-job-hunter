@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Restricted Git operations relay for the Midwest HR Job Hunter Termux checkout.
 
-This is intentionally separate from termux_bridge.py and uses issue #3.
+This is intentionally separate from termux_bridge.py and uses dedicated issue #52.
 It is not a shell. Every Git invocation is an argument array with a fixed
 working directory, and each operation has a strict schema and ref allowlist.
 """
