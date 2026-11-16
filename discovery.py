@@ -765,15 +765,14 @@ def fetch_workday(board):
     )
     queries.extend(term for term in search_terms if term.lower() != base_query.lower())
 
+    targeted_count = 0
     for query_index, search_text in enumerate(queries):
         if query_index == 0:
             query_limit = MAX_WORKDAY_RESULTS
         else:
             query_limit = min(
                 MAX_WORKDAY_RESULTS_PER_QUERY,
-                MAX_WORKDAY_TARGETED_RESULTS - (
-                    sum(1 for _ in jobs_by_path) - MAX_WORKDAY_RESULTS
-                ),
+                MAX_WORKDAY_TARGETED_RESULTS - targeted_count,
             )
         if query_limit <= 0:
             break
@@ -832,6 +831,10 @@ def fetch_workday(board):
                     "posted_label": str(item.get("postedOn") or ""),
                     "_workday_external_path": external_path,
                 }
+                if query_index > 0:
+                    targeted_count += 1
+                if query_index > 0 and targeted_count >= MAX_WORKDAY_TARGETED_RESULTS:
+                    break
             if (
                 len(page) < WORKDAY_PAGE_SIZE
                 or (query_total is not None and offset + WORKDAY_PAGE_SIZE >= query_total)
