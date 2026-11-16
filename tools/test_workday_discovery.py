@@ -80,6 +80,52 @@ class WorkdayDiscoveryTests(unittest.TestCase):
                 jobs = discovery.fetch_workday(self.board)
         self.assertEqual([job["title"] for job in jobs], ["HR Generalist 1"])
 
+    def test_targeted_queries_expand_coverage_and_deduplicate_postings(self):
+        shared = self.posting(1)
+        targeted_only = {
+            "title": "Senior Employee Relations Specialist",
+            "externalPath": "/job/Grand-Rapids-MI/Employee-Relations_R99",
+        }
+        responses = [
+            {"total": 1, "jobPostings": [shared]},
+            {"total": 1, "jobPostings": [shared]},
+            {"total": 1, "jobPostings": [targeted_only]},
+            {"total": 0, "jobPostings": []},
+            {"total": 0, "jobPostings": []},
+            {"total": 0, "jobPostings": []},
+            {"total": 0, "jobPostings": []},
+        ]
+        with patch("discovery.is_relevant_job", return_value=False):
+            with patch("discovery.fetch_json", side_effect=responses) as fetch:
+                jobs = discovery.fetch_workday(self.board)
+        self.assertEqual(len(jobs), 2)
+        self.assertEqual(fetch.call_count, 7)
+        self.assertEqual(
+            [call.kwargs["payload"]["searchText"] for call in fetch.call_args_list],
+            ["", "human resources", "employee relations", "talent acquisition",
+             "recruiter", "payroll", "benefits"],
+        )
+
+    def test_targeted_query_result_budget_is_bounded(self):
+        page = [self.posting(i) for i in range(20)]
+        responses = [{"total": 10000, "jobPostings": page}] * 10
+        responses += [{"total": 10000, "jobPostings": page}] * 12
+        with patch("discovery.is_relevant_job", return_value=False):
+            with patch("discovery.fetch_json", side_effect=responses) as fetch:
+                jobs = discovery.fetch_workday(self.board)
+        self.assertLessEqual(len(jobs), 440)
+        self.assertLessEqual(fetch.call_count, 22)
+
+    def test_excluded_operational_titles_override_hr_keyword(self):
+        self.assertFalse(discovery.is_relevant_job({
+            "title": "HR Warehouse Coordinator",
+            "description": "Human resources support",
+        }))
+        self.assertFalse(discovery.is_relevant_job({
+            "title": "HR Production Supervisor",
+            "description": "Human resources support",
+        }))
+
     def test_location_falls_back_to_city_state_in_external_path(self):
         page = [
             {
