@@ -151,5 +151,30 @@ class MichiganSourceTargetTests(unittest.TestCase):
             self.assertEqual(target.get("public_feed_url", ""), "")
 
 
+
+    def test_chicagoland_employer_career_pages_are_verified_without_feed_activation(self):
+        targets = [x for x in self.targets if x.get("group") == "chicagoland"]
+        expected = {
+            "Abbott Laboratories", "AbbVie", "Ace Hardware", "Advocate Health",
+            "Allstate", "Archer Daniels Midland", "Arthur J. Gallagher",
+            "Baxter International", "CDW", "Conagra Brands", "Dover Corporation",
+            "Exelon", "GE HealthCare", "Hyatt Hotels", "Illinois Tool Works",
+            "Kraft Heinz", "McDonald's", "Medline", "Mondelez International",
+            "Motorola Solutions", "Northern Trust", "Northwestern Medicine",
+            "Northwestern University", "Rush University System", "Ulta Beauty",
+            "United Airlines", "University of Chicago", "University of Illinois Chicago",
+            "US Foods", "W.W. Grainger",
+        }
+        self.assertEqual({x["company"] for x in targets}, expected)
+        for target in targets:
+            with self.subTest(company=target["company"]):
+                self.assertTrue(target["career_url"].startswith("https://"))
+                self.assertEqual(target["status"], "careers_page_found")
+                self.assertEqual(target.get("public_feed_url", ""), "")
+                self.assertEqual(
+                    target["career_discovery_message"],
+                    "Official employer careers page verified; ATS platform and public job feed not yet verified.",
+                )
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
