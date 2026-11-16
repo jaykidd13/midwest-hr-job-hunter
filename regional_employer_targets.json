@@ -12,6 +12,20 @@
   },
   "targets": [
     {
+      "company": "Ford Motor Company",
+      "region": "Chicago",
+      "state": "IL",
+      "city": "Chicago",
+      "industry": "Automotive manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://www.careers.ford.com/en/united-states",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official Ford careers portal verified. Current Chicago Manufacturing HR Business Partner vacancy supports plant workforce, employee relations, leave, compliance, and HR operations. Existing Dearborn record remains a separate geographic target."
+    },
+    {
       "company": "Abbott Laboratories",
       "region": "Chicagoland",
       "state": "IL",
@@ -492,6 +506,20 @@
       "career_discovery_message": "No sufficiently relevant career-page result found."
     },
     {
+      "company": "Caterpillar",
+      "region": "Peoria",
+      "state": "IL",
+      "city": "Mapleton and Peoria",
+      "industry": "Heavy equipment and engine manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://careers.caterpillar.com/",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official Caterpillar careers portal verified. A recent Mapleton HR Manager posting supported approximately 1,200 employees; that specific posting closed November 9, 2026, so this is an employer target, not a claim of a current vacancy."
+    },
+    {
       "company": "AM General",
       "region": "North Central Indiana",
       "state": "IN",
@@ -711,7 +739,7 @@
       "career_url": "https://jobs.dana.com/",
       "public_feed_url": "",
       "status": "careers_page_found",
-      "notes": "Official Dana careers portal verified. ATS vendor and public feed not yet confirmed. Applies to both listed locations.",
+      "notes": "Fort Wayne geographic target record. Shares the corporate careers portal with the separate Toledo record; not a duplicate employer-location entry.",
       "research_checked_at": "2026-11-10T04:47:58",
       "research_final_url": "https://jobs.dana.com/",
       "research_message": "Page inspected, but no supported ATS board link was found.",
@@ -950,6 +978,34 @@
       "career_discovery_message": "No sufficiently relevant career-page result found."
     },
     {
+      "company": "Allison Transmission",
+      "region": "Indianapolis",
+      "state": "IN",
+      "city": "Indianapolis",
+      "industry": "Automotive and commercial vehicle transmission manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://www.alsn.com/careers",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official Allison careers portal verified, with Indianapolis listed as a job location and corporate roles among career areas. ATS platform and public feed not yet confirmed."
+    },
+    {
+      "company": "General Motors",
+      "region": "Central Indiana",
+      "state": "IN",
+      "city": "Marion",
+      "industry": "Automotive manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://search-careers.gm.com/en/jobs",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official GM careers portal verified. Current HRLR Business Partner vacancy in Marion covers labor relations, hourly employment, salaried HR administration, employee relations, investigations, onboarding, and HR transactions. Existing Michigan and Fort Wayne records are separate geographic targets."
+    },
+    {
       "company": "Perrigo",
       "region": "West Michigan",
       "state": "MI",
@@ -1060,6 +1116,20 @@
       "notes": "Official DENSO Battle Creek location page and Oracle HCM job search verified. Search showed Human Resources among Battle Creek job categories. No public feed activated; validate feed endpoint before scanner integration.",
       "ats_url": "https://hcwt.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs",
       "board_token": ""
+    },
+    {
+      "company": "Whirlpool Corporation",
+      "region": "Southwest Michigan",
+      "state": "MI",
+      "city": "Benton Harbor and St. Joseph",
+      "industry": "Appliance manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "Eightfold",
+      "career_url": "https://jobs.whirlpool.com/careers/search",
+      "public_feed_url": "",
+      "status": "ats_identified",
+      "notes": "Official Whirlpool careers search and Benton Harbor/St. Joseph location pages verified. Eightfold-powered career site confirmed from employer site configuration. Public job feed endpoint not yet verified."
     },
     {
       "company": "Ford Motor Company",
@@ -1498,6 +1568,20 @@
       "research_result": "ats_found"
     },
     {
+      "company": "Honda Development and Manufacturing of America",
+      "region": "Central Ohio",
+      "state": "OH",
+      "city": "Marysville",
+      "industry": "Automotive manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://www.honda.com/careers/",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official Honda careers portal verified; corporate operations explicitly include HR. Marysville is a major Honda manufacturing location. ATS platform and public feed not yet confirmed."
+    },
+    {
       "company": "Bowling Green State University",
       "region": "Northwest Ohio",
       "state": "OH",
@@ -1525,7 +1609,7 @@
       "career_url": "https://jobs.dana.com/",
       "public_feed_url": "",
       "status": "careers_page_found",
-      "notes": "Official Dana careers portal verified. ATS vendor and public feed not yet confirmed. Applies to both listed locations.",
+      "notes": "Toledo geographic target record. Shares the corporate careers portal with the separate Fort Wayne record; not a duplicate employer-location entry.",
       "research_checked_at": "2026-11-10T04:47:49",
       "research_final_url": "https://jobs.dana.com/",
       "research_message": "Page inspected, but no supported ATS board link was found.",
@@ -1739,6 +1823,20 @@
       "career_discovery_message": "No sufficiently relevant career-page result found."
     },
     {
+      "company": "Owens Corning",
+      "region": "Dayton Metro",
+      "state": "OH",
+      "city": "Vandalia",
+      "industry": "Building materials manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://careers.owenscorning.com/go/All-Jobs/9490200/",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official careers portal verified. Current Manufacturing HR Lead vacancy identified in Vandalia, supporting approximately 65 employees. Existing Toledo record remains a separate geographic target."
+    },
+    {
       "company": "Harley-Davidson",
       "region": "Milwaukee-Chicago Rail Corridor",
       "state": "WI",
@@ -1793,6 +1891,34 @@
       "research_final_url": "https://careers.northwesternmutual.com/corporate-careers/",
       "research_message": "Page inspected, but no supported ATS board link was found.",
       "research_result": "no_supported_ats_found"
+    },
+    {
+      "company": "Regal Rexnord",
+      "region": "Milwaukee",
+      "state": "WI",
+      "city": "Milwaukee",
+      "industry": "Industrial manufacturing and motion control",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://careers.regalrexnord.com/en/",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official careers portal verified. Current Senior Manager, Human Resources posting in Milwaukee supports seven manufacturing sites and approximately 500 associates. Role requires 10+ years and relocation; retain as employer target, not a recommended fit."
+    },
+    {
+      "company": "Oshkosh Corporation",
+      "region": "Fox Valley",
+      "state": "WI",
+      "city": "Oshkosh",
+      "industry": "Specialty vehicle and equipment manufacturing",
+      "priority": "A",
+      "group": "regional_150_mile",
+      "ats_platform": "",
+      "career_url": "https://careers.oshkoshcorp.com/us/en/",
+      "public_feed_url": "",
+      "status": "careers_page_found",
+      "notes": "Official careers portal verified with Wisconsin locations and Human Resources as a job category. ATS platform and public feed not yet confirmed."
     }
   ]
 }

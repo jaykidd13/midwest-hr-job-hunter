@@ -111,5 +111,45 @@ class MichiganSourceTargetTests(unittest.TestCase):
         self.assertEqual(by_name["Detroit Thermal Systems"]["ats_platform"], "HiringThing")
 
 
+    def test_employer_location_records_are_unique_and_dana_sites_are_distinct(self):
+        keys = [
+            (
+                x["company"].strip().casefold(),
+                x["state"].strip().upper(),
+                x["city"].strip().casefold(),
+            )
+            for x in self.targets
+        ]
+        self.assertEqual(len(keys), len(set(keys)))
+        dana = [x for x in self.targets if x["company"] == "Dana Incorporated"]
+        self.assertEqual(len(dana), 2)
+        self.assertEqual(
+            {(x["state"], x["city"]) for x in dana},
+            {("IN", "Fort Wayne"), ("OH", "Toledo")},
+        )
+        self.assertTrue(all(x["career_url"] == "https://jobs.dana.com/" for x in dana))
+
+    def test_latest_multistate_employer_expansion_targets_are_present(self):
+        expected = {
+            ("Whirlpool Corporation", "MI", "Benton Harbor and St. Joseph"),
+            ("Honda Development and Manufacturing of America", "OH", "Marysville"),
+            ("Owens Corning", "OH", "Vandalia"),
+            ("General Motors", "IN", "Marion"),
+            ("Allison Transmission", "IN", "Indianapolis"),
+            ("Ford Motor Company", "IL", "Chicago"),
+            ("Caterpillar", "IL", "Mapleton and Peoria"),
+            ("Regal Rexnord", "WI", "Milwaukee"),
+            ("Oshkosh Corporation", "WI", "Oshkosh"),
+        }
+        actual = {(x["company"], x["state"], x["city"]) for x in self.targets}
+        self.assertTrue(expected.issubset(actual))
+        by_key = {(x["company"], x["state"], x["city"]): x for x in self.targets}
+        for key in expected:
+            target = by_key[key]
+            self.assertTrue(target["career_url"].startswith("https://"))
+            self.assertIn(target["status"], {"careers_page_found", "ats_identified"})
+            self.assertEqual(target.get("public_feed_url", ""), "")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
