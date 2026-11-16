@@ -190,7 +190,7 @@ class WorkdayDiscoveryTests(unittest.TestCase):
         ]) as fetch:
             jobs = discovery.fetch_workday(self.board)
         self.assertEqual(fetch.call_count, 8)
-        self.assertIn("/wday/cxs/meijer/Meijer_Stores_Hourly/job/Michigan/HR-Generalist_R9", fetch.call_args_list[1].args[0])
+        self.assertIn("/wday/cxs/meijer/Meijer_Stores_Hourly/job/Michigan/HR-Generalist_R9", fetch.call_args_list[-1].args[0])
         self.assertEqual(jobs[0]["description"], "Employee relations and leave administration.")
         self.assertEqual(jobs[0]["posted_date"], "2026-11-14")
         self.assertEqual(jobs[0]["employment_type"], "Full time")
