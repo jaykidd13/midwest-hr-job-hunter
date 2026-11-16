@@ -670,10 +670,10 @@ def is_relevant_job(job):
     # department or business-unit label happens to match an exclusion.
     # Generic operational titles containing "HR" remain excluded below.
     protected_direct_title_patterns = [
-        r"\\bhr\\s+(?:generalist|business partner|manager|director|specialist|"
+        r"\bhr\s+(?:generalist|business partner|manager|director|specialist|"
         r"coordinator|administrator|assistant|consultant|representative|"
-        r"analyst|advisor|adviser|lead)\\b",
-        r"\\b(?:sales\\s+)?recruit(?:er|ing|ment)\\b",
+        r"analyst|advisor|adviser|lead)\b",
+        r"\b(?:sales\s+)?recruit(?:er|ing|ment)\b",
     ]
 
     if any(re.search(pattern, title) for pattern in protected_direct_title_patterns):
