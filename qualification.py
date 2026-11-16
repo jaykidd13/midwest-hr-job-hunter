@@ -25,7 +25,7 @@ def _salary_numbers(value):
 
     # Remove separately stated bonus, commission and OTE amounts.
     text = re.sub(
-        r'\s*\+\s*\$?\d+(?:\.\d+)?\s*k?\s*(?=(?:bonus|commission|ote)\b)',
+        r'\s*(?:\+\s*)?\$?\d+(?:\.\d+)?\s*(?:k|%)?\s*(?:(?:sign[- ]on|annual)\s+)?(?=(?:bonus|commission|ote)\b)',
         '',
         text
     )
@@ -57,6 +57,25 @@ def _salary_numbers(value):
                 out[0] *= 1000
 
     return out
+
+
+def _salary_range_is_reversed(value):
+    text = str(value or '').lower().replace(',', '')
+    pattern = r'(?<![a-z])\$?\s*(\d+(?:\.\d+)?)\s*(k)?'
+    matches = list(re.finditer(pattern, text))
+
+    for index in range(len(matches) - 1):
+        separator = text[matches[index].end():matches[index + 1].start()]
+        if not re.fullmatch(r'\s*(?:-|to)\s*', separator):
+            continue
+
+        endpoints = _salary_numbers(
+            matches[index].group(0) + '-' + matches[index + 1].group(0)
+        )
+        if len(endpoints) == 2 and endpoints[0] > endpoints[1]:
+            return True
+
+    return False
 
 
 def _weekly_hours(text):
@@ -187,6 +206,9 @@ def salary_check(salary, employment_type='', description=''):
     if not nums:
         return 'verify', 'Could not reliably interpret compensation; verify before applying.'
 
+    if _salary_range_is_reversed(text):
+        return 'verify', 'Salary range endpoints are reversed; verify the compensation figures.'
+
     low, high = min(nums), max(nums)
 
     is_hourly = bool(re.search(
@@ -206,13 +228,11 @@ def salary_check(salary, employment_type='', description=''):
 
     if is_hourly:
         hours = _weekly_hours(combined)
-        is_part_time = bool(re.search(r'\bpart[- ]time\b', combined))
-
-        if is_part_time and hours is None:
-            return 'verify', 'Part-time hourly pay requires confirmed weekly hours.'
 
         if hours is None:
-            hours = 40
+            return 'verify', (
+                'Hourly pay requires confirmed weekly hours before annualization.'
+            )
 
         if hours <= 0 or hours > 168:
             return 'verify', 'Weekly hours appear invalid; verify the work schedule.'
@@ -302,10 +322,18 @@ def evaluate_job(job):
         job.get('description')
     )
 
+    schedule_context = title + ' ' + desc
+    structured_hours = job.get('weekly_hours')
+    if structured_hours is not None and str(structured_hours).strip():
+        structured_hours_text = str(structured_hours).strip()
+        if re.fullmatch(r'\d+(?:\.\d+)?', structured_hours_text):
+            structured_hours_text += ' hours per week'
+        schedule_context += ' ' + structured_hours_text
+
     salary_status, salary_reason = salary_check(
         salary_value,
         employment,
-        title + ' ' + desc
+        schedule_context
     )
     reasons.append(salary_reason)
 

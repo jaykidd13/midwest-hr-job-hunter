@@ -15,9 +15,13 @@ from resume_analysis import analyze_resume_text
 from resume_job_match import compare_resume_to_job
 from datetime import datetime, date, timedelta
 from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
-from qualification import evaluate_job, extract_description_salary, is_internship_job
+from qualification import (
+    evaluate_job, extract_description_salary, is_internship_job,
+    _salary_range_is_reversed,
+)
 from sources import SOURCE_CATALOG, BLOCKED_DOMAINS, ROLE_SEARCHES
 from discovery import load_boards, scan_boards, is_relevant_job
+from expansion_intelligence import expansion_bp, init_expansion_schema
 from pypdf import PdfReader
 from docx import Document
 
@@ -25,6 +29,7 @@ BASE = Path(__file__).resolve().parent
 DB = BASE / 'jobs.db'
 RESUME_STORAGE = BASE / 'private_resumes'
 app = Flask(__name__)
+app.register_blueprint(expansion_bp)
 # Use a deployment-provided key when available. The local fallback is
 # intentionally ephemeral so no predictable signing key is shipped in source.
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
@@ -524,6 +529,9 @@ def init_db():
             if name not in existing:
                 c.execute(f'ALTER TABLE jobs ADD COLUMN {name} {definition}')
 
+        # Keep expansion intelligence in its own additive tables.
+        init_expansion_schema(c)
+
         # Associate previously discovered listings with their employer boards.
         histories = c.execute(
             'SELECT platform, token, company FROM employer_scan_history'
@@ -831,7 +839,27 @@ def contract_estimates(job):
     description = str(job.get('description', '') or '')
     salary = str(job.get('salary', '') or '').lower()
 
-    if 'contract' not in (title + ' ' + employment + ' ' + description.lower()):
+    contract_employment = bool(re.search(
+        r'\b(?:contract|contractor|temporary|temp|fixed[- ]term)\b',
+        employment
+    ))
+    contract_title = bool(re.search(
+        r'\bcontractor\b|\bcontract\s+(?:hr|human resources|talent|recruit|people)\b',
+        title
+    ))
+    contract_description = bool(re.search(
+        r'\b(?:contract|temporary|fixed[- ]term)\s+(?:position|role|employment)\b'
+        r'|\b(?:position|role|employment)\s+is\s+(?:a\s+)?(?:contract|temporary|fixed[- ]term)\b'
+        r'|\bon\s+a\s+contract\s+basis\b'
+        r'|\b\d+(?:\.\d+)?\s*[- ]?\s*(?:weeks?|wks?|months?|mos?|years?|yrs?)\s*(?:long\s+)?contract\b',
+        description.lower()
+    ))
+    structured_duration = str(job.get('contract_duration', '') or '').strip()
+
+    if not (
+        contract_employment or contract_title or contract_description
+        or structured_duration
+    ):
         return {}
 
     # Do not calculate estimates from foreign-currency amounts.
@@ -840,7 +868,7 @@ def contract_estimates(job):
 
     # Remove separately identified bonus and incentive amounts.
     salary_base = re.sub(
-        r'\s*\+\s*\$?\d+(?:,\d{3})*(?:\.\d+)?\s*k?\s*(?=(?:bonus|commission|ote)\b)',
+        r'\s*(?:\+\s*)?\$?\d+(?:,\d{3})*(?:\.\d+)?\s*(?:k|%)?\s*(?:(?:sign[- ]on|annual)\s+)?(?=(?:bonus|commission|ote)\b)',
         '',
         salary
     )
@@ -849,6 +877,9 @@ def contract_estimates(job):
         salary_base,
         maxsplit=1
     )[0].replace(',', '')
+
+    if _salary_range_is_reversed(salary_base):
+        return {}
 
     amounts = []
     for match in re.finditer(
@@ -865,19 +896,28 @@ def contract_estimates(job):
 
     low, high = min(amounts), max(amounts)
 
-    # Contract duration is optional. Without it, annualized pay can
-    # still be calculated, but total contract earnings cannot.
-    duration_text = str(job.get('contract_duration', '') or '')
-    if not duration_text:
-        duration_text = description
-
-    duration_match = re.search(
-        r'(\d+(?:\.\d+)?)\s*(weeks?|wks?|months?|mos?|years?|yrs?)',
-        duration_text.lower()
+    # Only treat a duration as contract length when it is explicitly
+    # connected to the contract. General experience requirements elsewhere
+    # in the description must never become contract duration.
+    duration_patterns = (
+        r'\b(\d+(?:\.\d+)?)\s*[- ]?\s*(weeks?|wks?|months?|mos?|years?|yrs?)\s*(?:long\s+)?contract\b',
+        r'\bcontract\s+(?:for|lasting)\s+(\d+(?:\.\d+)?)\s*[- ]?\s*(weeks?|wks?|months?|mos?|years?|yrs?)\b',
+        r'\bcontract\s+(?:duration|term)\s*(?:of|is|:)?\s*(\d+(?:\.\d+)?)\s*[- ]?\s*(weeks?|wks?|months?|mos?|years?|yrs?)\b',
+        r'\b(?:duration|term)\s+of\s+(?:the\s+)?contract\s*(?:is|:)?\s*(\d+(?:\.\d+)?)\s*[- ]?\s*(weeks?|wks?|months?|mos?|years?|yrs?)\b',
     )
+    duration_match = None
+    if structured_duration:
+        duration_match = re.search(
+            r'(\d+(?:\.\d+)?)\s*[- ]?\s*(weeks?|wks?|months?|mos?|years?|yrs?)',
+            structured_duration.lower()
+        )
+    else:
+        for pattern in duration_patterns:
+            duration_match = re.search(pattern, description.lower())
+            if duration_match:
+                break
 
     duration_weeks = None
-
     if duration_match:
         duration_value = float(duration_match.group(1))
         unit = duration_match.group(2)
@@ -915,12 +955,9 @@ def contract_estimates(job):
     is_monthly = bool(re.search(r'/\s*month\b|\bper month\b|\bmonthly pay\b', salary))
 
     if is_hourly:
-        part_time = bool(re.search(r'\bpart[- ]time\b', employment + ' ' + title + ' ' + description.lower()))
-
         if hours is None:
-            if part_time:
-                return {}
-            hours = 40
+            # Do not invent a 40-hour schedule for hourly contract estimates.
+            return {}
 
         if hours <= 0 or hours > 168:
             return {}
@@ -1020,7 +1057,8 @@ def save_job(job):
 
                 for field in (
                     'description', 'salary', 'employment_type',
-                    'posted_date', 'location', 'work_location'
+                    'posted_date', 'location', 'work_location',
+                    'weekly_hours'
                 ):
                     incoming = str(job.get(field) or '').strip()
                     existing = str(merged.get(field) or '').strip()
@@ -1070,7 +1108,7 @@ def save_job(job):
                     json.dumps(updated_ev.reasons),
                     json.dumps(updated_ev.missing_or_unclear),
                     updated_estimates.get('contract_duration_weeks'),
-                    updated_estimates.get('weekly_hours'),
+                    merged.get('weekly_hours'),
                     updated_estimates.get('annualized_min'),
                     updated_estimates.get('annualized_max'),
                     updated_estimates.get('contract_total_min'),
@@ -1101,7 +1139,11 @@ def save_job(job):
             job.get('visa_evidence',''),
             job.get('work_location',''),
             estimates.get('contract_duration_weeks'),
-            estimates.get('weekly_hours'),
+            (
+                job.get('weekly_hours')
+                if job.get('weekly_hours') not in (None, '')
+                else estimates.get('weekly_hours')
+            ),
             estimates.get('annualized_min'),
             estimates.get('annualized_max'),
             estimates.get('contract_total_min'),
@@ -2040,6 +2082,7 @@ def batch_research_regional_employers():
 @app.route('/regional-employers/verify', methods=['POST'])
 def batch_verify_regional_employers():
     from discovery import verify_board_feed
+    from employer_research import identify_ats
 
     data_path = BASE / "regional_employer_targets.json"
     config_path = BASE / "job_boards.json"
@@ -2100,26 +2143,21 @@ def batch_verify_regional_employers():
             continue
 
         career_url = str(target.get("ats_url") or target.get("career_url", "")).strip()
-        parsed = urlparse(career_url)
+        identified = identify_ats(career_url)
 
-        if parsed.scheme not in ("http", "https"):
+        if (
+            not identified
+            or str(identified.get("platform", "")).lower() != platform
+        ):
             skipped += 1
             continue
 
-        host = (parsed.hostname or "").lower()
-        detected_platform = host_platforms.get(host)
-
-        if detected_platform != platform:
-            skipped += 1
-            continue
-
-        parts = [part for part in parsed.path.split("/") if part]
-        if not parts:
-            skipped += 1
-            continue
-
-        token = str(target.get("board_token") or parts[0]).strip()
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", token):
+        token = str(target.get("board_token") or identified.get("token") or "").strip()
+        source_token = str(identified.get("token") or "").strip()
+        if (
+            not re.fullmatch(r"[A-Za-z0-9_-]+", token)
+            or token.casefold() != source_token.casefold()
+        ):
             skipped += 1
             continue
 
@@ -2253,6 +2291,121 @@ def update_regional_employer(target_index):
                          encoding="utf-8")
     flash("Employer record updated.", "success")
     return redirect("/regional-employers")
+
+@app.route('/expansion-intelligence/<int:project_id>/track-employer', methods=['POST'])
+def track_expansion_employer(project_id):
+    """Explicitly link an expansion signal to the separate employer research queue."""
+    data_path = BASE / "regional_employer_targets.json"
+    with db() as connection:
+        project = connection.execute(
+            "SELECT * FROM expansion_projects WHERE id=?", (project_id,)
+        ).fetchone()
+        evidence = connection.execute(
+            """SELECT source_name, source_url, evidence_summary
+               FROM expansion_evidence WHERE project_id=?
+               ORDER BY COALESCE(published_date, created_at) DESC, id DESC
+               LIMIT 1""",
+            (project_id,),
+        ).fetchone()
+
+    if not project:
+        return "Expansion project not found.", 404
+
+    try:
+        data = json.loads(data_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        flash("Employer research data could not be read. No record was changed.", "error")
+        return redirect(url_for("expansion_intelligence.expansion_dashboard"))
+
+    targets = data.get("targets")
+    if not isinstance(targets, list):
+        flash("Employer research data has an invalid structure. No record was changed.", "error")
+        return redirect(url_for("expansion_intelligence.expansion_dashboard"))
+
+    def company_key(value):
+        normalized = re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold())
+        parts = normalized.split()
+        legal_suffixes = {
+            "inc", "incorporated", "llc", "ltd", "limited", "corp",
+            "corporation", "co", "company", "plc", "lp", "llp",
+            "gmbh", "ag", "sa", "sarl", "bv", "nv",
+        }
+        while parts and parts[-1] in legal_suffixes:
+            parts.pop()
+        return "".join(parts)
+
+    company = str(project["company"] or "").strip()
+    city = str(project["city"] or "").strip()
+    state = str(project["state"] or "").strip().upper()
+    if not company:
+        flash("The expansion project has no company name. It cannot be tracked.", "error")
+        return redirect(url_for("expansion_intelligence.expansion_dashboard"))
+
+    target = next((
+        item for item in targets
+        if isinstance(item, dict)
+        and company_key(item.get("company")) == company_key(company)
+        and str(item.get("city") or "").strip().casefold() == city.casefold()
+        and str(item.get("state") or "").strip().upper() == state
+    ), None)
+
+    signal = {
+        "project_id": int(project["id"]),
+        "project_name": str(project["project_name"] or "")[:180],
+        "project_type": str(project["project_type"] or "")[:100],
+        "lifecycle_stage": str(project["lifecycle_stage"] or "")[:60],
+        "projected_jobs": project["projected_jobs"],
+        "hiring_priority_score": int(project["hiring_priority_score"] or 0),
+        "source_name": str(evidence["source_name"] if evidence else "")[:180],
+        "source_url": str(evidence["source_url"] if evidence else "")[:500],
+        "source_summary": str(evidence["evidence_summary"] if evidence else "")[:1000],
+    }
+
+    created = target is None
+    if created:
+        target = {
+            "company": company,
+            "region": str(project["region"] or state or "Expansion intelligence")[:120],
+            "state": state,
+            "city": city,
+            "industry": "Unclassified expansion employer",
+            "priority": "A" if signal["hiring_priority_score"] >= 70 else (
+                "B" if signal["hiring_priority_score"] >= 40 else "C"
+            ),
+            "group": "expansion_intelligence",
+            "ats_platform": "",
+            "career_url": str(project["career_url"] or "").strip(),
+            "public_feed_url": "",
+            "status": "research_required",
+            "notes": "Added from a manually tracked expansion project. Expansion job estimates are not confirmed vacancies.",
+            "expansion_projects": [],
+        }
+        # Put newly tracked expansion employers first so the next small research batch reaches them.
+        targets.insert(0, target)
+
+    linked = target.setdefault("expansion_projects", [])
+    if not isinstance(linked, list):
+        linked = []
+        target["expansion_projects"] = linked
+    if any(
+        isinstance(item, dict) and item.get("project_id") == signal["project_id"]
+        for item in linked
+    ):
+        flash("This expansion project is already linked to the employer research record.", "success")
+        return redirect(url_for("regional_employers"))
+
+    linked.append(signal)
+    data_path.write_text(
+        json.dumps(data, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    flash(
+        ("Employer added to" if created else "Expansion signal linked to")
+        + " the employer research queue. Career-page and ATS research remain separate; no job was created.",
+        "success",
+    )
+    return redirect(url_for("regional_employers"))
+
 
 @app.route('/discover/boards', methods=['POST'])
 def add_discovery_board():

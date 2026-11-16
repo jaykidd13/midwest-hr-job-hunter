@@ -26,7 +26,8 @@ details{margin-top:12px}form.edit{display:grid;grid-template-columns:repeat(auto
     <div class="app-nav-links">
       <a href="/" class="{% if request.path == '/' or request.path.startswith('/job/') %}active{% endif %}" {% if request.path == '/' or request.path.startswith('/job/') %}aria-current="page"{% endif %}>Dashboard</a>
       <a href="/regional-employers" class="{% if request.path.startswith('/regional-employers') %}active{% endif %}" {% if request.path.startswith('/regional-employers') %}aria-current="page"{% endif %}>Employer research</a>
-      <a href="/hr-resources" class="{% if request.path.startswith('/hr-resources') %}active{% endif %}" {% if request.path.startswith('/hr-resources') %}aria-current="page"{% endif %}>HR resources</a>
+      <a href="/expansion-intelligence">Expansion intelligence</a>
+<a href="/hr-resources" class="{% if request.path.startswith('/hr-resources') %}active{% endif %}" {% if request.path.startswith('/hr-resources') %}aria-current="page"{% endif %}>HR resources</a>
       <a href="/resumes" class="{% if request.path.startswith('/resumes') %}active{% endif %}" {% if request.path.startswith('/resumes') %}aria-current="page"{% endif %}>Resume library</a>
     </div>
   </div>
@@ -71,6 +72,7 @@ details{margin-top:12px}form.edit{display:grid;grid-template-columns:repeat(auto
 <option value="">All regions</option>
 <option value="regional_150_mile" {% if region == 'regional_150_mile' %}selected{% endif %}>Regional expansion</option>
 <option value="chicagoland" {% if region == 'chicagoland' %}selected{% endif %}>Chicagoland</option>
+<option value="expansion_intelligence" {% if region == 'expansion_intelligence' %}selected{% endif %}>Expansion intelligence</option>
 </select></div>
 <div><label>Status</label><select name="status"><option value="">All statuses</option>
 {% for item in statuses %}<option value="{{ item }}" {% if status == item %}selected{% endif %}>{{ item.replace('_',' ') }}</option>{% endfor %}
@@ -123,6 +125,19 @@ details{margin-top:12px}form.edit{display:grid;grid-template-columns:repeat(auto
 <strong>{{ target.company }}</strong>
 <p>{{ target.city }}, {{ target.state }} · {{ target.industry }} · Priority {{ target.priority }}</p>
 <small>Status: {{ target.status.replace('_',' ') }} · ATS: {{ target.ats_platform or 'Not identified' }}</small>
+{% if target.expansion_projects %}
+<details><summary>Expansion signals ({{ target.expansion_projects|length }})</summary>
+{% for signal in target.expansion_projects %}
+<div style="padding:8px 0;border-bottom:1px solid #ddd">
+<strong>{{ signal.project_name }}</strong>
+<p>{{ signal.project_type }} · {{ signal.lifecycle_stage|replace('_',' ') }} · Research priority {{ signal.hiring_priority_score }}/100</p>
+{% if signal.projected_jobs is not none %}<small>{{ signal.projected_jobs }} projected jobs. This is a project estimate, not a count of current vacancies.</small>{% endif %}
+{% if signal.source_url %}<p><a href="{{ signal.source_url }}" target="_blank" rel="noopener noreferrer">Open expansion evidence</a></p>{% endif %}
+{% if signal.source_summary %}<p>{{ signal.source_summary }}</p>{% endif %}
+</div>
+{% endfor %}
+</details>
+{% endif %}
 <details><summary>Edit research record</summary>
 <form class="edit" method="post" action="/regional-employers/update/{{ target._index }}">
 <div><label>Status</label><select name="status">
