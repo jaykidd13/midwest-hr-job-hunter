@@ -34,12 +34,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.jobs.abbott/us/en",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:01",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "AbbVie",
@@ -50,12 +50,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.abbvie.com/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:01",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Ace Hardware",
@@ -66,12 +66,12 @@
       "priority": "B",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.acehardware.com/job-search/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:06",
-      "career_discovery_message": "HTTP Error 403: Forbidden"
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Advocate Health",
@@ -82,12 +82,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.advocatehealth.org/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:09",
-      "career_discovery_message": "HTTP Error 403: Forbidden"
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Allstate",
@@ -98,12 +98,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.allstate.jobs/job-search-results/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:01",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Archer Daniels Midland",
@@ -114,12 +114,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.adm.com/careers/jobs/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:01",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Arthur J. Gallagher",
@@ -130,12 +130,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://jobs.ajg.com/ajg-home",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:03",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Baxter International",
@@ -146,12 +146,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://jobs.baxter.com/en",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:05",
-      "career_discovery_message": "HTTP Error 403: Forbidden"
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "CDW",
@@ -162,12 +162,12 @@
       "priority": "B",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.cdwjobs.com/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:03",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Conagra Brands",
@@ -178,12 +178,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.conagrabrands.com/us/en",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:04",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Dover Corporation",
@@ -194,12 +194,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.dovercorporation.com/about-us/careers/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:07",
-      "career_discovery_message": "HTTP Error 403: Forbidden"
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Exelon",
@@ -210,12 +210,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://jobs.exeloncorp.com/careers-home",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:02",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "GE HealthCare",
@@ -226,12 +226,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.gehealthcare.com/global/en/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:03",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Hyatt Hotels",
@@ -242,12 +242,12 @@
       "priority": "B",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://hyatt.taleo.net/careersection/1/jobsearch.ftl?lang=en",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:07",
-      "career_discovery_message": "HTTP Error 403: Forbidden"
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Illinois Tool Works",
@@ -258,12 +258,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.itw.com/us/en",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:03",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Kraft Heinz",
@@ -274,12 +274,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.kraftheinzcompany.com/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:02",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "McDonald's",
@@ -290,12 +290,12 @@
       "priority": "B",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.mcdonalds.com/jobs",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:02",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Medline",
@@ -306,12 +306,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.medline.com/about-us/careers/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:02",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Mondelez International",
@@ -322,12 +322,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.mondelezinternational.com/careers/jobs/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:02",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Motorola Solutions",
@@ -338,12 +338,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.motorolasolutions.com/en_us/about/careers.html",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:04",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Northern Trust",
@@ -354,12 +354,12 @@
       "priority": "B",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.northerntrust.com/united-states/about-us/careers",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:03",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Northwestern Medicine",
@@ -370,12 +370,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://jobs.nm.org/search-jobs",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:08",
-      "career_discovery_message": "HTTP Error 403: Forbidden"
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Northwestern University",
@@ -386,12 +386,12 @@
       "priority": "B",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://hr.northwestern.edu/careers/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:11",
-      "career_discovery_message": "HTTP Error 403: Forbidden"
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Rush University System",
@@ -402,12 +402,12 @@
       "priority": "B",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.rush.edu/rush-careers",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:10",
-      "career_discovery_message": "HTTP Error 403: Forbidden"
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Ulta Beauty",
@@ -418,12 +418,12 @@
       "priority": "B",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.ulta.com/careers/jobs",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:04",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "United Airlines",
@@ -434,12 +434,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.united.com/us/en",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:01",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "University of Chicago",
@@ -450,12 +450,12 @@
       "priority": "B",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://www.uchicago.edu/jobs/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:10",
-      "career_discovery_message": "HTTP Error 403: Forbidden"
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "University of Illinois Chicago",
@@ -466,12 +466,12 @@
       "priority": "B",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://jobs.uic.edu/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:12",
-      "career_discovery_message": "HTTP Error 403: Forbidden"
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "US Foods",
@@ -482,12 +482,12 @@
       "priority": "B",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://careers.usfoods.com/us/en",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:02",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "W.W. Grainger",
@@ -498,12 +498,12 @@
       "priority": "A",
       "group": "chicagoland",
       "ats_platform": "",
-      "career_url": "",
+      "career_url": "https://jobs.grainger.com/",
       "public_feed_url": "",
-      "status": "research_required",
-      "notes": "Verify official careers page, ATS, and public job feed before activation.",
-      "career_discovery_checked_at": "2026-11-10T04:48:03",
-      "career_discovery_message": "No sufficiently relevant career-page result found."
+      "status": "careers_page_found",
+      "notes": "Official employer careers page verified. Verify ATS platform and public feed before activation.",
+      "career_discovery_checked_at": "2026-11-16",
+      "career_discovery_message": "Official employer careers page verified; ATS platform and public job feed not yet verified."
     },
     {
       "company": "Caterpillar",
