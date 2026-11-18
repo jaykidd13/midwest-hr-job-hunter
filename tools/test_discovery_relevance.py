@@ -9,6 +9,8 @@ class DiscoveryRelevanceTests(unittest.TestCase):
             ("Sales Recruiter", True),
             ("HR Business Partner, Logistics", True),
             ("HR Generalist, Warehouse", True),
+            ("HR Warehouse Coordinator", False),
+            ("HR Production Supervisor", False),
             ("Warehouse Supervisor", False),
             ("Production Manager", False),
             ("Sales Manager", False),
