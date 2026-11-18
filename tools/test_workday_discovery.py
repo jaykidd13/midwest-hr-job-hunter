@@ -80,6 +80,44 @@ class WorkdayDiscoveryTests(unittest.TestCase):
                 jobs = discovery.fetch_workday(self.board)
         self.assertEqual([job["title"] for job in jobs], ["HR Generalist 1"])
 
+    def test_location_falls_back_to_city_state_in_external_path(self):
+        page = [
+            {
+                "title": "Senior Employee Relations Specialist",
+                "externalPath": "/job/Grand-Rapids-MI/Employee-Relations_R1",
+            },
+            {
+                "title": "Payroll Coordinator",
+                "externalPath": "/job/Southfield-MI/Payroll-Coordinator_R2",
+            },
+            {
+                "title": "Remote HR Partner",
+                "externalPath": "/job/United-States/Remote-HR-Partner_R3",
+            },
+        ]
+        with patch("discovery.is_relevant_job", return_value=False):
+            with patch("discovery.fetch_json", return_value={
+                "total": 3, "jobPostings": page
+            }):
+                jobs = discovery.fetch_workday(self.board)
+        self.assertEqual(
+            [job["location"] for job in jobs],
+            ["Grand Rapids, MI", "Southfield, MI", ""],
+        )
+
+    def test_explicit_workday_location_takes_precedence_over_path(self):
+        page = [{
+            "title": "HR Generalist",
+            "externalPath": "/job/Grand-Rapids-MI/HR-Generalist_R4",
+            "locationsText": "Hybrid, Michigan",
+        }]
+        with patch("discovery.is_relevant_job", return_value=False):
+            with patch("discovery.fetch_json", return_value={
+                "total": 1, "jobPostings": page
+            }):
+                jobs = discovery.fetch_workday(self.board)
+        self.assertEqual(jobs[0]["location"], "Hybrid, Michigan")
+
     def test_likely_hr_posting_fetches_detail_and_uses_real_start_date(self):
         summary = {"total": 1, "jobPostings": [self.posting(9)]}
         detail = {"jobPostingInfo": {

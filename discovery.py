@@ -724,6 +724,22 @@ def _workday_endpoint(board):
     return "https://" + host + "/wday/cxs/" + tenant + "/" + site + "/jobs"
 
 
+def _workday_location_from_path(external_path):
+    """Infer a US city/state from Workday's public /job/City-State/ path."""
+    match = re.match(r"^/job/([^/]+)/", str(external_path or ""))
+    if not match:
+        return ""
+    segment = match.group(1)
+    state_match = re.fullmatch(r"(.+)-([A-Z]{2})", segment)
+    if not state_match:
+        return ""
+    city = state_match.group(1).replace("-", " ").strip()
+    state = state_match.group(2)
+    if not city:
+        return ""
+    return city + ", " + state
+
+
 def fetch_workday(board):
     """Read a bounded number of public Workday postings using its CXS endpoint."""
     host, tenant, site, locale = _workday_config(board)
@@ -769,7 +785,10 @@ def fetch_workday(board):
             jobs.append({
                 "title": title,
                 "company": board["company"],
-                "location": str(item.get("locationsText") or ""),
+                "location": (
+                    str(item.get("locationsText") or "").strip()
+                    or _workday_location_from_path(external_path)
+                ),
                 "salary": "",
                 "employment_type": "",
                 "source": "Workday: " + board["company"],
