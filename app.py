@@ -2125,7 +2125,8 @@ def batch_verify_regional_employers():
         "greenhouse": "greenhouse",
         "lever": "lever",
         "ashby": "ashby",
-        "smartrecruiters": "smartrecruiters"
+        "smartrecruiters": "smartrecruiters",
+        "workday": "workday"
     }
 
     host_platforms = {
@@ -2183,11 +2184,20 @@ def batch_verify_regional_employers():
             continue
 
         checked += 1
-        result = verify_board_feed({
+        board_candidate = {
             "company": str(target.get("company", "")).strip(),
             "platform": platform,
             "token": token
-        })
+        }
+        if platform == "workday":
+            board_candidate.update({
+                "host": (urlparse(career_url).hostname or "").lower(),
+                "tenant": identified.get("tenant", ""),
+                "data_center": identified.get("data_center", ""),
+                "site": identified.get("site", ""),
+                "locale": identified.get("locale") or "en-US",
+            })
+        result = verify_board_feed(board_candidate)
 
         if not result.get("verified"):
             failed += 1
@@ -2202,11 +2212,22 @@ def batch_verify_regional_employers():
         target["verification_result"] = "verified"
         target["verification_message"] = str(result.get("message", ""))[:300]
 
-        already_active = any(
-            str(b.get("platform", "")).lower() == platform
-            and str(b.get("token", "")).lower() == token.lower()
-            for b in active
-        )
+        def same_active_board(existing):
+            if (
+                str(existing.get("platform", "")).lower() != platform
+                or str(existing.get("token", "")).casefold() != token.casefold()
+            ):
+                return False
+            if platform == "workday":
+                return (
+                    str(existing.get("host", "")).lower()
+                    == board_candidate["host"]
+                    and str(existing.get("site", ""))
+                    == board_candidate["site"]
+                )
+            return True
+
+        already_active = any(same_active_board(b) for b in active)
 
         if already_active:
             duplicate += 1
@@ -2216,7 +2237,7 @@ def batch_verify_regional_employers():
             skipped += 1
             continue
 
-        if len(active) >= 25:
+        if len(active) >= 40:
             skipped += 1
             target["verification_message"] += " Active scan capacity is full."
             continue
@@ -2227,6 +2248,14 @@ def batch_verify_regional_employers():
             "token": token,
             "active": True
         }
+        if platform == "workday":
+            active_board.update({
+                "host": board_candidate["host"],
+                "tenant": board_candidate["tenant"],
+                "data_center": board_candidate["data_center"],
+                "site": board_candidate["site"],
+                "locale": board_candidate["locale"],
+            })
         boards.append(active_board)
         active.append(active_board)
         promoted += 1

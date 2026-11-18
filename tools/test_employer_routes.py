@@ -255,5 +255,70 @@ class EmployerRouteTests(unittest.TestCase):
         self.assertEqual(self.read_json("job_boards.json"), [])
 
 
+    def test_verified_workday_board_is_promoted_with_site_identifiers(self):
+        self.write_json("regional_employer_targets.json", {
+            "targets": [{
+                "company": "Meijer",
+                "status": "ats_identified",
+                "ats_platform": "Workday",
+                "ats_url": "https://meijer.wd5.myworkdayjobs.com/Meijer_Stores_Hourly",
+                "board_token": "meijer"
+            }]
+        })
+        self.write_json("job_boards.json", [])
+
+        with patch("discovery.fetch_json", return_value={
+            "total": 37,
+            "jobPostings": [{
+                "title": "HR Generalist",
+                "externalPath": "/job/Michigan/HR-Generalist_R123",
+                "locationsText": "Grand Rapids, MI"
+            }]
+        }) as fetch:
+            response = self.ajax_post("/regional-employers/verify")
+
+        self.assertEqual(response.status_code, 200)
+        result = response.get_json()
+        self.assertEqual(result["checked"], 1)
+        self.assertEqual(result["verified"], 1)
+        self.assertEqual(result["promoted"], 1)
+        request = fetch.call_args
+        self.assertIn(
+            "/wday/cxs/meijer/Meijer_Stores_Hourly/jobs",
+            request.args[0]
+        )
+        board = self.read_json("job_boards.json")[0]
+        self.assertEqual(board["platform"], "workday")
+        self.assertEqual(board["tenant"], "meijer")
+        self.assertEqual(board["host"], "meijer.wd5.myworkdayjobs.com")
+        self.assertEqual(board["site"], "Meijer_Stores_Hourly")
+        self.assertEqual(board["locale"], "en-US")
+        self.assertTrue(board["active"])
+
+    def test_workday_feed_with_zero_jobs_is_verified_but_not_activated(self):
+        self.write_json("regional_employer_targets.json", {
+            "targets": [{
+                "company": "Meijer",
+                "status": "ats_identified",
+                "ats_platform": "Workday",
+                "ats_url": "https://meijer.wd5.myworkdayjobs.com/Meijer_Stores_Hourly",
+                "board_token": "meijer"
+            }]
+        })
+        self.write_json("job_boards.json", [])
+
+        with patch("discovery.fetch_json", return_value={
+            "total": 0, "jobPostings": []
+        }):
+            response = self.ajax_post("/regional-employers/verify")
+
+        self.assertEqual(response.status_code, 200)
+        result = response.get_json()
+        self.assertEqual(result["verified"], 1)
+        self.assertEqual(result["promoted"], 0)
+        self.assertEqual(self.read_json("job_boards.json"), [])
+        target = self.read_json("regional_employer_targets.json")["targets"][0]
+        self.assertEqual(target["status"], "feed_verified")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

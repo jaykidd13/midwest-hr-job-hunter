@@ -1,4 +1,4 @@
-"""Read-only discovery from public Greenhouse, Lever, Ashby, and SmartRecruiters job boards."""
+"""Read-only discovery from public Greenhouse, Lever, Ashby, SmartRecruiters, and Workday job boards."""
 
 import json
 import re
@@ -6,14 +6,18 @@ import html
 from pathlib import Path
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
+from urllib.parse import urlparse
 from urllib.error import URLError, HTTPError
 
 BASE = Path(__file__).resolve().parent
 CONFIG = BASE / "job_boards.json"
 
-MAX_BOARDS_PER_SCAN = 25
+MAX_BOARDS_PER_SCAN = 40
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 TIMEOUT_SECONDS = 15
+WORKDAY_PAGE_SIZE = 20
+MAX_WORKDAY_RESULTS = 200
+MAX_WORKDAY_DETAIL_REQUESTS = 30
 
 
 def load_boards():
@@ -56,8 +60,11 @@ def normalize_date(value, milliseconds=False):
         return ""
 
 
-def fetch_json(url):
-    """Fetch JSON with bounded retries and response-size protection."""
+def fetch_json(url, payload=None):
+    """Fetch JSON with bounded retries and response-size protection.
+
+    Supplying payload sends a JSON POST, used by public Workday job boards.
+    """
     import time
     from datetime import datetime, timezone
     from email.utils import parsedate_to_datetime
@@ -67,13 +74,15 @@ def fetch_json(url):
     retryable_statuses = {408, 425, 429, 500, 502, 503, 504}
 
     for attempt in range(max_attempts):
-        request = Request(
-            url,
-            headers={
-                "User-Agent": "Midwest-HR-Job-Hunter/1.0",
-                "Accept": "application/json",
-            },
-        )
+        headers = {
+            "User-Agent": "Midwest-HR-Job-Hunter/1.0",
+            "Accept": "application/json",
+        }
+        data = None
+        if payload is not None:
+            data = json.dumps(payload).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        request = Request(url, data=data, headers=headers)
 
         try:
             with urlopen(request, timeout=TIMEOUT_SECONDS) as response:
@@ -691,6 +700,119 @@ def is_relevant_job(job):
     return sum(signal in description for signal in hr_signals) >= 2
 
 
+def _workday_config(board):
+    """Validate explicit public Workday board identifiers from its career URL."""
+    tenant = str(board.get("tenant") or board.get("token") or "").strip()
+    site = str(board.get("site") or "").strip()
+    host = str(board.get("host") or "").strip().lower().rstrip(".")
+    locale = str(board.get("locale") or "en-US").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", tenant):
+        raise ValueError("Invalid Workday tenant identifier.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", site):
+        raise ValueError("Invalid Workday site identifier.")
+    if not re.fullmatch(
+        re.escape(tenant.lower()) + r"\.wd\d+\.myworkdayjobs\.com", host
+    ):
+        raise ValueError("Workday host does not match the supplied tenant.")
+    if not re.fullmatch(r"[a-z]{2,3}-[A-Z]{2}", locale):
+        raise ValueError("Invalid Workday locale.")
+    return host, tenant, site, locale
+
+
+def _workday_endpoint(board):
+    host, tenant, site, _locale = _workday_config(board)
+    return "https://" + host + "/wday/cxs/" + tenant + "/" + site + "/jobs"
+
+
+def fetch_workday(board):
+    """Read a bounded number of public Workday postings using its CXS endpoint."""
+    host, tenant, site, locale = _workday_config(board)
+    endpoint = "https://" + host + "/wday/cxs/" + tenant + "/" + site + "/jobs"
+    jobs = []
+    total = None
+
+    for offset in range(0, MAX_WORKDAY_RESULTS, WORKDAY_PAGE_SIZE):
+        payload = fetch_json(endpoint, payload={
+            "appliedFacets": {},
+            "limit": WORKDAY_PAGE_SIZE,
+            "offset": offset,
+            "searchText": str(board.get("search_text") or ""),
+        })
+        if not isinstance(payload, dict):
+            raise ValueError("Workday returned an invalid JSON object.")
+        page = payload.get("jobPostings")
+        if not isinstance(page, list):
+            raise ValueError("Workday response did not contain jobPostings.")
+
+        if total is None:
+            try:
+                total = max(0, int(payload.get("total", len(page))))
+            except (TypeError, ValueError, OverflowError):
+                total = len(page)
+        if not page:
+            break
+
+        for item in page:
+            if not isinstance(item, dict):
+                continue
+            title = str(item.get("title") or "").strip()
+            external_path = str(item.get("externalPath") or "").strip()
+            parsed_path = urlparse(external_path)
+            if (
+                not title
+                or not external_path.startswith("/")
+                or parsed_path.scheme
+                or parsed_path.netloc
+                or ".." in parsed_path.path.split("/")
+            ):
+                continue
+            jobs.append({
+                "title": title,
+                "company": board["company"],
+                "location": str(item.get("locationsText") or ""),
+                "salary": "",
+                "employment_type": "",
+                "source": "Workday: " + board["company"],
+                "source_type": "Direct employer API",
+                "url": "https://" + host + "/" + locale + "/" + site + external_path,
+                "description": "",
+                "posted_date": "",
+                "posted_label": str(item.get("postedOn") or ""),
+                "_workday_external_path": external_path,
+            })
+        if len(page) < WORKDAY_PAGE_SIZE or (
+            total is not None and offset + WORKDAY_PAGE_SIZE >= total
+        ):
+            break
+
+    detail_requests = 0
+    for job in jobs:
+        external_path = job.pop("_workday_external_path", "")
+        if not external_path or not is_relevant_job(job):
+            continue
+        if detail_requests >= MAX_WORKDAY_DETAIL_REQUESTS:
+            continue
+        detail_requests += 1
+        detail_url = (
+            "https://" + host + "/wday/cxs/" + tenant + "/" + site + external_path
+        )
+        try:
+            detail = fetch_json(detail_url)
+            info = detail.get("jobPostingInfo", {}) if isinstance(detail, dict) else {}
+            if not isinstance(info, dict):
+                continue
+            job["description"] = clean_html(info.get("jobDescription", ""))
+            job["posted_date"] = normalize_date(info.get("startDate"))
+            job["employment_type"] = str(info.get("timeType") or "")
+            if info.get("location"):
+                job["location"] = str(info["location"])
+        except Exception:
+            # Keep the valid public listing when its optional detail endpoint fails.
+            continue
+
+    return jobs
+
+
 def verify_board_feed(board):
     """
     Perform a lightweight public-feed verification without downloading
@@ -706,6 +828,45 @@ def verify_board_feed(board):
 
     platform = str(board.get("platform", "")).strip().lower()
     token = str(board.get("token", "")).strip()
+
+    if platform == "workday":
+        try:
+            endpoint = _workday_endpoint(board)
+            payload = fetch_json(endpoint, payload={
+                "appliedFacets": {},
+                "limit": WORKDAY_PAGE_SIZE,
+                "offset": 0,
+                "searchText": "",
+            })
+            if not isinstance(payload, dict) or not isinstance(
+                payload.get("jobPostings"), list
+            ):
+                raise ValueError("Workday response did not contain jobPostings.")
+            listings = payload["jobPostings"]
+            try:
+                total_found = max(0, int(payload.get("total", len(listings))))
+            except (TypeError, ValueError, OverflowError):
+                total_found = len(listings)
+            return {
+                "verified": True,
+                "platform": platform,
+                "token": str(board.get("tenant") or board.get("token") or ""),
+                "endpoint": endpoint,
+                "listing_count": total_found,
+                "sample_count": len(listings),
+                "message": (
+                    "Public Workday feed verified."
+                    if total_found else
+                    "Public Workday feed verified, but currently reports zero listings."
+                )
+            }
+        except Exception as exc:
+            return {
+                "verified": False,
+                "platform": platform,
+                "token": str(board.get("tenant") or board.get("token") or ""),
+                "message": str(exc)[:300]
+            }
 
     supported = {
         "greenhouse": (
@@ -801,8 +962,12 @@ def verify_board_feed(board):
 def fetch_board(board):
     platform = str(board.get("platform", "")).strip().lower()
 
-    if not board.get("company") or not board.get("token"):
-        raise ValueError("Employer name and board identifier are required.")
+    if not board.get("company"):
+        raise ValueError("Employer name is required.")
+    if platform == "workday":
+        return fetch_workday(board)
+    if not board.get("token"):
+        raise ValueError("Employer board identifier is required.")
 
     if platform == "greenhouse":
         return fetch_greenhouse(board)
@@ -820,7 +985,7 @@ def fetch_board(board):
         return fetch_phenom(board)
 
     raise ValueError(
-        "Platform must be greenhouse, lever, ashby, smartrecruiters, or phenom."
+        "Platform must be greenhouse, lever, ashby, smartrecruiters, phenom, or workday."
     )
 
 

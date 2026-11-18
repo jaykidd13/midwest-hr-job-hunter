@@ -1,0 +1,163 @@
+import json
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import discovery
+
+
+class WorkdayDiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.board = {
+            "company": "Meijer",
+            "platform": "workday",
+            "token": "meijer",
+            "tenant": "meijer",
+            "host": "meijer.wd5.myworkdayjobs.com",
+            "data_center": "wd5",
+            "site": "Meijer_Stores_Hourly",
+            "locale": "en-US",
+        }
+
+    def posting(self, number):
+        return {
+            "title": "HR Generalist " + str(number),
+            "externalPath": "/job/Michigan/HR-Generalist_R" + str(number),
+            "locationsText": "Grand Rapids, MI",
+            "postedOn": "Posted 2 Days Ago",
+        }
+
+    def test_fetch_uses_workday_post_endpoint_and_paginates_at_twenty(self):
+        first = [self.posting(i) for i in range(20)]
+        second = [self.posting(i) for i in range(20, 25)]
+        with patch("discovery.is_relevant_job", return_value=False):
+            with patch("discovery.fetch_json", side_effect=[
+                {"total": 25, "jobPostings": first},
+                {"total": 0, "jobPostings": second},
+            ]) as fetch:
+                jobs = discovery.fetch_workday(self.board)
+
+        self.assertEqual(len(jobs), 25)
+        self.assertEqual(fetch.call_count, 2)
+        endpoint = "https://meijer.wd5.myworkdayjobs.com/wday/cxs/meijer/Meijer_Stores_Hourly/jobs"
+        self.assertEqual(fetch.call_args_list[0].args[0], endpoint)
+        self.assertEqual(fetch.call_args_list[0].kwargs["payload"]["limit"], 20)
+        self.assertEqual(fetch.call_args_list[0].kwargs["payload"]["offset"], 0)
+        self.assertEqual(fetch.call_args_list[1].kwargs["payload"]["offset"], 20)
+        self.assertEqual(
+            jobs[0]["url"],
+            "https://meijer.wd5.myworkdayjobs.com/en-US/Meijer_Stores_Hourly/job/Michigan/HR-Generalist_R0",
+        )
+        self.assertEqual(jobs[0]["posted_date"], "")
+        self.assertEqual(jobs[0]["posted_label"], "Posted 2 Days Ago")
+
+    def test_fetch_caps_scan_at_two_hundred_results(self):
+        page = [self.posting(i) for i in range(20)]
+        with patch("discovery.is_relevant_job", return_value=False):
+            with patch("discovery.fetch_json", return_value={
+                "total": 10000, "jobPostings": page
+            }) as fetch:
+                jobs = discovery.fetch_workday(self.board)
+        self.assertEqual(len(jobs), 200)
+        self.assertEqual(fetch.call_count, 10)
+        self.assertEqual(fetch.call_args_list[-1].kwargs["payload"]["offset"], 180)
+
+    def test_fetch_skips_external_paths_that_could_escape_the_board(self):
+        page = [
+            self.posting(1),
+            {"title": "External", "externalPath": "//attacker.example/jobs"},
+            {"title": "Traversal", "externalPath": "/../attacker/jobs"},
+            {"title": "Absolute", "externalPath": "https://attacker.example/jobs"},
+            {"title": "Missing path"},
+        ]
+        with patch("discovery.is_relevant_job", return_value=False):
+            with patch("discovery.fetch_json", return_value={
+                "total": 5, "jobPostings": page
+            }):
+                jobs = discovery.fetch_workday(self.board)
+        self.assertEqual([job["title"] for job in jobs], ["HR Generalist 1"])
+
+    def test_likely_hr_posting_fetches_detail_and_uses_real_start_date(self):
+        summary = {"total": 1, "jobPostings": [self.posting(9)]}
+        detail = {"jobPostingInfo": {
+            "jobDescription": "<p>Employee relations and leave administration.</p>",
+            "startDate": "2026-11-14T00:00:00-05:00",
+            "timeType": "Full time",
+            "location": "Lansing, MI",
+        }}
+        with patch("discovery.fetch_json", side_effect=[summary, detail]) as fetch:
+            jobs = discovery.fetch_workday(self.board)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertIn("/wday/cxs/meijer/Meijer_Stores_Hourly/job/Michigan/HR-Generalist_R9", fetch.call_args_list[1].args[0])
+        self.assertEqual(jobs[0]["description"], "Employee relations and leave administration.")
+        self.assertEqual(jobs[0]["posted_date"], "2026-11-14")
+        self.assertEqual(jobs[0]["employment_type"], "Full time")
+        self.assertEqual(jobs[0]["location"], "Lansing, MI")
+        self.assertNotIn("_workday_external_path", jobs[0])
+
+    def test_rejects_host_tenant_mismatch(self):
+        invalid = dict(self.board, host="other.wd5.myworkdayjobs.com")
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            discovery.fetch_workday(invalid)
+
+    def test_rejects_invalid_site_before_network_access(self):
+        invalid = dict(self.board, site="../External")
+        with patch("discovery.fetch_json") as fetch:
+            with self.assertRaisesRegex(ValueError, "site identifier"):
+                discovery.fetch_workday(invalid)
+        fetch.assert_not_called()
+
+    def test_verification_uses_one_bounded_post_and_reports_total(self):
+        with patch("discovery.fetch_json", return_value={
+            "total": 43, "jobPostings": [self.posting(1)]
+        }) as fetch:
+            result = discovery.verify_board_feed(self.board)
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["listing_count"], 43)
+        self.assertEqual(result["sample_count"], 1)
+        self.assertIn("/wday/cxs/meijer/Meijer_Stores_Hourly/jobs", result["endpoint"])
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(fetch.call_args.kwargs["payload"]["limit"], 20)
+
+    def test_verification_rejects_malformed_response(self):
+        with patch("discovery.fetch_json", return_value={"total": 10}):
+            result = discovery.verify_board_feed(self.board)
+        self.assertFalse(result["verified"])
+        self.assertIn("jobPostings", result["message"])
+
+    def test_fetch_json_sends_json_post_when_payload_is_supplied(self):
+        class FakeInfo:
+            def get(self, key, default=None):
+                return default
+            def get_content_charset(self, default="utf-8"):
+                return default
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def info(self):
+                return FakeInfo()
+            def read(self, limit=-1):
+                return b'{"total": 0, "jobPostings": []}'
+
+        payload = {
+            "appliedFacets": {},
+            "limit": 20,
+            "offset": 0,
+            "searchText": "",
+        }
+        with patch("discovery.urlopen", return_value=FakeResponse()) as opener:
+            result = discovery.fetch_json("https://example.wd5.myworkdayjobs.com/wday/cxs/example/External/jobs", payload=payload)
+        request = opener.call_args.args[0]
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(json.loads(request.data.decode("utf-8")), payload)
+        self.assertEqual(result["total"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
