@@ -37,11 +37,17 @@ class WorkdayDiscoveryTests(unittest.TestCase):
             with patch("discovery.fetch_json", side_effect=[
                 {"total": 25, "jobPostings": first},
                 {"total": 0, "jobPostings": second},
+                *([{"total": 0, "jobPostings": []}] * 6),
             ]) as fetch:
                 jobs = discovery.fetch_workday(self.board)
 
         self.assertEqual(len(jobs), 25)
-        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(fetch.call_count, 8)
+        self.assertEqual(
+            [call.kwargs["payload"]["searchText"] for call in fetch.call_args_list],
+            ["", "", "human resources", "employee relations",
+             "talent acquisition", "recruiter", "payroll", "benefits"],
+        )
         endpoint = "https://meijer.wd5.myworkdayjobs.com/wday/cxs/meijer/Meijer_Stores_Hourly/jobs"
         self.assertEqual(fetch.call_args_list[0].args[0], endpoint)
         self.assertEqual(fetch.call_args_list[0].kwargs["payload"]["limit"], 20)
@@ -55,15 +61,22 @@ class WorkdayDiscoveryTests(unittest.TestCase):
         self.assertEqual(jobs[0]["posted_label"], "Posted 2 Days Ago")
 
     def test_fetch_caps_scan_at_two_hundred_results(self):
-        page = [self.posting(i) for i in range(20)]
+        def fake_fetch(_url, payload):
+            query = payload["searchText"] or "general"
+            offset = payload["offset"]
+            page = [
+                self.posting(query.replace(" ", "_") + "_" + str(offset + i))
+                for i in range(20)
+            ]
+            return {"total": 10000, "jobPostings": page}
+
         with patch("discovery.is_relevant_job", return_value=False):
-            with patch("discovery.fetch_json", return_value={
-                "total": 10000, "jobPostings": page
-            }) as fetch:
+            with patch("discovery.fetch_json", side_effect=fake_fetch) as fetch:
                 jobs = discovery.fetch_workday(self.board)
-        self.assertEqual(len(jobs), 200)
-        self.assertEqual(fetch.call_count, 10)
-        self.assertEqual(fetch.call_args_list[-1].kwargs["payload"]["offset"], 180)
+        self.assertEqual(len(jobs), 440)
+        self.assertEqual(fetch.call_count, 22)
+        self.assertEqual(fetch.call_args_list[9].kwargs["payload"]["offset"], 180)
+        self.assertEqual(fetch.call_args_list[-1].kwargs["payload"]["offset"], 20)
 
     def test_fetch_skips_external_paths_that_could_escape_the_board(self):
         page = [
@@ -79,6 +92,52 @@ class WorkdayDiscoveryTests(unittest.TestCase):
             }):
                 jobs = discovery.fetch_workday(self.board)
         self.assertEqual([job["title"] for job in jobs], ["HR Generalist 1"])
+
+    def test_targeted_queries_expand_coverage_and_deduplicate_postings(self):
+        shared = self.posting(1)
+        targeted_only = {
+            "title": "Senior Employee Relations Specialist",
+            "externalPath": "/job/Grand-Rapids-MI/Employee-Relations_R99",
+        }
+        responses = [
+            {"total": 1, "jobPostings": [shared]},
+            {"total": 1, "jobPostings": [shared]},
+            {"total": 1, "jobPostings": [targeted_only]},
+            {"total": 0, "jobPostings": []},
+            {"total": 0, "jobPostings": []},
+            {"total": 0, "jobPostings": []},
+            {"total": 0, "jobPostings": []},
+        ]
+        with patch("discovery.is_relevant_job", return_value=False):
+            with patch("discovery.fetch_json", side_effect=responses) as fetch:
+                jobs = discovery.fetch_workday(self.board)
+        self.assertEqual(len(jobs), 2)
+        self.assertEqual(fetch.call_count, 7)
+        self.assertEqual(
+            [call.kwargs["payload"]["searchText"] for call in fetch.call_args_list],
+            ["", "human resources", "employee relations", "talent acquisition",
+             "recruiter", "payroll", "benefits"],
+        )
+
+    def test_targeted_query_result_budget_is_bounded(self):
+        page = [self.posting(i) for i in range(20)]
+        responses = [{"total": 10000, "jobPostings": page}] * 10
+        responses += [{"total": 10000, "jobPostings": page}] * 12
+        with patch("discovery.is_relevant_job", return_value=False):
+            with patch("discovery.fetch_json", side_effect=responses) as fetch:
+                jobs = discovery.fetch_workday(self.board)
+        self.assertLessEqual(len(jobs), 440)
+        self.assertLessEqual(fetch.call_count, 22)
+
+    def test_excluded_operational_titles_override_hr_keyword(self):
+        self.assertFalse(discovery.is_relevant_job({
+            "title": "HR Warehouse Coordinator",
+            "description": "Human resources support",
+        }))
+        self.assertFalse(discovery.is_relevant_job({
+            "title": "HR Production Supervisor",
+            "description": "Human resources support",
+        }))
 
     def test_location_falls_back_to_city_state_in_external_path(self):
         page = [
@@ -126,10 +185,12 @@ class WorkdayDiscoveryTests(unittest.TestCase):
             "timeType": "Full time",
             "location": "Lansing, MI",
         }}
-        with patch("discovery.fetch_json", side_effect=[summary, detail]) as fetch:
+        with patch("discovery.fetch_json", side_effect=[
+            summary, *([{"total": 0, "jobPostings": []}] * 6), detail
+        ]) as fetch:
             jobs = discovery.fetch_workday(self.board)
-        self.assertEqual(fetch.call_count, 2)
-        self.assertIn("/wday/cxs/meijer/Meijer_Stores_Hourly/job/Michigan/HR-Generalist_R9", fetch.call_args_list[1].args[0])
+        self.assertEqual(fetch.call_count, 8)
+        self.assertIn("/wday/cxs/meijer/Meijer_Stores_Hourly/job/Michigan/HR-Generalist_R9", fetch.call_args_list[-1].args[0])
         self.assertEqual(jobs[0]["description"], "Employee relations and leave administration.")
         self.assertEqual(jobs[0]["posted_date"], "2026-11-14")
         self.assertEqual(jobs[0]["employment_type"], "Full time")

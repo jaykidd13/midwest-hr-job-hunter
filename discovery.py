@@ -17,6 +17,16 @@ MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 TIMEOUT_SECONDS = 15
 WORKDAY_PAGE_SIZE = 20
 MAX_WORKDAY_RESULTS = 200
+MAX_WORKDAY_TARGETED_RESULTS = 240
+MAX_WORKDAY_RESULTS_PER_QUERY = 40
+WORKDAY_SEARCH_TERMS = (
+    "human resources",
+    "employee relations",
+    "talent acquisition",
+    "recruiter",
+    "payroll",
+    "benefits",
+)
 MAX_WORKDAY_DETAIL_REQUESTS = 30
 
 
@@ -656,11 +666,11 @@ def is_relevant_job(job):
         r"workforce development",
     ]
 
-    if any(re.search(pattern, title) for pattern in direct_title_patterns):
-        return True
-
     if any(re.search(pattern, title) for pattern in excluded_title_patterns):
         return False
+
+    if any(re.search(pattern, title) for pattern in direct_title_patterns):
+        return True
 
     broad_title = any(term in title for term in (
         "office manager",
@@ -741,79 +751,117 @@ def _workday_location_from_path(external_path):
 
 
 def fetch_workday(board):
-    """Read a bounded number of public Workday postings using its CXS endpoint."""
+    """Read bounded general and targeted public Workday searches, deduplicated by posting path."""
     host, tenant, site, locale = _workday_config(board)
     endpoint = "https://" + host + "/wday/cxs/" + tenant + "/" + site + "/jobs"
-    jobs = []
-    total = None
+    jobs_by_path = {}
+    base_query = str(board.get("search_text") or "").strip()
+    queries = [base_query]
+    configured_terms = board.get("search_terms")
+    search_terms = (
+        [str(term).strip() for term in configured_terms if str(term).strip()]
+        if isinstance(configured_terms, list)
+        else list(WORKDAY_SEARCH_TERMS)
+    )[:len(WORKDAY_SEARCH_TERMS)]
+    queries.extend(term for term in search_terms if term.lower() != base_query.lower())
 
-    for offset in range(0, MAX_WORKDAY_RESULTS, WORKDAY_PAGE_SIZE):
-        payload = fetch_json(endpoint, payload={
-            "appliedFacets": {},
-            "limit": WORKDAY_PAGE_SIZE,
-            "offset": offset,
-            "searchText": str(board.get("search_text") or ""),
-        })
-        if not isinstance(payload, dict):
-            raise ValueError("Workday returned an invalid JSON object.")
-        page = payload.get("jobPostings")
-        if not isinstance(page, list):
-            raise ValueError("Workday response did not contain jobPostings.")
-
-        if total is None:
-            try:
-                total = max(0, int(payload.get("total", len(page))))
-            except (TypeError, ValueError, OverflowError):
-                total = len(page)
-        if not page:
+    targeted_count = 0
+    for query_index, search_text in enumerate(queries):
+        if query_index == 0:
+            query_limit = MAX_WORKDAY_RESULTS
+        else:
+            query_limit = min(
+                MAX_WORKDAY_RESULTS_PER_QUERY,
+                MAX_WORKDAY_TARGETED_RESULTS - targeted_count,
+            )
+        if query_limit <= 0:
             break
 
-        for item in page:
-            if not isinstance(item, dict):
-                continue
-            title = str(item.get("title") or "").strip()
-            external_path = str(item.get("externalPath") or "").strip()
-            parsed_path = urlparse(external_path)
-            if (
-                not title
-                or not external_path.startswith("/")
-                or parsed_path.scheme
-                or parsed_path.netloc
-                or ".." in parsed_path.path.split("/")
-            ):
-                continue
-            jobs.append({
-                "title": title,
-                "company": board["company"],
-                "location": (
-                    str(item.get("locationsText") or "").strip()
-                    or _workday_location_from_path(external_path)
-                ),
-                "salary": "",
-                "employment_type": "",
-                "source": "Workday: " + board["company"],
-                "source_type": "Direct employer API",
-                "url": "https://" + host + "/" + locale + "/" + site + external_path,
-                "description": "",
-                "posted_date": "",
-                "posted_label": str(item.get("postedOn") or ""),
-                "_workday_external_path": external_path,
+        query_total = None
+        for offset in range(0, query_limit, WORKDAY_PAGE_SIZE):
+            payload = fetch_json(endpoint, payload={
+                "appliedFacets": {},
+                "limit": WORKDAY_PAGE_SIZE,
+                "offset": offset,
+                "searchText": search_text,
             })
-        if len(page) < WORKDAY_PAGE_SIZE or (
-            total is not None and offset + WORKDAY_PAGE_SIZE >= total
-        ):
-            break
+            if not isinstance(payload, dict):
+                raise ValueError("Workday returned an invalid JSON object.")
+            page = payload.get("jobPostings")
+            if not isinstance(page, list):
+                raise ValueError("Workday response did not contain jobPostings.")
 
-    detail_requests = 0
+            if query_total is None:
+                try:
+                    query_total = max(0, int(payload.get("total", len(page))))
+                except (TypeError, ValueError, OverflowError):
+                    query_total = len(page)
+            if not page:
+                break
+
+            for item in page:
+                if not isinstance(item, dict):
+                    continue
+                title = str(item.get("title") or "").strip()
+                external_path = str(item.get("externalPath") or "").strip()
+                parsed_path = urlparse(external_path)
+                if (
+                    not title
+                    or not external_path.startswith("/")
+                    or parsed_path.scheme
+                    or parsed_path.netloc
+                    or ".." in parsed_path.path.split("/")
+                    or external_path in jobs_by_path
+                ):
+                    continue
+                jobs_by_path[external_path] = {
+                    "title": title,
+                    "company": board["company"],
+                    "location": (
+                        str(item.get("locationsText") or "").strip()
+                        or _workday_location_from_path(external_path)
+                    ),
+                    "salary": "",
+                    "employment_type": "",
+                    "source": "Workday: " + board["company"],
+                    "source_type": "Direct employer API",
+                    "url": "https://" + host + "/" + locale + "/" + site + external_path,
+                    "description": "",
+                    "posted_date": "",
+                    "posted_label": str(item.get("postedOn") or ""),
+                    "_workday_external_path": external_path,
+                }
+                if query_index > 0:
+                    targeted_count += 1
+                if query_index > 0 and targeted_count >= MAX_WORKDAY_TARGETED_RESULTS:
+                    break
+            if (
+                len(page) < WORKDAY_PAGE_SIZE
+                or (query_total is not None and offset + WORKDAY_PAGE_SIZE >= query_total)
+            ):
+                break
+
+    jobs = list(jobs_by_path.values())
+    detail_candidates = [
+        job for job in jobs
+        if job.get("_workday_external_path") and is_relevant_job(job)
+    ]
+    detail_candidates.sort(key=lambda job: _workday_detail_priority(job.get("title", "")))
+
     for job in jobs:
-        external_path = job.pop("_workday_external_path", "")
-        if not external_path or not is_relevant_job(job):
+        job.pop("_workday_external_path", None)
+
+    for job in detail_candidates[:MAX_WORKDAY_DETAIL_REQUESTS]:
+        external_path = urlparse(job["url"]).path
+        # URL path is locale/site/externalPath. Reconstruct only the validated
+        # external path so the detail request remains on the verified CXS host.
+        marker = "/" + locale + "/" + site
+        marker_index = external_path.find(marker)
+        if marker_index < 0:
             continue
-        if detail_requests >= MAX_WORKDAY_DETAIL_REQUESTS:
-            continue
-        detail_requests += 1
+        posting_path = external_path[marker_index + len(marker):]
         detail_url = (
-            "https://" + host + "/wday/cxs/" + tenant + "/" + site + external_path
+            "https://" + host + "/wday/cxs/" + tenant + "/" + site + posting_path
         )
         try:
             detail = fetch_json(detail_url)
@@ -830,6 +878,22 @@ def fetch_workday(board):
             continue
 
     return jobs
+
+
+def _workday_detail_priority(title):
+    """Prefer specific employee and HR roles when the detail-request budget is tight."""
+    value = str(title or "").lower()
+    priorities = (
+        (0, ("employee relations", "labor relations", "labour relations")),
+        (1, ("human resources", " hr ", "hr generalist", "hr business partner")),
+        (2, ("talent acquisition", "recruiter", "recruiting")),
+        (3, ("payroll", "benefits", "compensation", "hris")),
+    )
+    padded = " " + value + " "
+    for priority, terms in priorities:
+        if any(term in padded for term in terms):
+            return priority
+    return 4
 
 
 def verify_board_feed(board):
