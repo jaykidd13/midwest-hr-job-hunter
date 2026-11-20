@@ -330,5 +330,95 @@ class TermuxBridgeValidationTests(unittest.TestCase):
         self.assertEqual(len(calls), 3)
 
 
+
+class MultiProjectBridgeTests(unittest.TestCase):
+    def test_status_accepts_only_registered_project_ids(self):
+        action, args = termux_bridge.validate_request({
+            "id": "project_status", "action": "status", "args": {"project": "hr"},
+        })
+        self.assertEqual((action, args), ("status", {"project": "hr"}))
+        with self.assertRaisesRegex(ValueError, "project must be"):
+            termux_bridge.validate_request({
+                "id": "project_bad", "action": "status", "args": {"project": "other"},
+            })
+
+    def test_iptv_inspection_is_confined_to_explicit_project_root(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "app.py").write_text("app marker\\n", encoding="utf-8")
+            (root / "catalog_store.py").write_text("safe source\\n", encoding="utf-8")
+            with patch.object(termux_bridge, "IPTV_ROOT", root):
+                action, args = termux_bridge.validate_request({
+                    "id": "iptv_inspect", "action": "inspect",
+                    "args": {"project": "iptv", "path": "catalog_store.py"},
+                })
+                result = termux_bridge.execute_request({
+                    "id": "iptv_inspect", "action": "inspect",
+                    "args": args,
+                })
+        self.assertEqual(action, "inspect")
+        self.assertEqual(result["exit_code"], 0)
+        self.assertEqual(result["output"], "safe source\\n")
+
+    def test_iptv_inspection_rejects_database_and_dotfiles(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "app.py").write_text("marker", encoding="utf-8")
+            with patch.object(termux_bridge, "IPTV_ROOT", root):
+                for path in ("catalog.db", ".env", "data/private.py"):
+                    with self.subTest(path=path):
+                        with self.assertRaises(ValueError):
+                            termux_bridge.validate_request({
+                                "id": "iptv_reject", "action": "inspect",
+                                "args": {"project": "iptv", "path": path},
+                            })
+
+    def test_iptv_inspection_rejects_symlink_escape(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as outside:
+            root = Path(directory)
+            (root / "app.py").write_text("marker", encoding="utf-8")
+            outside_file = Path(outside) / "secret.py"
+            outside_file.write_text("secret", encoding="utf-8")
+            (root / "leak.py").symlink_to(outside_file)
+            with patch.object(termux_bridge, "IPTV_ROOT", root):
+                with self.assertRaisesRegex(ValueError, "Symlink inspection"):
+                    termux_bridge.validate_request({
+                        "id": "iptv_symlink", "action": "inspect",
+                        "args": {"project": "iptv", "path": "leak.py"},
+                    })
+
+    def test_project_status_uses_selected_working_directory(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "app.py").write_text("marker", encoding="utf-8")
+            calls = []
+            def fake_run(argv, **kwargs):
+                calls.append((argv, kwargs.get("cwd")))
+                return SimpleNamespace(returncode=0, stdout="ok\\n")
+            with patch.object(termux_bridge, "IPTV_ROOT", root), patch(
+                "termux_bridge.subprocess.run", side_effect=fake_run
+            ):
+                result = termux_bridge.execute_request({
+                    "id": "iptv_status", "action": "status",
+                    "args": {"project": "iptv"},
+                })
+        self.assertEqual(result["exit_code"], 0)
+        self.assertIn("PROJECT: iptv", result["output"])
+        self.assertEqual([cwd for _, cwd in calls], [root.resolve(), root.resolve()])
+
+
 if __name__ == "__main__":
     unittest.main()
