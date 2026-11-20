@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+IPTV_ROOT = Path.home() / "IPTV-Discovery"
 REPOSITORY = "jaykidd13/midwest-hr-job-hunter"
 ISSUE_NUMBER = 2
 REQUEST_MARKER = "<!-- termux-bridge-request -->"
@@ -46,6 +47,35 @@ FORBIDDEN_PARTS = {
 def run_process(argv: list[str], timeout: int = 180) -> tuple[int, str]:
     completed = subprocess.run(
         argv, cwd=ROOT, text=True, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, timeout=timeout, check=False,
+    )
+    return completed.returncode, completed.stdout
+
+
+def resolve_project_root(project: str) -> Path:
+    if project == "hr":
+        candidate = ROOT
+    elif project == "iptv":
+        candidate = IPTV_ROOT
+    else:
+        raise ValueError("project must be 'hr' or 'iptv'")
+    if candidate.is_symlink():
+        raise ValueError(f"{project} project root cannot be a symlink")
+    try:
+        resolved = candidate.resolve(strict=True)
+    except OSError as exc:
+        raise ValueError(f"{project} project root is unavailable: {exc}") from exc
+    if not resolved.is_dir():
+        raise ValueError(f"{project} project root is not a directory")
+    if project == "iptv" and not (resolved / "app.py").is_file():
+        raise ValueError("IPTV project marker app.py is missing")
+    return resolved
+
+
+def run_project_process(argv: list[str], project_root: Path,
+                        timeout: int = 180) -> tuple[int, str]:
+    completed = subprocess.run(
+        argv, cwd=project_root, text=True, stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, timeout=timeout, check=False,
     )
     return completed.returncode, completed.stdout
@@ -127,24 +157,56 @@ def validate_request(request: dict) -> tuple[str, dict]:
             raise ValueError("Test file exceeds 30000 bytes")
         compile(content, path, "exec")
         return action, {"path": path, "content": content}
-    if action in {"status", "tests"}:
+    if action == "status":
+        if set(args) - {"project"}:
+            raise ValueError("status accepts only the optional project selector")
+        if "project" in args:
+            project = args["project"]
+            if project not in {"hr", "iptv"}:
+                raise ValueError("project must be 'hr' or 'iptv'")
+            resolve_project_root(project)
+            return action, {"project": project}
+        return action, {}
+    if action == "tests":
         if args:
-            raise ValueError(f"{action} does not accept arguments")
+            raise ValueError("tests does not accept arguments and remains HR-only")
         return action, args
     if action == "inspect":
-        if set(args) - {"path", "start_line", "end_line"}:
+        if set(args) - {"path", "start_line", "end_line", "project"}:
             raise ValueError("inspect received unsupported arguments")
+        project = args.get("project", "hr")
+        if project not in {"hr", "iptv"}:
+            raise ValueError("project must be 'hr' or 'iptv'")
+        project_root = resolve_project_root(project)
         path = args.get("path")
         if not isinstance(path, str) or not path or path.startswith(("/", "\\")):
             raise ValueError("inspect requires a relative project file path")
         candidate = Path(path)
-        if any(part == ".." or part.lower() in FORBIDDEN_PARTS or part.startswith(".") for part in candidate.parts):
+        if any(
+            part in {"..", ""} or part.lower() in FORBIDDEN_PARTS
+            or part.startswith(".")
+            for part in candidate.parts
+        ):
             raise ValueError("Path is outside the inspection allowlist")
-        if not candidate.parts or candidate.parts[0] not in SAFE_INSPECT_ROOTS:
+        if candidate.suffix.lower() in {".db", ".sqlite", ".sqlite3"}:
+            raise ValueError("Database inspection is prohibited")
+        if project == "hr":
+            allowed_path = bool(candidate.parts) and candidate.parts[0] in SAFE_INSPECT_ROOTS
+        else:
+            allowed_path = (
+                (len(candidate.parts) == 1 and candidate.suffix.lower() in {".py", ".md", ".txt", ".toml", ".ini", ".cfg"})
+                or candidate.parts[0] in {"templates", "static", "tools", "tests"}
+            )
+        if not allowed_path:
             raise ValueError("Path is outside the inspection allowlist")
-        resolved = (ROOT / candidate).resolve()
-        if ROOT not in resolved.parents or not resolved.is_file():
-            raise ValueError("Requested file does not exist inside the project")
+        cursor = project_root
+        for part in candidate.parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise ValueError("Symlink inspection is prohibited")
+        resolved = (project_root / candidate).resolve()
+        if not resolved.is_relative_to(project_root) or not resolved.is_file():
+            raise ValueError("Requested file does not exist inside the selected project")
         start, end = args.get("start_line"), args.get("end_line")
         if (start is None) != (end is None):
             raise ValueError("Provide both start_line and end_line")
@@ -154,6 +216,8 @@ def validate_request(request: dict) -> tuple[str, dict]:
             if start < 1 or end < start or end - start > 499:
                 raise ValueError("Line range must be 1-500 lines")
         result = {"path": candidate.as_posix()}
+        if "project" in args:
+            result["project"] = project
         if start is not None:
             result.update({"start_line": start, "end_line": end})
         return action, result
@@ -195,9 +259,18 @@ def execute_request(request: dict) -> dict:
         reports.append(f"BATCH COMPLETE: {len(args['steps'])} steps passed.")
         return {"exit_code": 0, "output": "\n".join(reports)}
     if action == "status":
-        code, output = run_process(["git", "status", "--short", "--branch"])
-        code2, output2 = run_process(["git", "log", "-1", "--format=%h %cs %s"])
-        return {"exit_code": max(code, code2), "output": output + "\n" + output2}
+        project = args.get("project", "hr")
+        project_root = resolve_project_root(project)
+        code, output = run_project_process(
+            ["git", "status", "--short", "--branch"], project_root
+        )
+        code2, output2 = run_project_process(
+            ["git", "log", "-1", "--format=%h %cs %s"], project_root
+        )
+        return {
+            "exit_code": max(code, code2),
+            "output": f"PROJECT: {project}\\nROOT: {project_root}\\n" + output + "\n" + output2,
+        }
     if action == "tests":
         code, output = run_process(
             [sys.executable, "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"],
@@ -205,7 +278,8 @@ def execute_request(request: dict) -> dict:
         )
         return {"exit_code": code, "output": summarize_test_output(code, output)}
     if action == "inspect":
-        target = ROOT / args["path"]
+        project_root = resolve_project_root(args.get("project", "hr"))
+        target = project_root / args["path"]
         try:
             content = target.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as exc:
