@@ -261,12 +261,18 @@ def execute_request(request: dict) -> dict:
     if action == "status":
         project = args.get("project", "hr")
         project_root = resolve_project_root(project)
-        code, output = run_project_process(
-            ["git", "status", "--short", "--branch"], project_root
-        )
-        code2, output2 = run_project_process(
-            ["git", "log", "-1", "--format=%h %cs %s"], project_root
-        )
+        if project == "iptv" and not (project_root / ".git").exists():
+            return {"exit_code": 2, "output": "IPTV project is not an independent Git repository"}
+        if project == "hr":
+            code, output = run_process(["git", "status", "--short", "--branch"])
+            code2, output2 = run_process(["git", "log", "-1", "--format=%h %cs %s"])
+        else:
+            code, output = run_project_process(
+                ["git", "status", "--short", "--branch"], project_root
+            )
+            code2, output2 = run_project_process(
+                ["git", "log", "-1", "--format=%h %cs %s"], project_root
+            )
         return {
             "exit_code": max(code, code2),
             "output": f"PROJECT: {project}\\nROOT: {project_root}\\n" + output + "\n" + output2,
