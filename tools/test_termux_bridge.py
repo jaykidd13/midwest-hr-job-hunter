@@ -404,6 +404,7 @@ class MultiProjectBridgeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "app.py").write_text("marker", encoding="utf-8")
+            (root / ".git").mkdir()
             calls = []
             def fake_run(argv, **kwargs):
                 calls.append((argv, kwargs.get("cwd")))
