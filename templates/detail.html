@@ -48,6 +48,7 @@ a{color:#145da0}
       <a href="/regional-employers" class="{% if request.path.startswith('/regional-employers') %}active{% endif %}">Employer research</a>
       <a href="/hr-resources" class="{% if request.path.startswith('/hr-resources') %}active{% endif %}">HR resources</a>
        <a href="/expansion-intelligence" class="{% if request.path.startswith('/expansion-intelligence') %}active{% endif %}">Expansion intelligence</a>
+        <a href="/relocation-evidence" class="{% if request.path.startswith('/relocation-evidence') %}active{% endif %}">Relocation evidence</a>
     </div>
   </div>
 </nav>
@@ -114,6 +115,105 @@ a{color:#145da0}
 {% else %}
 <p>No AI review has been run for this listing.</p>
 {% endif %}
+</section>
+
+<section class="contract location-evidence">
+<h2>Relocation and work-authorization evidence</h2>
+<p>Unknown means the posting has not been verified. Employer-wide policies are context only. Only evidence tied to this specific posting with medium or high confidence can confirm or rule out assistance for this job. Low or unknown confidence remains on hold.</p>
+
+<div class="evidence-group">
+<h3>U.S. relocation assistance</h3>
+{% if job.relocation_scope == 'employer_policy' and job.relocation_status in ['confirmed', 'denied', 'context_only'] %}
+<p><strong>Status:</strong> Employer policy context only{% if job.relocation_status in ['confirmed', 'denied'] %} ({{ job.relocation_status|title }}){% endif %}. This does not establish assistance for this posting.</p>
+{% else %}
+<p><strong>Status:</strong> {{ (job.relocation_status or 'unknown')|replace('_', ' ')|title }}</p>
+{% endif %}
+<p><strong>Scope:</strong> {{ (job.relocation_scope or 'unknown')|replace('_', ' ')|title }} ·
+<strong>Confidence:</strong> {{ (job.relocation_evidence_confidence or 'unknown')|title }} ·
+<strong>Source published:</strong> {{ job.relocation_evidence_published_at or 'Not recorded' }} ·
+<strong>Last checked:</strong> {{ job.relocation_checked_at or 'Not checked' }}</p>
+{% if job.relocation_evidence_url %}<p><strong>Source:</strong> <a href="{{ job.relocation_evidence_url }}" target="_blank" rel="noopener noreferrer">Open evidence source</a></p>{% endif %}
+{% if job.relocation_evidence_quote %}<blockquote>{{ job.relocation_evidence_quote }}</blockquote>{% endif %}
+{% if job.relocation_notes %}<p><strong>Notes:</strong> {{ job.relocation_notes }}</p>{% endif %}
+<form method="post" action="/job/{{ job.id }}/location-evidence">
+<input type="hidden" name="evidence_type" value="relocation">
+<p><label for="relocation-status-{{ job.id }}">Status</label><br>
+<select id="relocation-status-{{ job.id }}" name="status">
+<option value="unknown" {% if (job.relocation_status or 'unknown') not in ['confirmed', 'denied', 'context_only'] %}selected{% endif %}>Unknown / needs verification</option>
+<option value="confirmed" {% if job.relocation_status == 'confirmed' and job.relocation_scope != 'employer_policy' %}selected{% endif %}>Confirmed for this specific posting</option>
+<option value="denied" {% if job.relocation_status == 'denied' and job.relocation_scope != 'employer_policy' %}selected{% endif %}>Explicitly denied for this posting</option>
+<option value="context_only" {% if job.relocation_status == 'context_only' or (job.relocation_scope == 'employer_policy' and job.relocation_status in ['confirmed', 'denied']) %}selected{% endif %}>Employer policy found (context only)</option>
+</select></p>
+<p><label for="relocation-scope-{{ job.id }}">Evidence scope</label><br>
+<select id="relocation-scope-{{ job.id }}" name="scope">
+<option value="unknown" {% if (job.relocation_scope or 'unknown') == 'unknown' %}selected{% endif %}>Unknown</option>
+<option value="job_specific" {% if job.relocation_scope == 'job_specific' %}selected{% endif %}>This specific job posting</option>
+<option value="employer_policy" {% if job.relocation_scope == 'employer_policy' %}selected{% endif %}>General employer policy</option>
+</select></p>
+<p><label for="relocation-url-{{ job.id }}">HTTPS evidence source</label><br>
+<input id="relocation-url-{{ job.id }}" name="evidence_url" type="url" value="{{ job.relocation_evidence_url or '' }}" placeholder="https://..." style="width:100%"></p>
+<p><label for="relocation-quote-{{ job.id }}">Exact supporting quotation</label><br>
+<textarea id="relocation-quote-{{ job.id }}" name="evidence_quote" rows="2" maxlength="1200" style="width:100%" placeholder="Copy the relevant sentence from the source">{{ job.relocation_evidence_quote or '' }}</textarea></p>
+<p><label for="relocation-confidence-{{ job.id }}">Evidence confidence</label><br>
+<select id="relocation-confidence-{{ job.id }}" name="evidence_confidence">
+{% for level in ['unknown', 'low', 'medium', 'high'] %}<option value="{{ level }}" {% if (job.relocation_evidence_confidence or 'unknown') == level %}selected{% endif %}>{{ level|title }}</option>{% endfor %}
+</select></p>
+<p><label for="relocation-published-{{ job.id }}">Source publication date</label><br>
+<input id="relocation-published-{{ job.id }}" name="evidence_published_at" type="date" value="{{ job.relocation_evidence_published_at or '' }}"></p>
+<p><label for="relocation-notes-{{ job.id }}">Notes</label><br>
+<textarea id="relocation-notes-{{ job.id }}" name="notes" rows="2" maxlength="4000" style="width:100%">{{ job.relocation_notes or '' }}</textarea></p>
+<p><label for="relocation-checked-{{ job.id }}">Last checked</label><br>
+<input id="relocation-checked-{{ job.id }}" name="checked_at" type="date" value="{{ job.relocation_checked_at or '' }}"></p>
+<button type="submit">Save relocation evidence</button>
+</form>
+</div>
+
+<div class="evidence-group">
+<h3>Visa / work-permit sponsorship</h3>
+{% if job.visa_sponsorship_scope == 'employer_policy' and job.visa_sponsorship_status in ['confirmed', 'denied', 'context_only'] %}
+<p><strong>Status:</strong> Employer policy context only{% if job.visa_sponsorship_status in ['confirmed', 'denied'] %} ({{ job.visa_sponsorship_status|title }}){% endif %}. This does not establish sponsorship for this posting.</p>
+{% else %}
+<p><strong>Status:</strong> {{ (job.visa_sponsorship_status or 'unknown')|replace('_', ' ')|title }}</p>
+{% endif %}
+<p><strong>Scope:</strong> {{ (job.visa_sponsorship_scope or 'unknown')|replace('_', ' ')|title }} ·
+<strong>Confidence:</strong> {{ (job.visa_evidence_confidence or 'unknown')|title }} ·
+<strong>Source published:</strong> {{ job.visa_evidence_published_at or 'Not recorded' }} ·
+<strong>Last checked:</strong> {{ job.visa_checked_at or 'Not checked' }}</p>
+{% if job.visa_evidence_url %}<p><strong>Source:</strong> <a href="{{ job.visa_evidence_url }}" target="_blank" rel="noopener noreferrer">Open evidence source</a></p>{% endif %}
+{% if job.visa_evidence_quote %}<blockquote>{{ job.visa_evidence_quote }}</blockquote>{% endif %}
+{% if job.visa_notes %}<p><strong>Notes:</strong> {{ job.visa_notes }}</p>{% endif %}
+<form method="post" action="/job/{{ job.id }}/location-evidence">
+<input type="hidden" name="evidence_type" value="visa">
+<p><label for="visa-status-{{ job.id }}">Status</label><br>
+<select id="visa-status-{{ job.id }}" name="status">
+<option value="unknown" {% if (job.visa_sponsorship_status or 'unknown') not in ['confirmed', 'denied', 'context_only'] %}selected{% endif %}>Unknown / needs verification</option>
+<option value="confirmed" {% if job.visa_sponsorship_status == 'confirmed' and job.visa_sponsorship_scope != 'employer_policy' %}selected{% endif %}>Confirmed for this specific posting</option>
+<option value="denied" {% if job.visa_sponsorship_status == 'denied' and job.visa_sponsorship_scope != 'employer_policy' %}selected{% endif %}>Explicitly denied for this posting</option>
+<option value="context_only" {% if job.visa_sponsorship_status == 'context_only' or (job.visa_sponsorship_scope == 'employer_policy' and job.visa_sponsorship_status in ['confirmed', 'denied']) %}selected{% endif %}>Employer policy found (context only)</option>
+</select></p>
+<p><label for="visa-scope-{{ job.id }}">Evidence scope</label><br>
+<select id="visa-scope-{{ job.id }}" name="scope">
+<option value="unknown" {% if (job.visa_sponsorship_scope or 'unknown') == 'unknown' %}selected{% endif %}>Unknown</option>
+<option value="job_specific" {% if job.visa_sponsorship_scope == 'job_specific' %}selected{% endif %}>This specific job posting</option>
+<option value="employer_policy" {% if job.visa_sponsorship_scope == 'employer_policy' %}selected{% endif %}>General employer policy</option>
+</select></p>
+<p><label for="visa-url-{{ job.id }}">HTTPS evidence source</label><br>
+<input id="visa-url-{{ job.id }}" name="evidence_url" type="url" value="{{ job.visa_evidence_url or '' }}" placeholder="https://..." style="width:100%"></p>
+<p><label for="visa-quote-{{ job.id }}">Exact supporting quotation</label><br>
+<textarea id="visa-quote-{{ job.id }}" name="evidence_quote" rows="2" maxlength="1200" style="width:100%" placeholder="Copy the relevant sentence from the source">{{ job.visa_evidence_quote or '' }}</textarea></p>
+<p><label for="visa-confidence-{{ job.id }}">Evidence confidence</label><br>
+<select id="visa-confidence-{{ job.id }}" name="evidence_confidence">
+{% for level in ['unknown', 'low', 'medium', 'high'] %}<option value="{{ level }}" {% if (job.visa_evidence_confidence or 'unknown') == level %}selected{% endif %}>{{ level|title }}</option>{% endfor %}
+</select></p>
+<p><label for="visa-published-{{ job.id }}">Source publication date</label><br>
+<input id="visa-published-{{ job.id }}" name="evidence_published_at" type="date" value="{{ job.visa_evidence_published_at or '' }}"></p>
+<p><label for="visa-notes-{{ job.id }}">Notes</label><br>
+<textarea id="visa-notes-{{ job.id }}" name="notes" rows="2" maxlength="4000" style="width:100%">{{ job.visa_notes or '' }}</textarea></p>
+<p><label for="visa-checked-{{ job.id }}">Last checked</label><br>
+<input id="visa-checked-{{ job.id }}" name="checked_at" type="date" value="{{ job.visa_checked_at or '' }}"></p>
+<button type="submit">Save sponsorship evidence</button>
+</form>
+</div>
 </section>
 
 <section class="contract">

@@ -44,6 +44,14 @@ FORBIDDEN_PARTS = {
 }
 
 
+def project_python() -> str:
+    """Prefer the HR project's virtual environment when available."""
+    candidate = ROOT / ".venv" / "bin" / "python"
+    if candidate.is_file() and os.access(candidate, os.X_OK):
+        return str(candidate)
+    return sys.executable
+
+
 def run_process(argv: list[str], timeout: int = 180) -> tuple[int, str]:
     completed = subprocess.run(
         argv, cwd=ROOT, text=True, stdout=subprocess.PIPE,
@@ -279,7 +287,7 @@ def execute_request(request: dict) -> dict:
         }
     if action == "tests":
         code, output = run_process(
-            [sys.executable, "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"],
+            [project_python(), "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"],
             timeout=600,
         )
         return {"exit_code": code, "output": summarize_test_output(code, output)}
@@ -345,7 +353,7 @@ def execute_request(request: dict) -> dict:
                 stream.flush()
             relative = patch_path.relative_to(ROOT).as_posix()
             code, output = run_process(
-                [sys.executable, "tools/patch_runner.py", "apply",
+                [project_python(), "tools/patch_runner.py", "apply",
                  relative, "--sha256", digest],
                 timeout=900,
             )

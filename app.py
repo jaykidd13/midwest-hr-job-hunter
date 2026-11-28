@@ -281,6 +281,20 @@ def init_db():
             ('relocation_evidence', 'TEXT'),
             ('visa_sponsorship_status', 'TEXT'),
             ('visa_evidence', 'TEXT'),
+            ('relocation_scope', 'TEXT'),
+            ('relocation_evidence_url', 'TEXT'),
+            ('relocation_notes', 'TEXT'),
+            ('relocation_checked_at', 'TEXT'),
+            ('relocation_evidence_quote', 'TEXT'),
+            ("relocation_evidence_confidence", "TEXT NOT NULL DEFAULT 'unknown'"),
+            ('relocation_evidence_published_at', 'TEXT'),
+            ('visa_sponsorship_scope', 'TEXT'),
+            ('visa_evidence_url', 'TEXT'),
+            ('visa_notes', 'TEXT'),
+            ('visa_checked_at', 'TEXT'),
+            ('visa_evidence_quote', 'TEXT'),
+            ("visa_evidence_confidence", "TEXT NOT NULL DEFAULT 'unknown'"),
+            ('visa_evidence_published_at', 'TEXT'),
             ('work_location', 'TEXT'),
             ('contract_duration_weeks', 'REAL'),
             ('weekly_hours', 'REAL'),
@@ -370,14 +384,45 @@ def blocked_source(source, url):
     ) or 'craigslist' in source_text
 
 
-def support_confirmed(status, evidence):
+def valid_evidence_url(value):
+    try:
+        parsed = urlparse(str(value or "").strip())
+        return parsed.scheme.lower() == "https" and bool(parsed.hostname)
+    except (TypeError, ValueError):
+        return False
+
+
+def support_confirmed(status, evidence_url, scope=None, confidence=None):
     affirmative = {
         "yes", "confirmed", "offered", "available",
         "explicit", "explicitly offered"
     }
+    confidence_ok = (
+        confidence is None
+        or str(confidence).strip().lower() in {"medium", "high"}
+    )
     return (
         str(status or "").strip().lower() in affirmative
-        and bool(str(evidence or "").strip())
+        and scope == "job_specific"
+        and valid_evidence_url(evidence_url)
+        and confidence_ok
+    )
+
+
+def support_denied(status, evidence_url, scope=None, confidence=None):
+    negative = {
+        "no", "denied", "not_offered", "unavailable",
+        "explicitly_denied"
+    }
+    confidence_ok = (
+        confidence is None
+        or str(confidence).strip().lower() in {"medium", "high"}
+    )
+    return (
+        str(status or "").strip().lower() in negative
+        and scope == "job_specific"
+        and valid_evidence_url(evidence_url)
+        and confidence_ok
     )
 
 
@@ -514,10 +559,20 @@ def location_priority(job):
 
     if is_international:
         if support_confirmed(
-            job.get("visa_sponsorship_status"), job.get("visa_evidence")
+            job.get("visa_sponsorship_status"),
+            job.get("visa_evidence_url"),
+            job.get("visa_sponsorship_scope"),
+            job.get("visa_evidence_confidence"),
         ):
-            return 12, "International: visa sponsorship evidenced"
-        return 13, "Exclude: visa sponsorship not verified"
+            return 12, "International: job-specific visa sponsorship evidenced"
+        if support_denied(
+            job.get("visa_sponsorship_status"),
+            job.get("visa_evidence_url"),
+            job.get("visa_sponsorship_scope"),
+            job.get("visa_evidence_confidence"),
+        ):
+            return 13, "Exclude: job-specific visa sponsorship explicitly denied"
+        return 13, "Hold: visa sponsorship unverified"
 
     is_remote = "remote" in combined or "work from home" in combined
     remote_us_terms = (
@@ -537,11 +592,21 @@ def location_priority(job):
         return 13, "Hold: confirm U.S. remote-work eligibility"
 
     if support_confirmed(
-        job.get("relocation_status"), job.get("relocation_evidence")
+        job.get("relocation_status"),
+        job.get("relocation_evidence_url"),
+        job.get("relocation_scope"),
+        job.get("relocation_evidence_confidence"),
     ):
-        return 11, "U.S. relocation: assistance evidenced"
+        return 11, "U.S. relocation: job-specific assistance evidenced"
+    if support_denied(
+        job.get("relocation_status"),
+        job.get("relocation_evidence_url"),
+        job.get("relocation_scope"),
+        job.get("relocation_evidence_confidence"),
+    ):
+        return 13, "Exclude: job-specific relocation assistance explicitly denied"
 
-    return 13, "Exclude: relocation assistance not verified"
+    return 13, "Hold: relocation assistance unverified"
 
 
 def _posting_now(now=None):
@@ -2962,6 +3027,108 @@ def detail(job_id):
     )
 
 
+@app.route('/job/<int:job_id>/location-evidence', methods=['POST'])
+def update_location_evidence(job_id):
+    evidence_type = request.form.get("evidence_type", "").strip()
+    definitions = {
+        "relocation": {
+            "status": "relocation_status",
+            "scope": "relocation_scope",
+            "url": "relocation_evidence_url",
+            "notes": "relocation_notes",
+            "checked": "relocation_checked_at",
+            "quote": "relocation_evidence_quote",
+            "confidence": "relocation_evidence_confidence",
+            "published": "relocation_evidence_published_at",
+        },
+        "visa": {
+            "status": "visa_sponsorship_status",
+            "scope": "visa_sponsorship_scope",
+            "url": "visa_evidence_url",
+            "notes": "visa_notes",
+            "checked": "visa_checked_at",
+            "quote": "visa_evidence_quote",
+            "confidence": "visa_evidence_confidence",
+            "published": "visa_evidence_published_at",
+        },
+    }
+    fields = definitions.get(evidence_type)
+    if fields is None:
+        return "Invalid evidence type.", 400
+
+    status = request.form.get("status", "unknown").strip().lower()
+    scope = request.form.get("scope", "unknown").strip().lower()
+    evidence_url = request.form.get("evidence_url", "").strip()
+    notes = request.form.get("notes", "").strip()
+    checked_at = request.form.get("checked_at", "").strip()
+    evidence_quote = request.form.get("evidence_quote", "").strip()
+    confidence = request.form.get("evidence_confidence", "unknown").strip().lower()
+    published_at = request.form.get("evidence_published_at", "").strip()
+
+    if status not in {"confirmed", "denied", "unknown", "context_only"}:
+        return "Invalid evidence status.", 400
+    if scope not in {"job_specific", "employer_policy", "unknown"}:
+        return "Invalid evidence scope.", 400
+    if confidence not in {"unknown", "low", "medium", "high"}:
+        return "Invalid evidence confidence.", 400
+    if len(notes) > 4000:
+        return "Evidence notes must be 4,000 characters or fewer.", 400
+    if len(evidence_quote) > 1200:
+        return "Evidence quotation must be 1,200 characters or fewer.", 400
+    if checked_at:
+        try:
+            if date.fromisoformat(checked_at).isoformat() != checked_at:
+                raise ValueError
+        except ValueError:
+            return "Last-checked date must be a valid YYYY-MM-DD date.", 400
+    else:
+        checked_at = date.today().isoformat()
+    if published_at:
+        try:
+            if date.fromisoformat(published_at).isoformat() != published_at:
+                raise ValueError
+        except ValueError:
+            return "Evidence publication date must be a valid YYYY-MM-DD date.", 400
+    else:
+        published_at = None
+
+    if status in {"confirmed", "denied"}:
+        if scope != "job_specific":
+            return "Only posting-specific evidence can confirm or deny assistance for this job.", 400
+        if not valid_evidence_url(evidence_url):
+            return "Confirmed or denied evidence requires a valid HTTPS source URL.", 400
+    elif status == "context_only":
+        if scope != "employer_policy":
+            return "Context-only evidence must use employer-policy scope.", 400
+        if not valid_evidence_url(evidence_url):
+            return "Context-only evidence requires a valid HTTPS source URL.", 400
+    elif evidence_url and not valid_evidence_url(evidence_url):
+        return "Evidence source must be a valid HTTPS URL.", 400
+
+    with db() as c:
+        cursor = c.execute(
+            f"""UPDATE jobs SET
+                {fields['status']}=?,
+                {fields['scope']}=?,
+                {fields['url']}=?,
+                {fields['notes']}=?,
+                {fields['checked']}=?,
+                {fields['quote']}=?,
+                {fields['confidence']}=?,
+                {fields['published']}=?
+                WHERE id=?""",
+            (
+                status, scope, evidence_url or None, notes or None,
+                checked_at, evidence_quote or None, confidence,
+                published_at, job_id,
+            ),
+        )
+        if cursor.rowcount == 0:
+            return "Job not found.", 404
+
+    flash("Location and work-authorization evidence saved.")
+    return redirect(url_for("detail", job_id=job_id))
+
 
 @app.route('/export.csv')
 def export_csv():
@@ -3442,6 +3609,149 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f4f8;padding:12px;
 </body>
 </html>"""
     return Response(page, mimetype="text/html")
+
+
+@app.route("/relocation-evidence")
+def relocation_evidence_queue():
+    """Prioritize out-of-region U.S. jobs that still need reliable relocation evidence."""
+    query = request.args.get("q", "").strip()[:120]
+    with db() as connection:
+        rows = connection.execute(
+            """SELECT id, title, company, location, salary, score, decision,
+                      relocation_status, relocation_scope, relocation_evidence_url,
+                      relocation_evidence_confidence, relocation_evidence_published_at,
+                      relocation_checked_at
+               FROM jobs
+               WHERE COALESCE(decision, '') != 'reject'"""
+        ).fetchall()
+
+    queue = []
+    for row in rows:
+        job = dict(row)
+        _, location_label = location_priority(job)
+        if location_label != "Hold: relocation assistance unverified":
+            continue
+        if query:
+            searchable = " ".join(
+                str(job.get(field) or "")
+                for field in ("title", "company", "location")
+            ).casefold()
+            if query.casefold() not in searchable:
+                continue
+        job["location_label"] = location_label
+        job["relocation_status_label"] = str(
+            job.get("relocation_status") or "unknown"
+        ).replace("_", " ").title()
+        job["evidence_confidence_label"] = str(
+            job.get("relocation_evidence_confidence") or "unknown"
+        ).title()
+        queue.append(job)
+
+    queue.sort(
+        key=lambda job: (
+            -(int(job.get("score") or 0)),
+            str(job.get("company") or "").casefold(),
+            str(job.get("title") or "").casefold(),
+        )
+    )
+    stats = {
+        "total": len(queue),
+        "employer_policy": sum(
+            job.get("relocation_scope") == "employer_policy" for job in queue
+        ),
+        "evidence_recorded": sum(
+            bool(job.get("relocation_evidence_url")) for job in queue
+        ),
+        "low_confidence": sum(
+            job.get("relocation_evidence_confidence") in {"low", "unknown", None, ""}
+            for job in queue
+        ),
+    }
+    page = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relocation Evidence Queue | Midwest HR Job Hunter</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+<style>
+body{font:16px Arial,sans-serif;max-width:1100px;margin:20px auto;padding:0 14px;color:#222}
+main{padding-bottom:36px}
+h1{margin-bottom:6px}
+.muted{color:#626d78}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+.stat{border:1px solid #d9e0e7;border-radius:9px;padding:12px;min-width:130px}
+.stat b{display:block;font-size:23px}
+.queue-search{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.queue-search input{flex:1;min-width:190px;padding:10px}
+.queue-item{border:1px solid #d9e0e7;border-radius:10px;padding:14px;margin:12px 0;background:#fff}
+.queue-item h2{font-size:19px;margin:0 0 5px}
+.queue-meta{color:#596675;margin:5px 0 12px}
+.queue-tags{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
+.queue-tag{background:#eef2f6;border-radius:20px;padding:4px 9px;font-size:13px}
+.queue-actions{margin-top:12px}
+.queue-actions a{font-weight:600}
+.empty{border:1px dashed #b8c4d0;border-radius:10px;padding:22px;margin-top:18px}
+@media(max-width:560px){.stat{flex:1 1 40%}.queue-item{padding:12px}}
+</style>
+</head>
+<body>
+<nav class="app-nav" aria-label="Main navigation">
+  <div class="app-nav-inner">
+    <a class="app-brand" href="/">Midwest HR Job Hunter</a>
+    <div class="app-nav-links">
+      <a href="/">Dashboard</a>
+      <a href="/regional-employers">Employer research</a>
+      <a href="/hr-resources">HR resources</a>
+      <a href="/expansion-intelligence">Expansion intelligence</a>
+      <a href="/relocation-evidence" class="active">Relocation evidence</a>
+      <a href="/resumes">Resume library</a>
+    </div>
+  </div>
+</nav>
+<main>
+<h1>Relocation evidence queue</h1>
+<p class="muted">Out-of-region U.S. roles that are otherwise still in consideration, but lack reliable job-specific relocation evidence. Employer-wide policies and low-confidence findings remain on hold.</p>
+<div class="stats">
+  <div class="stat"><b>{{ stats.total }}</b>Needs review</div>
+  <div class="stat"><b>{{ stats.employer_policy }}</b>Employer policy only</div>
+  <div class="stat"><b>{{ stats.evidence_recorded }}</b>Source recorded</div>
+  <div class="stat"><b>{{ stats.low_confidence }}</b>Low / unknown confidence</div>
+</div>
+<form class="queue-search" method="get" action="/relocation-evidence">
+  <input type="search" name="q" value="{{ query }}" placeholder="Search title, employer, or location">
+  <button type="submit">Search queue</button>
+  {% if query %}<a href="/relocation-evidence">Clear</a>{% endif %}
+</form>
+{% for job in jobs %}
+<article class="queue-item">
+  <h2>{{ job.title or 'Untitled role' }}</h2>
+  <p class="queue-meta">{{ job.company or 'Employer not recorded' }} · {{ job.location or 'Location not recorded' }}</p>
+  <div class="queue-tags">
+    <span class="queue-tag">Match score {{ job.score or 0 }}/100</span>
+    <span class="queue-tag">{{ job.relocation_status_label }}</span>
+    <span class="queue-tag">{{ (job.relocation_scope or 'unknown')|replace('_', ' ')|title }}</span>
+    <span class="queue-tag">{{ job.evidence_confidence_label }} confidence</span>
+  </div>
+  <p><strong>Compensation:</strong> {{ job.salary or 'Not disclosed' }}</p>
+  {% if job.relocation_evidence_url %}
+  <p><strong>Current source:</strong> <a href="{{ job.relocation_evidence_url }}" target="_blank" rel="noopener noreferrer">Open evidence</a></p>
+  {% endif %}
+  <p class="muted">Last checked: {{ job.relocation_checked_at or 'Not checked' }} · Source published: {{ job.relocation_evidence_published_at or 'Not recorded' }}</p>
+  <div class="queue-actions"><a href="{{ url_for('detail', job_id=job.id) }}">Review relocation evidence for this job</a></div>
+</article>
+{% else %}
+<div class="empty">
+  <strong>No jobs currently need relocation review.</strong>
+  <p class="muted">The queue excludes rejected jobs, preferred-region roles, remote roles, international sponsorship checks, and jobs with sufficiently supported posting-specific relocation evidence.</p>
+</div>
+{% endfor %}
+</main>
+</body>
+</html>"""
+    return render_template_string(
+        page, jobs=queue, query=query, stats=stats
+    )
 
 
 EXPANSION_STAGES = (

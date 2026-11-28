@@ -33,7 +33,7 @@ class TermuxBridgeValidationTests(unittest.TestCase):
         )
 
     def test_rejects_arguments_for_status(self):
-        with self.assertRaisesRegex(ValueError, "does not accept arguments"):
+        with self.assertRaisesRegex(ValueError, "status accepts only the optional project selector"):
             termux_bridge.validate_request({"id": "x1", "action": "status", "args": {"cmd": "whoami"}})
 
     def test_allows_inspection_of_project_source(self):
