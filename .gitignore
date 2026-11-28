@@ -54,3 +54,7 @@ tools/patches/
 # Historical backups and bundles
 *.before-*
 *.bundle
+
+# Historical backups and bundles
+*.before-*
+*.bundle
