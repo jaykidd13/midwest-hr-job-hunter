@@ -1,6 +1,9 @@
 import unittest
 from unittest.mock import patch
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
 import git_recovery_agent
 
 
