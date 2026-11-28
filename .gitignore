@@ -58,3 +58,10 @@ tools/patches/
 # Historical backups and bundles
 *.before-*
 *.bundle
+
+# Temporary and pre-migration artifacts
+.bridge-update/
+app.py.pre-*
+requirements.txt.pre-*
+"l -- tatus --short"
+"tatus --short"
