@@ -50,3 +50,7 @@ claude_qualification_audit/
 tools/patch_journal/
 tools/patches/
 *.audit-backup
+
+# Historical backups and bundles
+*.before-*
+*.bundle
