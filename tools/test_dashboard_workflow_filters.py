@@ -66,7 +66,7 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_dashboard_filters_are_progressively_disclosed_and_search_stays_primary(self):
-        response = self.client.get("/")
+        response = self.client.get("/?queue=all")
         self.assertEqual(response.status_code, 200)
         page = response.get_data(as_text=True)
         self.assertIn('<details class="dashboard-filter-panel">', page)
