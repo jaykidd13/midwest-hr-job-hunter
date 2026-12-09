@@ -70,19 +70,20 @@ class ATSAdapterTests(unittest.TestCase):
                 '<div class="col-xs-12 description">People operations</div>'
                 '</div></li>'
             )
-        page0 = "".join(card(i, "HR Generalist") for i in range(1, 51))
-        page1 = card(51, "HR Business Partner")
-        with patch("ats_adapters._fetch_icims_page", side_effect=[page0, page1]) as fetch:
+        # iCIMS page sizes vary by tenant; a short page can still have a next page.
+        page0 = "".join(card(i, "HR Generalist") for i in range(1, 26))
+        page1 = card(26, "HR Business Partner")
+        with patch("ats_adapters._fetch_icims_page", side_effect=[page0, page1, ""]) as fetch:
             jobs = fetch_icims(
                 {"company": "Shambaugh & Son", "base_url": "https://careers-emcorgroup.icims.com"},
                 clean_html, normalize_date
             )
-        self.assertEqual(fetch.call_count, 2)
-        self.assertEqual(len(jobs), 51)
+        self.assertEqual(fetch.call_count, 3)
+        self.assertEqual(len(jobs), 26)
         self.assertEqual(jobs[0]["location"], "US-MI-Lansing")
         self.assertEqual(
             jobs[-1]["url"],
-            "https://careers-emcorgroup.icims.com/jobs/51/hr-generalist/job?in_iframe=1"
+            "https://careers-emcorgroup.icims.com/jobs/26/hr-generalist/job?in_iframe=1"
         )
         self.assertEqual(jobs[-1]["salary"], "")
         self.assertEqual(jobs[-1]["posted_date"], "")
