@@ -1,9 +1,12 @@
 """Bounded, read-only adapters for public Pinpoint and iCIMS employer boards."""
 import html
 import re
-from datetime import datetime
+import time
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from urllib.parse import urlencode, urljoin, urlparse
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 
 MAX_ICIMS_PAGES = 20
 MAX_ICIMS_RESPONSE_BYTES = 5 * 1024 * 1024
@@ -116,15 +119,40 @@ def _fetch_icims_page(url):
         "User-Agent": "Midwest-HR-Job-Hunter/1.0",
         "Accept": "text/html",
     })
-    with urlopen(request, timeout=ICIMS_TIMEOUT_SECONDS) as response:
-        content_type = str(response.headers.get("Content-Type") or "").lower()
-        raw = response.read(MAX_ICIMS_RESPONSE_BYTES + 1)
-    if len(raw) > MAX_ICIMS_RESPONSE_BYTES:
-        raise ValueError("iCIMS response exceeded the 5 MB safety limit.")
-    if "html" not in content_type:
-        raise ValueError("iCIMS listing response was not HTML.")
-    return raw.decode("utf-8", errors="replace")
-
+    retryable = {408, 425, 429, 500, 502, 503, 504}
+    for attempt in range(3):
+        try:
+            with urlopen(request, timeout=ICIMS_TIMEOUT_SECONDS) as response:
+                content_type = str(response.headers.get("Content-Type") or "").lower()
+                raw = response.read(MAX_ICIMS_RESPONSE_BYTES + 1)
+            if len(raw) > MAX_ICIMS_RESPONSE_BYTES:
+                raise ValueError("iCIMS response exceeded the 5 MB safety limit.")
+            if "html" not in content_type:
+                raise ValueError("iCIMS listing response was not HTML.")
+            return raw.decode("utf-8", errors="replace")
+        except HTTPError as exc:
+            if exc.code not in retryable or attempt == 2:
+                raise
+            delay = min(0.75 * (2 ** attempt), 8.0)
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            if retry_after:
+                try:
+                    delay = max(0.0, float(retry_after))
+                except (TypeError, ValueError):
+                    try:
+                        retry_date = parsedate_to_datetime(retry_after)
+                        if retry_date.tzinfo is None:
+                            retry_date = retry_date.replace(tzinfo=timezone.utc)
+                        delay = max(0.0, (retry_date - datetime.now(timezone.utc)).total_seconds())
+                    except (TypeError, ValueError, OverflowError):
+                        pass
+            exc.close()
+            time.sleep(min(delay, 15.0))
+        except (URLError, TimeoutError, ConnectionError, OSError):
+            if attempt == 2:
+                raise
+            time.sleep(min(0.75 * (2 ** attempt), 8.0))
+    raise RuntimeError("iCIMS request exhausted its retry attempts.")
 
 def _icims_date(value, normalize_date):
     value = str(value or "").strip()
