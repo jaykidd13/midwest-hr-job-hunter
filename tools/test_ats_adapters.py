@@ -1,4 +1,6 @@
+import io
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 from ats_adapters import fetch_icims, fetch_pinpoint
@@ -118,6 +120,38 @@ class ATSAdapterTests(unittest.TestCase):
             })
         self.assertEqual(len(jobs), 1)
         self.assertEqual(jobs[0]["company"], "Shambaugh & Son")
+
+
+    def test_icims_retries_rate_limit_and_honors_retry_after(self):
+        from ats_adapters import _fetch_icims_page
+        throttled = HTTPError(
+            "https://careers-example.icims.com/jobs/search",
+            429, "rate limited", {"Retry-After": "0"}, None
+        )
+
+        class Response(io.BytesIO):
+            headers = {"Content-Type": "text/html; charset=utf-8"}
+
+        with patch("ats_adapters.urlopen", side_effect=[throttled, Response(b"<html>ok</html>")]) as request:
+            with patch("ats_adapters.time.sleep") as sleep:
+                result = _fetch_icims_page("https://careers-example.icims.com/jobs/search")
+        self.assertEqual(result, "<html>ok</html>")
+        self.assertEqual(request.call_count, 2)
+        sleep.assert_called_once_with(0.0)
+
+    def test_pinpoint_rejects_malformed_payload_and_accepts_empty_board(self):
+        with self.assertRaises(ValueError):
+            fetch_pinpoint(
+                {"company": "Franklin Electric", "token": "franklin-electric"},
+                lambda url: {"unexpected": []}, clean_html, normalize_date
+            )
+        self.assertEqual(
+            fetch_pinpoint(
+                {"company": "Franklin Electric", "token": "franklin-electric"},
+                lambda url: {"data": []}, clean_html, normalize_date
+            ),
+            []
+        )
 
 
 if __name__ == "__main__":
