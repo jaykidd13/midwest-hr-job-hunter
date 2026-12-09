@@ -423,3 +423,45 @@ class MultiProjectBridgeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IncrementalInboxPollingTests(unittest.TestCase):
+    def test_fetch_comments_stops_at_processed_checkpoint(self):
+        from unittest.mock import patch
+        import json
+        newest = [
+            {"id": 103, "body": "newest"},
+            {"id": 102, "body": "new"},
+            {"id": 101, "body": "checkpoint"},
+        ]
+        with patch.object(termux_bridge, "gh_api", return_value=json.dumps(newest)) as api:
+            comments = termux_bridge.fetch_comments({101})
+        self.assertEqual([item["id"] for item in comments], [102, 103])
+        self.assertEqual(api.call_count, 1)
+        self.assertIn("direction=desc", api.call_args.args[0])
+
+    def test_fetch_comments_paginates_only_until_checkpoint(self):
+        from unittest.mock import patch
+        import json
+        page_one = [{"id": 300 - index, "body": "new"} for index in range(100)]
+        page_two = [{"id": 200, "body": "checkpoint"}]
+        with patch.object(
+            termux_bridge, "gh_api",
+            side_effect=[json.dumps(page_one), json.dumps(page_two)]
+        ) as api:
+            comments = termux_bridge.fetch_comments({200})
+        self.assertEqual(len(comments), 100)
+        self.assertEqual(comments[0]["id"], 201)
+        self.assertEqual(comments[-1]["id"], 300)
+        self.assertEqual(api.call_count, 2)
+
+    def test_fetch_comments_returns_empty_when_latest_comment_is_processed(self):
+        from unittest.mock import patch
+        import json
+        with patch.object(
+            termux_bridge, "gh_api",
+            return_value=json.dumps([{"id": 500, "body": "already handled"}])
+        ) as api:
+            comments = termux_bridge.fetch_comments({500})
+        self.assertEqual(comments, [])
+        self.assertEqual(api.call_count, 1)
