@@ -1,0 +1,203 @@
+"""Bounded, read-only adapters for public Pinpoint and iCIMS employer boards.
+
+No board is activated here. Configuration and activation remain separate decisions.
+"""
+import html
+import json
+import re
+from datetime import datetime
+from urllib.parse import urlencode, urljoin, urlparse
+from urllib.request import Request, urlopen
+
+MAX_ICIMS_PAGES = 20
+MAX_ICIMS_RESPONSE_BYTES = 5 * 1024 * 1024
+ICIMS_TIMEOUT_SECONDS = 15
+
+
+def _text(value):
+    value = html.unescape(str(value or ""))
+    value = re.sub(r"(?is)<(script|style).*?>.*?</\\1>", " ", value)
+    value = re.sub(r"(?s)<[^>]+>", " ", value)
+    return re.sub(r"\\s+", " ", value).strip()
+
+
+def _salary_text(item):
+    if item.get("compensation_visible") is not True:
+        return ""
+    low = item.get("compensation_minimum")
+    high = item.get("compensation_maximum")
+    currency = str(item.get("compensation_currency") or "").strip()
+    frequency = str(item.get("compensation_frequency") or "").strip()
+    if low is None and high is None:
+        return ""
+    values = []
+    for value in (low, high):
+        if value is None:
+            values.append("")
+        else:
+            try:
+                values.append(f"{float(value):,.0f}")
+            except (TypeError, ValueError, OverflowError):
+                return ""
+    if low is not None and high is not None:
+        amount = values[0] if low == high else values[0] + "-" + values[1]
+    else:
+        amount = values[0] or values[1]
+    suffix = " ".join(x for x in (currency, frequency) if x)
+    return (amount + " " + suffix).strip()
+
+
+def fetch_pinpoint(board, fetch_json, clean_html, normalize_date):
+    """Read the tenant's public postings.json feed; hidden pay stays hidden."""
+    tenant = str(board.get("token") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9-]+", tenant):
+        raise ValueError("Invalid Pinpoint tenant identifier.")
+    endpoint = "https://" + tenant + ".pinpointhq.com/postings.json"
+    payload = fetch_json(endpoint)
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+        raise ValueError("Pinpoint response did not contain a data list.")
+
+    jobs = []
+    seen = set()
+    for item in payload["data"]:
+        if not isinstance(item, dict):
+            continue
+        posting_id = str(item.get("id") or "").strip()
+        title = str(item.get("title") or "").strip()
+        url = str(item.get("url") or "").strip()
+        if not posting_id or not title or not url:
+            continue
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or parsed.hostname != tenant + ".pinpointhq.com":
+            continue
+        if posting_id in seen:
+            continue
+        seen.add(posting_id)
+
+        location_data = item.get("location") or {}
+        if isinstance(location_data, dict):
+            location = str(location_data.get("name") or "").strip()
+            if not location:
+                location = ", ".join(
+                    str(location_data.get(key) or "").strip()
+                    for key in ("city", "province", "country")
+                    if location_data.get(key)
+                )
+        else:
+            location = str(location_data or "").strip()
+
+        description_parts = []
+        for key, header_key in (
+            ("description", None),
+            ("key_responsibilities", "key_responsibilities_header"),
+            ("skills_knowledge_expertise", "skills_knowledge_expertise_header"),
+            ("benefits", "benefits_header"),
+        ):
+            body = str(item.get(key) or "").strip()
+            heading = str(item.get(header_key) or "").strip() if header_key else ""
+            if heading:
+                description_parts.append(heading)
+            if body:
+                description_parts.append(body)
+
+        jobs.append({
+            "title": title,
+            "company": board["company"],
+            "location": location,
+            "salary": _salary_text(item),
+            "employment_type": str(item.get("employment_type_text") or item.get("employment_type") or ""),
+            "source": "Pinpoint: " + board["company"],
+            "source_type": "Direct employer API",
+            "url": url,
+            "description": clean_html("\\n\\n".join(description_parts)),
+            "posted_date": normalize_date(item.get("first_published_at") or item.get("published_at")),
+        })
+    return jobs
+
+
+def _fetch_icims_page(url):
+    request = Request(url, headers={
+        "User-Agent": "Midwest-HR-Job-Hunter/1.0",
+        "Accept": "text/html",
+    })
+    with urlopen(request, timeout=ICIMS_TIMEOUT_SECONDS) as response:
+        content_type = str(response.headers.get("Content-Type") or "").lower()
+        raw = response.read(MAX_ICIMS_RESPONSE_BYTES + 1)
+    if len(raw) > MAX_ICIMS_RESPONSE_BYTES:
+        raise ValueError("iCIMS response exceeded the 5 MB safety limit.")
+    if "html" not in content_type:
+        raise ValueError("iCIMS listing response was not HTML.")
+    return raw.decode("utf-8", errors="replace")
+
+
+def fetch_icims(board, clean_html, normalize_date):
+    """Read public iCIMS listing pages only; no per-job detail fan-out."""
+    base = str(board.get("base_url") or board.get("token") or "").strip().rstrip("/")
+    if not base.startswith("https://"):
+        base = "https://" + base
+    parsed = urlparse(base)
+    if parsed.scheme != "https" or not parsed.hostname or not parsed.hostname.endswith(".icims.com"):
+        raise ValueError("iCIMS base_url must be an HTTPS *.icims.com host.")
+    base = "https://" + parsed.netloc
+
+    jobs = []
+    seen = set()
+    for page in range(MAX_ICIMS_PAGES):
+        query = urlencode({"ss": "1", "pr": page, "in_iframe": "1"})
+        page_url = base + "/jobs/search?" + query
+        document = _fetch_icims_page(page_url)
+        cards = re.findall(
+            r'<li\\b[^>]*class=["\\'][^"\\']*iCIMS_JobCardItem[^"\\']*["\\'][^>]*>(.*?)</li>',
+            document, flags=re.I | re.S
+        )
+        page_new = 0
+        for card in cards:
+            anchor = re.search(
+                r'<a\\b[^>]*href=["\\']([^"\\']*/jobs/(\\d+)/[^"\\']*/job[^"\\']*)["\\'][^>]*>(.*?)</a>',
+                card, flags=re.I | re.S
+            )
+            if not anchor:
+                continue
+            posting_id = anchor.group(2).strip()
+            title_match = re.search(r"<h[1-6]\\b[^>]*>(.*?)</h[1-6]>", anchor.group(3), flags=re.I | re.S)
+            title = _text(title_match.group(1)) if title_match else ""
+            if not posting_id or not title or posting_id in seen:
+                continue
+            posting_url = urljoin(base, html.unescape(anchor.group(1)))
+            if urlparse(posting_url).hostname != parsed.hostname:
+                continue
+            seen.add(posting_id)
+            page_new += 1
+
+            location_match = re.search(
+                r'<span[^>]*class=["\\'][^"\\']*sr-only[^"\\']*field-label[^"\\']*["\\'][^>]*>\\s*Job Locations\\s*</span>\\s*<span[^>]*>(.*?)</span>',
+                card, flags=re.I | re.S
+            )
+            location = _text(location_match.group(1)) if location_match else ""
+            date_match = re.search(r'<span[^>]+title=["\\'](\\d{1,2}/\\d{1,2}/\\d{4}[^"\\']*)["\\']', card, flags=re.I)
+            posted = normalize_date(date_match.group(1)) if date_match else ""
+
+            desc_match = re.search(
+                r'<div[^>]*class=["\\'][^"\\']*description[^"\\']*["\\'][^>]*>(.*?)</div>',
+                card, flags=re.I | re.S
+            )
+            description = clean_html(desc_match.group(1)) if desc_match else ""
+            jobs.append({
+                "title": title,
+                "company": board["company"],
+                "location": location,
+                "salary": "",
+                "employment_type": "",
+                "source": "iCIMS: " + board["company"],
+                "source_type": "Direct employer careers page",
+                "url": posting_url,
+                "description": description,
+                "posted_date": posted,
+            })
+
+        if not cards or page_new == 0 or len(cards) < 50:
+            return jobs
+
+    raise ValueError(
+        "iCIMS pagination reached the 20-page safety limit; refusing partial results."
+    )
