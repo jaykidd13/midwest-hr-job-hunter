@@ -1,0 +1,97 @@
+import unittest
+from unittest.mock import patch
+
+from ats_adapters import fetch_icims, fetch_pinpoint
+from discovery import clean_html, normalize_date
+
+
+class ATSAdapterTests(unittest.TestCase):
+    def test_pinpoint_maps_public_postings_and_hides_invisible_compensation(self):
+        payload = {"data": [
+            {
+                "id": 123, "title": "HR Generalist",
+                "url": "https://franklin-electric.pinpointhq.com/en/postings/abc",
+                "location": {"name": "Lansing, MI"},
+                "compensation_visible": False,
+                "compensation_minimum": 90000, "compensation_maximum": 110000,
+                "employment_type_text": "Full-time",
+                "description": "<p>Employee relations</p>",
+                "first_published_at": "2026-12-01T12:00:00Z",
+            },
+            {
+                "id": 123, "title": "Duplicate",
+                "url": "https://franklin-electric.pinpointhq.com/en/postings/abc",
+            },
+            {
+                "id": 124, "title": "Wrong tenant",
+                "url": "https://other.pinpointhq.com/en/postings/def",
+            },
+        ]}
+        with patch("discovery.fetch_json", return_value=payload) as fetch:
+            jobs = fetch_pinpoint(
+                {"company": "Franklin Electric", "token": "franklin-electric"},
+                fetch, clean_html, normalize_date
+            )
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["title"], "HR Generalist")
+        self.assertEqual(jobs[0]["salary"], "")
+        self.assertEqual(jobs[0]["location"], "Lansing, MI")
+        self.assertEqual(jobs[0]["posted_date"], "2026-12-01")
+        self.assertEqual(jobs[0]["url"], payload["data"][0]["url"])
+
+    def test_pinpoint_only_exposes_explicitly_visible_compensation(self):
+        item = {
+            "id": 1, "title": "HRBP",
+            "url": "https://franklin-electric.pinpointhq.com/en/postings/1",
+            "compensation_visible": True,
+            "compensation_minimum": 70000,
+            "compensation_maximum": 90000,
+            "compensation_currency": "USD",
+            "compensation_frequency": "yearly",
+        }
+        with patch("discovery.fetch_json", return_value={"data": [item]}):
+            jobs = fetch_pinpoint(
+                {"company": "Franklin Electric", "token": "franklin-electric"},
+                lambda url: {"data": [item]}, clean_html, normalize_date
+            )
+        self.assertEqual(jobs[0]["salary"], "70,000-90,000 USD yearly")
+
+    def test_icims_parses_listing_and_paginates_until_short_page(self):
+        def card(job_id, title):
+            return (
+                '<li class="iCIMS_JobCardItem"><div>'
+                '<span class="sr-only field-label">Job Locations</span>'
+                '<span>US-MI-Lansing</span>'
+                f'<a href="/jobs/{job_id}/hr-generalist/job?in_iframe=1" class="iCIMS_Anchor">'
+                f'<h3>{title}</h3></a>'
+                '<div class="col-xs-12 description">People operations</div>'
+                '</div></li>'
+            )
+        page0 = "".join(card(i, "HR Generalist") for i in range(1, 51))
+        page1 = card(51, "HR Business Partner")
+        with patch("ats_adapters._fetch_icims_page", side_effect=[page0, page1]) as fetch:
+            jobs = fetch_icims(
+                {"company": "Shambaugh & Son", "base_url": "https://careers-emcorgroup.icims.com"},
+                clean_html, normalize_date
+            )
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(len(jobs), 51)
+        self.assertEqual(jobs[0]["location"], "US-MI-Lansing")
+        self.assertEqual(
+            jobs[-1]["url"],
+            "https://careers-emcorgroup.icims.com/jobs/51/hr-generalist/job?in_iframe=1"
+        )
+        self.assertEqual(jobs[-1]["salary"], "")
+        self.assertEqual(jobs[-1]["posted_date"], "")
+
+    def test_icims_rejects_non_icims_host(self):
+        with self.assertRaises(ValueError):
+            fetch_icims(
+                {"company": "Bad", "base_url": "https://example.com"},
+                clean_html, normalize_date
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
