@@ -964,6 +964,26 @@ def verify_board_feed(board):
                 "message": str(exc)[:300]
             }
 
+    if platform in ("pinpoint", "icims"):
+        try:
+            jobs = fetch_board(board)
+            return {
+                "verified": True,
+                "platform": platform,
+                "token": token,
+                "listing_count": len(jobs),
+                "sample_count": min(len(jobs), 50),
+                "message": "Public feed verified."
+                if jobs else "Public feed verified, but currently reports zero listings."
+            }
+        except Exception as exc:
+            return {
+                "verified": False,
+                "platform": platform,
+                "token": token,
+                "message": str(exc)[:300]
+            }
+
     supported = {
         "greenhouse": (
             "https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=false",
@@ -1080,8 +1100,14 @@ def fetch_board(board):
     if platform == "phenom":
         return fetch_phenom(board)
 
+    if platform in ("pinpoint", "icims"):
+        from ats_adapters import fetch_icims, fetch_pinpoint
+        if platform == "pinpoint":
+            return fetch_pinpoint(board, fetch_json, clean_html, normalize_date)
+        return fetch_icims(board, clean_html, normalize_date)
+
     raise ValueError(
-        "Platform must be greenhouse, lever, ashby, smartrecruiters, phenom, or workday."
+        "Platform must be greenhouse, lever, ashby, smartrecruiters, phenom, workday, pinpoint, or icims."
     )
 
 
