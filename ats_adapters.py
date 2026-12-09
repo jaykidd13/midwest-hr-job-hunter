@@ -257,7 +257,7 @@ def fetch_icims(board, clean_html, normalize_date):
                 "posted_date": posted,
             })
 
-        if not cards or page_new == 0 or len(cards) < 50:
+        if not cards or page_new == 0:
             return jobs
 
     raise ValueError(
