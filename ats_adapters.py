@@ -1,9 +1,5 @@
-"""Bounded, read-only adapters for public Pinpoint and iCIMS employer boards.
-
-No board is activated here. Configuration and activation remain separate decisions.
-"""
+"""Bounded, read-only adapters for public Pinpoint and iCIMS employer boards."""
 import html
-import json
 import re
 from datetime import datetime
 from urllib.parse import urlencode, urljoin, urlparse
@@ -16,9 +12,9 @@ ICIMS_TIMEOUT_SECONDS = 15
 
 def _text(value):
     value = html.unescape(str(value or ""))
-    value = re.sub(r"(?is)<(script|style).*?>.*?</\\1>", " ", value)
+    value = re.sub(r"(?is)<(script|style).*?>.*?</\1>", " ", value)
     value = re.sub(r"(?s)<[^>]+>", " ", value)
-    return re.sub(r"\\s+", " ", value).strip()
+    return re.sub(r"\s+", " ", value).strip()
 
 
 def _salary_text(item):
@@ -109,7 +105,7 @@ def fetch_pinpoint(board, fetch_json, clean_html, normalize_date):
             "source": "Pinpoint: " + board["company"],
             "source_type": "Direct employer API",
             "url": url,
-            "description": clean_html("\\n\\n".join(description_parts)),
+            "description": clean_html("\n\n".join(description_parts)),
             "posted_date": normalize_date(item.get("first_published_at") or item.get("published_at")),
         })
     return jobs
@@ -130,6 +126,18 @@ def _fetch_icims_page(url):
     return raw.decode("utf-8", errors="replace")
 
 
+def _icims_date(value, normalize_date):
+    value = str(value or "").strip()
+    if not value:
+        return ""
+    for fmt in ("%m/%d/%Y %I:%M %p", "%m/%d/%Y %H:%M"):
+        try:
+            return datetime.strptime(value, fmt).date().isoformat()
+        except ValueError:
+            pass
+    return normalize_date(value)
+
+
 def fetch_icims(board, clean_html, normalize_date):
     """Read public iCIMS listing pages only; no per-job detail fan-out."""
     base = str(board.get("base_url") or board.get("token") or "").strip().rstrip("/")
@@ -147,19 +155,19 @@ def fetch_icims(board, clean_html, normalize_date):
         page_url = base + "/jobs/search?" + query
         document = _fetch_icims_page(page_url)
         cards = re.findall(
-            r'<li\\b[^>]*class=["\\'][^"\\']*iCIMS_JobCardItem[^"\\']*["\\'][^>]*>(.*?)</li>',
+            r'<li\b[^>]*class=["\'][^"\']*iCIMS_JobCardItem[^"\']*["\'][^>]*>(.*?)</li>',
             document, flags=re.I | re.S
         )
         page_new = 0
         for card in cards:
             anchor = re.search(
-                r'<a\\b[^>]*href=["\\']([^"\\']*/jobs/(\\d+)/[^"\\']*/job[^"\\']*)["\\'][^>]*>(.*?)</a>',
+                r'<a\b[^>]*href=["\']([^"\']*/jobs/(\d+)/[^"\']*/job[^"\']*)["\'][^>]*>(.*?)</a>',
                 card, flags=re.I | re.S
             )
             if not anchor:
                 continue
             posting_id = anchor.group(2).strip()
-            title_match = re.search(r"<h[1-6]\\b[^>]*>(.*?)</h[1-6]>", anchor.group(3), flags=re.I | re.S)
+            title_match = re.search(r"<h[1-6]\b[^>]*>(.*?)</h[1-6]>", anchor.group(3), flags=re.I | re.S)
             title = _text(title_match.group(1)) if title_match else ""
             if not posting_id or not title or posting_id in seen:
                 continue
@@ -170,15 +178,15 @@ def fetch_icims(board, clean_html, normalize_date):
             page_new += 1
 
             location_match = re.search(
-                r'<span[^>]*class=["\\'][^"\\']*sr-only[^"\\']*field-label[^"\\']*["\\'][^>]*>\\s*Job Locations\\s*</span>\\s*<span[^>]*>(.*?)</span>',
+                r'<span[^>]*class=["\'][^"\']*sr-only[^"\']*field-label[^"\']*["\'][^>]*>\s*Job Locations\s*</span>\s*<span[^>]*>(.*?)</span>',
                 card, flags=re.I | re.S
             )
             location = _text(location_match.group(1)) if location_match else ""
-            date_match = re.search(r'<span[^>]+title=["\\'](\\d{1,2}/\\d{1,2}/\\d{4}[^"\\']*)["\\']', card, flags=re.I)
-            posted = normalize_date(date_match.group(1)) if date_match else ""
+            date_match = re.search(r'<span[^>]+title=["\'](\d{1,2}/\d{1,2}/\d{4}[^"\']*)["\']', card, flags=re.I)
+            posted = _icims_date(date_match.group(1), normalize_date) if date_match else ""
 
             desc_match = re.search(
-                r'<div[^>]*class=["\\'][^"\\']*description[^"\\']*["\\'][^>]*>(.*?)</div>',
+                r'<div[^>]*class=["\'][^"\']*description[^"\']*["\'][^>]*>(.*?)</div>',
                 card, flags=re.I | re.S
             )
             description = clean_html(desc_match.group(1)) if desc_match else ""
