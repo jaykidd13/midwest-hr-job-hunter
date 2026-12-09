@@ -1082,8 +1082,10 @@ def fetch_board(board):
         raise ValueError("Employer name is required.")
     if platform == "workday":
         return fetch_workday(board)
-    if not board.get("token"):
+    if platform != "icims" and not board.get("token"):
         raise ValueError("Employer board identifier is required.")
+    if platform == "icims" and not (board.get("base_url") or board.get("token")):
+        raise ValueError("iCIMS base_url is required.")
 
     if platform == "greenhouse":
         return fetch_greenhouse(board)
