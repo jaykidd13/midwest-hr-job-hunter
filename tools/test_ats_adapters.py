@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from ats_adapters import fetch_icims, fetch_pinpoint
-from discovery import clean_html, normalize_date
+from discovery import clean_html, normalize_date, fetch_board
 
 
 class ATSAdapterTests(unittest.TestCase):
@@ -91,6 +91,33 @@ class ATSAdapterTests(unittest.TestCase):
                 {"company": "Bad", "base_url": "https://example.com"},
                 clean_html, normalize_date
             )
+
+
+    def test_fetch_board_routes_pinpoint(self):
+        item = {
+            "id": "p1", "title": "HR Generalist",
+            "url": "https://franklin-electric.pinpointhq.com/en/postings/p1",
+        }
+        with patch("discovery.fetch_json", return_value={"data": [item]}):
+            jobs = fetch_board({
+                "company": "Franklin Electric", "platform": "pinpoint",
+                "token": "franklin-electric",
+            })
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["source"], "Pinpoint: Franklin Electric")
+
+    def test_fetch_board_routes_icims_without_token_slug(self):
+        card = (
+            '<li class="iCIMS_JobCardItem"><a href="/jobs/1/hr/job">'
+            '<h3>HR Generalist</h3></a></li>'
+        )
+        with patch("ats_adapters._fetch_icims_page", return_value=card):
+            jobs = fetch_board({
+                "company": "Shambaugh & Son", "platform": "icims",
+                "token": "careers-emcorgroup.icims.com",
+            })
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["company"], "Shambaugh & Son")
 
 
 if __name__ == "__main__":
