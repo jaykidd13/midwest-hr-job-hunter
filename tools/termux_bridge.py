@@ -379,15 +379,37 @@ def gh_api(*argv: str, timeout: int = 60) -> str:
     return output
 
 
-def fetch_comments() -> list[dict]:
-    raw = gh_api(
-        "--paginate", "--slurp",
-        f"repos/{REPOSITORY}/issues/{ISSUE_NUMBER}/comments?per_page=100",
-    )
-    parsed = json.loads(raw)
-    if parsed and isinstance(parsed[0], list):
-        return [item for page in parsed for item in page]
-    return parsed
+def fetch_comments(processed: set[int]) -> list[dict]:
+    """Fetch only comments newer than the newest already-processed comment.
+
+    GitHub returns newest-first pages. Stop as soon as we reach a known
+    comment ID, avoiding a full scan of the issue's entire comment history
+    on every poll. Reverse the collected slice before execution so requests
+    are handled oldest-first.
+    """
+    collected: list[dict] = []
+    page = 1
+    while True:
+        raw = gh_api(
+            f"repos/{REPOSITORY}/issues/{ISSUE_NUMBER}/comments"
+            f"?per_page=100&page={page}&sort=created&direction=desc"
+        )
+        items = json.loads(raw)
+        if not isinstance(items, list):
+            raise ValueError("GitHub comments response was not a list")
+        if not items:
+            break
+        reached_checkpoint = False
+        for item in items:
+            comment_id = item.get("id")
+            if isinstance(comment_id, int) and comment_id in processed:
+                reached_checkpoint = True
+                break
+            collected.append(item)
+        if reached_checkpoint or len(items) < 100:
+            break
+        page += 1
+    return list(reversed(collected))
 
 
 def post_result(request_id: str, action: str, result: dict) -> None:
@@ -421,7 +443,7 @@ def verify_identity() -> None:
 
 
 def poll_once(processed: set[int]) -> int:
-    comments = fetch_comments()
+    comments = fetch_comments(processed)
     handled = 0
     for comment in comments:
         comment_id = comment.get("id")
