@@ -154,5 +154,90 @@ class ATSAdapterTests(unittest.TestCase):
         )
 
 
+    def test_pinpoint_rejects_untrusted_url_authorities(self):
+        base = "https://franklin-electric.pinpointhq.com/en/postings/1"
+        variants = [
+            "http://franklin-electric.pinpointhq.com/en/postings/1",
+            "https://user@franklin-electric.pinpointhq.com/en/postings/1",
+            "https://user:pass@franklin-electric.pinpointhq.com/en/postings/1",
+            "https://franklin-electric.pinpointhq.com:8443/en/postings/1",
+            "https://franklin-electric.pinpointhq.com:bad/en/postings/1",
+        ]
+        for url in [base, base.replace("://", "://").replace(".com/", ".com:443/")]:
+            with self.subTest(url=url), patch(
+                "discovery.fetch_json",
+                return_value={"data": [{"id": "ok", "title": "HR", "url": url}]},
+            ):
+                jobs = fetch_pinpoint(
+                    {"company": "Franklin Electric", "token": "franklin-electric"},
+                    lambda endpoint: {"data": [{"id": "ok", "title": "HR", "url": url}]},
+                    clean_html, normalize_date
+                )
+                self.assertEqual(len(jobs), 1)
+        for url in variants:
+            with self.subTest(url=url):
+                jobs = fetch_pinpoint(
+                    {"company": "Franklin Electric", "token": "franklin-electric"},
+                    lambda endpoint, value=url: {"data": [{"id": "bad", "title": "HR", "url": value}]},
+                    clean_html, normalize_date
+                )
+                self.assertEqual(jobs, [])
+
+    def test_icims_rejects_untrusted_posting_url_authorities(self):
+        host = "careers-emcorgroup.icims.com"
+        def card(url):
+            return (
+                '<li class="iCIMS_JobCardItem"><a href="' + url + '">'
+                '<h3>HR Generalist</h3></a></li>'
+            )
+        valid = [
+            "/jobs/1/hr/job",
+            "https://" + host + "/jobs/1/hr/job",
+            "https://" + host + ":443/jobs/1/hr/job",
+        ]
+        invalid = [
+            "http://" + host + "/jobs/1/hr/job",
+            "https://user@" + host + "/jobs/1/hr/job",
+            "https://user:pass@" + host + "/jobs/1/hr/job",
+            "https://" + host + ":8443/jobs/1/hr/job",
+            "https://" + host + ":bad/jobs/1/hr/job",
+            "https://other.icims.com/jobs/1/hr/job",
+        ]
+        for href in valid:
+            with self.subTest(href=href), patch(
+                "ats_adapters._fetch_icims_page", return_value=card(href)
+            ):
+                jobs = fetch_icims(
+                    {"company": "Shambaugh", "base_url": "https://" + host},
+                    clean_html, normalize_date
+                )
+                self.assertEqual(len(jobs), 1)
+                self.assertTrue(jobs[0]["url"].startswith("https://"))
+        for href in invalid:
+            with self.subTest(href=href), patch(
+                "ats_adapters._fetch_icims_page", return_value=card(href)
+            ):
+                jobs = fetch_icims(
+                    {"company": "Shambaugh", "base_url": "https://" + host},
+                    clean_html, normalize_date
+                )
+                self.assertEqual(jobs, [])
+
+    def test_icims_rejects_untrusted_base_origin(self):
+        host = "careers-emcorgroup.icims.com"
+        for base in (
+            "http://" + host,
+            "https://user@" + host,
+            "https://user:pass@" + host,
+            "https://" + host + ":8443",
+            "https://" + host + ":bad",
+        ):
+            with self.subTest(base=base), self.assertRaises(ValueError):
+                fetch_icims(
+                    {"company": "Shambaugh", "base_url": base},
+                    clean_html, normalize_date
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
