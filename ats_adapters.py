@@ -20,6 +20,22 @@ def _text(value):
     return re.sub(r"\s+", " ", value).strip()
 
 
+def _is_expected_https_url(url, expected_host):
+    """Accept only the expected HTTPS origin without userinfo or nonstandard ports."""
+    try:
+        parsed = urlparse(str(url or ""))
+        port = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme.lower() == "https"
+        and parsed.hostname == expected_host
+        and parsed.username is None
+        and parsed.password is None
+        and port in (None, 443)
+    )
+
+
 def _salary_text(item):
     if item.get("compensation_visible") is not True:
         return ""
@@ -66,8 +82,7 @@ def fetch_pinpoint(board, fetch_json, clean_html, normalize_date):
         url = str(item.get("url") or "").strip()
         if not posting_id or not title or not url:
             continue
-        parsed = urlparse(url)
-        if parsed.scheme != "https" or parsed.hostname != tenant + ".pinpointhq.com":
+        if not _is_expected_https_url(url, tenant + ".pinpointhq.com"):
             continue
         if posting_id in seen:
             continue
@@ -172,9 +187,20 @@ def fetch_icims(board, clean_html, normalize_date):
     if not base.startswith("https://"):
         base = "https://" + base
     parsed = urlparse(base)
-    if parsed.scheme != "https" or not parsed.hostname or not parsed.hostname.endswith(".icims.com"):
-        raise ValueError("iCIMS base_url must be an HTTPS *.icims.com host.")
-    base = "https://" + parsed.netloc
+    try:
+        base_port = parsed.port
+    except ValueError:
+        base_port = -1
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or not parsed.hostname.endswith(".icims.com")
+        or parsed.username is not None
+        or parsed.password is not None
+        or base_port not in (None, 443)
+    ):
+        raise ValueError("iCIMS base_url must be a credential-free HTTPS *.icims.com origin.")
+    base = "https://" + parsed.hostname
 
     jobs = []
     seen = set()
@@ -200,7 +226,7 @@ def fetch_icims(board, clean_html, normalize_date):
             if not posting_id or not title or posting_id in seen:
                 continue
             posting_url = urljoin(base, html.unescape(anchor.group(1)))
-            if urlparse(posting_url).hostname != parsed.hostname:
+            if not _is_expected_https_url(posting_url, parsed.hostname):
                 continue
             seen.add(posting_id)
             page_new += 1
