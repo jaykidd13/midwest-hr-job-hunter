@@ -1548,6 +1548,34 @@
       "research_result": "ats_found"
     },
     {
+      "company": "Intertek",
+      "region": "West Michigan",
+      "state": "MI",
+      "city": "Grand Rapids and Kentwood",
+      "industry": "Testing, inspection, certification and quality assurance",
+      "priority": "B",
+      "group": "regional_150_mile",
+      "ats_platform": "Oracle HCM Cloud",
+      "career_url": "https://hcog.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2001/jobs",
+      "public_feed_url": "",
+      "status": "ats_identified",
+      "notes": "Official Intertek Oracle Candidate Experience portal identified. Current Grand Rapids HR Coordinator posting is hybrid with 1-2 Kentwood office days and requires 2+ years HR-related experience, but salary is undisclosed. A separate HRIS Analyst posting lists $90,000-$100,000 but requires 2-5+ years supporting Oracle HCM Cloud, which is not currently established in the candidate's experience. Monitor for HR Generalist, Employee Relations, and HR Operations roles. Oracle HCM public feed not verified; do not activate."
+    },
+    {
+      "company": "Lake Michigan Credit Union",
+      "region": "West Michigan",
+      "state": "MI",
+      "city": "Grand Rapids",
+      "industry": "Financial services and credit union",
+      "priority": "B",
+      "group": "regional_150_mile",
+      "ats_platform": "Workday",
+      "career_url": "https://www.lmcu.org/about/careers/",
+      "public_feed_url": "",
+      "status": "ats_identified",
+      "notes": "Official LMCU careers page verified. Workday tenant lmcu, shard wd5, site lmcucareersite identified from the current Human Resources Administrator posting in Grand Rapids. The current role is hybrid and aligned with HR operations, recruiting, onboarding, leave administration, and employee records, but salary is not published and role level may fall below the $70,000 target. Verify the public CXS feed before activation."
+    },
+    {
       "company": "Clarios",
       "region": "Northwest Ohio",
       "state": "OH",
