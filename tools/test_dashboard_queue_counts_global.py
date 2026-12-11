@@ -292,8 +292,6 @@ class GlobalQueueCountTests(unittest.TestCase):
             '<span class="job-queue-reason">',
             page,
         )
-
-
     # -- reason text and cache-miss fallback ----------------------------
     def independent_reasons(self):
         with app_module.db() as conn:
