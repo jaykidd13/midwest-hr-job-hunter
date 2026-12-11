@@ -83,12 +83,12 @@ def _dashboard_gate_date(value):
         return None
     text = str(value).strip()
     try:
-        return date.fromisoformat(text[:10])
+        return datetime.fromisoformat(
+            text.replace("Z", "+00:00")
+        ).date()
     except ValueError:
         try:
-            return datetime.fromisoformat(
-                text.replace("Z", "+00:00")
-            ).date()
+            return date.fromisoformat(text)
         except ValueError:
             return None
 
