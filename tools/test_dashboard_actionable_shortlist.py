@@ -67,7 +67,7 @@ class ActionableShortlistTests(unittest.TestCase):
         marks = ", ".join("?" for _ in row)
         with app_module.db() as conn:
             cursor = conn.execute(
-                f"INSERT INTO jobs ({columns}) VALUES ({marks})",
+                f"INSERT INTO jobs ({columns}) VALUES ({marks})",  # nosec B608 - fixed test-fixture column names; values are bound parameters
                 tuple(row.values()),
             )
             return cursor.lastrowid
