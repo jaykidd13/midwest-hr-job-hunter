@@ -201,7 +201,12 @@ def dashboard_gate(db_path):
             verification.append(job)
             continue
 
-        if salary_min < 0 or salary_max < salary_min:
+        if (
+            not math.isfinite(salary_min)
+            or not math.isfinite(salary_max)
+            or salary_min < 0
+            or salary_max < salary_min
+        ):
             job["gate_reason"] = "Base salary range is inconsistent."
             verification.append(job)
             continue
