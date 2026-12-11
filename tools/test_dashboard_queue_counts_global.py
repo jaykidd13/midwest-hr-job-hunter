@@ -64,7 +64,7 @@ class GlobalQueueCountTests(unittest.TestCase):
         marks = ", ".join("?" for _ in row)
         with app_module.db() as conn:
             conn.execute(
-                f"INSERT INTO jobs ({columns}) VALUES ({marks})",
+                f"INSERT INTO jobs ({columns}) VALUES ({marks})",  # nosec B608 - fixed test-fixture column names; values are bound parameters
                 tuple(row.values()),
             )
 
@@ -292,6 +292,74 @@ class GlobalQueueCountTests(unittest.TestCase):
             '<span class="job-queue-reason">',
             page,
         )
+
+
+    # -- reason text and cache-miss fallback ----------------------------
+    def independent_reasons(self):
+        with app_module.db() as conn:
+            records = [dict(r) for r in conn.execute("SELECT * FROM jobs")]
+        return {
+            record["title"]: dashboard_queues.classify_job(
+                record, FIXED_NOW, app_module.dashboard_age_days,
+                lambda item: app_module.location_priority(item)[1],
+            )["reason"]
+            for record in records
+        }
+
+    def test_displayed_reasons_match_independent_classification(self):
+        self.seed()
+        reasons = self.independent_reasons()
+        cards = self.page("/?queue=all&page_size=50").split("<article")
+        for title, reason in reasons.items():
+            card = next(c for c in cards if f">{title}</a></h3>" in c)
+            with self.subTest(title=title):
+                self.assertIn(reason, card)
+
+    def test_cache_miss_falls_back_to_direct_classification(self):
+        self.seed()
+        with app_module.db() as conn:
+            seeded = [dict(r) for r in conn.execute("SELECT * FROM jobs")]
+        expected_listed = {
+            r["title"] for r in seeded
+            if r["decision"] == "review"
+            and dashboard_queues.classify_job(
+                r, FIXED_NOW, app_module.dashboard_age_days,
+                lambda item: app_module.location_priority(item)[1],
+            )["queue"] == "review"
+        }
+        before = self.chips("/?queue=all")
+        original = app_module.db
+
+        class DeletingConnection:
+            # Removes one job after the display rows are read but before the
+            # narrow count projection, so that job has no cached placement.
+            def __init__(self, conn):
+                self._conn = conn
+
+            def execute(self, sql, *args):
+                if sql.startswith("SELECT id, is_saved,"):
+                    self._conn.execute(
+                        "DELETE FROM jobs WHERE title = ?", ("Mix Review",))
+                return self._conn.execute(sql, *args)
+
+            def __getattr__(self, name):
+                return getattr(self._conn, name)
+
+        @contextmanager
+        def deleting_db():
+            with original() as conn:
+                yield DeletingConnection(conn)
+
+        with patch.object(app_module, "db", deleting_db):
+            page = self.page("/?decision=review&queue=review&page_size=50")
+        listed = set(TITLE_PATTERN.findall(page))
+        self.assertEqual(listed, expected_listed)
+        self.assertIn("Mix Review", listed)
+        self.assertIn("Qualification needs individual review.", page)
+        chips = {k: int(v) for k, v in CHIP_PATTERN.findall(page)}
+        self.assertEqual(chips["all"], before["all"] - 1)
+        self.assertEqual(chips["review"], before["review"] - 1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
