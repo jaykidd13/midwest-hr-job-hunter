@@ -70,6 +70,175 @@ INTERVIEW_PREP_TASK_IDS = {item["id"] for item in INTERVIEW_PREP_CHECKLIST}
 app.config['MAX_CONTENT_LENGTH'] = MAX_RESUME_BYTES + 65536
 
 
+# Eligibility gate policy shared with the existing dashboard queue rules.
+DASHBOARD_SALARY_FLOOR = 70_000
+DASHBOARD_FRESHNESS_DAYS = 45
+
+
+def _dashboard_gate_date(value):
+    """Parse an ISO date/datetime without treating unknown values as fresh."""
+    if value is None or not str(value).strip():
+        return None
+    text = str(value).strip()
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        try:
+            return datetime.fromisoformat(
+                text.replace("Z", "+00:00")
+            ).date()
+        except ValueError:
+            return None
+
+
+def dashboard_gate(db_path):
+    """Read-only Actionable / Verification / Saved projection for a jobs DB.
+
+    The small, explicit schema contract also permits isolated acceptance tests.
+    The production dashboard uses dashboard_queues.classify_job for its richer
+    application model; this function never mutates or deletes job records.
+    """
+    connection = sqlite3.connect(str(db_path))
+    connection.row_factory = sqlite3.Row
+    try:
+        columns = {
+            row["name"] for row in connection.execute(
+                "PRAGMA table_info(jobs)"
+            ).fetchall()
+        }
+        required = {
+            "id", "salary_min", "salary_max", "salary_classification",
+            "salary_source", "posting_date", "last_verified",
+            "lifecycle_state",
+        }
+        missing = required - columns
+        if missing:
+            raise ValueError(
+                "dashboard_gate requires jobs columns: "
+                + ", ".join(sorted(missing))
+            )
+
+        rows = connection.execute(
+            "SELECT * FROM jobs ORDER BY id"
+        ).fetchall()
+    finally:
+        connection.close()
+
+    today = date.today()
+    actionable = []
+    verification = []
+    saved = []
+
+    for sqlite_row in rows:
+        job = dict(sqlite_row)
+        lifecycle = str(job.get("lifecycle_state") or "").strip().lower()
+        decision = str(job.get("decision") or "").strip().lower()
+
+        # Saved and tracked records remain accessible even when they are not
+        # eligible for the default actionable shortlist.
+        if lifecycle == "saved" or job.get("is_saved") == 1:
+            saved.append(job)
+            continue
+
+        if (
+            lifecycle in {
+                "rejected", "reject", "inactive", "expired",
+                "inactive_listing", "removed", "closed",
+            }
+            or decision == "reject"
+        ):
+            continue
+
+        if lifecycle != "active":
+            continue
+
+        posting_day = _dashboard_gate_date(job.get("posting_date"))
+        verified_day = _dashboard_gate_date(job.get("last_verified"))
+        if (
+            posting_day is None or verified_day is None
+            or posting_day > today or verified_day > today
+        ):
+            job["gate_reason"] = (
+                "Posting date or last successful availability verification "
+                "is missing, unreadable, or in the future."
+            )
+            verification.append(job)
+            continue
+
+        posting_age = (today - posting_day).days
+        verification_age = (today - verified_day).days
+        if (
+            posting_age > DASHBOARD_FRESHNESS_DAYS
+            or verification_age > DASHBOARD_FRESHNESS_DAYS
+        ):
+            # Stale records remain in the database and in the dashboard's
+            # explicit stale/historical views; they are not current leads.
+            continue
+
+        classification = str(
+            job.get("salary_classification") or ""
+        ).strip().lower()
+        source = str(job.get("salary_source") or "").strip().lower()
+        salary_min = job.get("salary_min")
+        salary_max = job.get("salary_max")
+
+        if (
+            salary_min is None or salary_max is None
+            or classification in {"unknown", "verify", "unverified", ""}
+            or "inferred" in source
+            or not source
+        ):
+            job["gate_reason"] = "Base salary requires verification."
+            verification.append(job)
+            continue
+
+        try:
+            salary_min = float(salary_min)
+            salary_max = float(salary_max)
+        except (TypeError, ValueError):
+            job["gate_reason"] = "Base salary values are unreadable."
+            verification.append(job)
+            continue
+
+        if salary_min < 0 or salary_max < salary_min:
+            job["gate_reason"] = "Base salary range is inconsistent."
+            verification.append(job)
+            continue
+
+        if salary_max < DASHBOARD_SALARY_FLOOR:
+            continue
+
+        if (
+            classification == "overlap"
+            or salary_min < DASHBOARD_SALARY_FLOOR
+        ):
+            job["gate_reason"] = (
+                "Salary range overlaps the $70,000 base-salary floor."
+            )
+            verification.append(job)
+            continue
+
+        if classification != "confirmed":
+            job["gate_reason"] = (
+                "Salary is not classified as confirmed from a stated source."
+            )
+            verification.append(job)
+            continue
+
+        actionable.append(job)
+
+    return {
+        "actionable": actionable,
+        "verification": verification,
+        "saved": saved,
+        "counts": {
+            "actionable": len(actionable),
+            "verification": len(verification),
+            "saved": len(saved),
+        },
+    }
+
+
 @contextmanager
 def db():
     conn = sqlite3.connect(DB)
