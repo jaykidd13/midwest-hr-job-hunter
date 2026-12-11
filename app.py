@@ -1286,6 +1286,9 @@ def index():
             ).fetchall()
         else:
             rows = c.execute('SELECT * FROM jobs').fetchall()
+        # Unfiltered record set captured before any in-memory filter rebinds
+        # rows; without a decision filter it also serves the queue counts.
+        full_rows = None if decision else rows
 
         lifecycle_counts = {
             'active': 0,
@@ -1351,7 +1354,17 @@ def index():
         saved_count = c.execute(
             'SELECT COUNT(*) FROM jobs WHERE is_saved=1'
         ).fetchone()[0]
-        classified_rows = c.execute('SELECT * FROM jobs').fetchall()
+        if full_rows is not None:
+            classified_rows = full_rows
+        else:
+            # A decision filter narrows the display only. Queue counts stay
+            # global, so read just the columns classification needs.
+            classified_rows = c.execute(
+                'SELECT id, is_saved, application_status, is_active, '
+                'decision, salary_status, gaps, posted_date, location, '
+                'work_location, visa_sponsorship_status, visa_evidence, '
+                'relocation_status, relocation_evidence FROM jobs'
+            ).fetchall()
 
         application_counts = {
             r['application_status']: r['n']
@@ -1567,11 +1580,25 @@ def index():
         group.sort(key=lambda job: job['follow_up_date'])
 
     queue_counts = {key: 0 for key in ALL_QUEUE_KEYS}
+    # One classification and at most one location ranking per job and
+    # request, keyed by id and reused when the displayed cards are built.
+    placements = {}
+    location_memo = []
+
+    def memoized_location_label(item):
+        if not location_memo:
+            location_memo.append(location_priority(item))
+        return location_memo[0][1]
+
     for record in classified_rows:
         record_fields = dict(record)
+        location_memo.clear()
         record_placement = classify_job(
             record_fields, dashboard_now, dashboard_age_days,
-            lambda item: location_priority(item)[1]
+            memoized_location_label
+        )
+        placements[record_fields['id']] = (
+            location_memo[0] if location_memo else None, record_placement
         )
         queue_counts[record_placement['queue']] += 1
         queue_counts['all'] += 1
@@ -1583,14 +1610,23 @@ def index():
     for row in rows:
         job = dict(row)
         job['gaps_parsed'] = json.loads(job.get('gaps') or '[]')
-        job['location_rank'], job['location_label'] = location_priority(job)
+        cached = placements.get(job['id'])
+        if cached is not None and cached[0] is not None:
+            job['location_rank'], job['location_label'] = cached[0]
+        else:
+            job['location_rank'], job['location_label'] = (
+                location_priority(job)
+            )
         job['posting_age_minutes'] = posting_age_minutes(
             job.get('posted_date')
         )
-        placement = classify_job(
-            job, dashboard_now, dashboard_age_days,
-            lambda item: item['location_label']
-        )
+        if cached is not None:
+            placement = cached[1]
+        else:
+            placement = classify_job(
+                job, dashboard_now, dashboard_age_days,
+                lambda item: item['location_label']
+            )
         job['queue'] = placement['queue']
         job['queue_reason'] = placement['reason']
         job['board_presence'] = board_presence_label(job)
