@@ -16,14 +16,15 @@ from resume_job_match import compare_resume_to_job
 from datetime import datetime, date, timedelta
 from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
 from qualification import (
-    evaluate_job, extract_description_salary, is_internship_job,
-    _salary_range_is_reversed,
+    MIN_SALARY, evaluate_job, extract_description_salary,
+    is_internship_job, _salary_range_is_reversed,
 )
 from sources import SOURCE_CATALOG, BLOCKED_DOMAINS, ROLE_SEARCHES
 from discovery import load_boards, scan_boards, is_relevant_job
 from dashboard_queues import (
-    ALL_QUEUE_KEYS, board_presence_label, calendar_age_days, classify_job,
-    queue_definitions, queue_labels, reconcile_queue_with_stage,
+    ACTIONABLE_MAX_AGE_DAYS, ALL_QUEUE_KEYS, board_presence_label,
+    calendar_age_days, classify_job, queue_definitions, queue_labels,
+    reconcile_queue_with_stage,
 )
 from expansion_intelligence import expansion_bp, init_expansion_schema
 from pypdf import PdfReader
@@ -71,8 +72,8 @@ app.config['MAX_CONTENT_LENGTH'] = MAX_RESUME_BYTES + 65536
 
 
 # Eligibility gate policy shared with the existing dashboard queue rules.
-DASHBOARD_SALARY_FLOOR = 70_000
-DASHBOARD_FRESHNESS_DAYS = 45
+DASHBOARD_SALARY_FLOOR = MIN_SALARY
+DASHBOARD_FRESHNESS_DAYS = ACTIONABLE_MAX_AGE_DAYS
 
 
 def _dashboard_gate_date(value):
