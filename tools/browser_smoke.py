@@ -508,7 +508,8 @@ def main():
                             )
 
                         page.locator("#timeline_event_type").select_option("interview")
-                        page.locator("#timeline_event_date").fill("2026-11-18")
+                        interview_date = (date.today() + timedelta(days=2)).isoformat()
+                        page.locator("#timeline_event_date").fill(interview_date)
                         page.locator("#timeline_event_time").fill("14:30")
                         page.locator("#timeline_event_format").select_option("Video")
                         page.locator("#timeline_event_location").fill("Microsoft Teams")
