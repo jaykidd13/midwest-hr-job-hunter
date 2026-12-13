@@ -87,7 +87,10 @@ def reconcile_queue_with_stage(queue, application_filter):
 
 def calendar_age_days(posted_datetime, now):
     """Whole calendar days between the posting date and today."""
-    posted_day = posted_datetime.astimezone(now.tzinfo).date()
+    normalized_posted = posted_datetime.astimezone(now.tzinfo)
+    if normalized_posted > now + timedelta(days=1):
+        return None
+    posted_day = normalized_posted.date()
     return max(0, (now.date() - posted_day).days)
 
 
