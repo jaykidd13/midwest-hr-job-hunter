@@ -71,6 +71,10 @@ class DashboardQueueUnitTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(classify(posted_date=value)['queue'], 'unverified')
 
+    def test_production_calendar_age_helper_rejects_far_future_dates(self):
+        self.assertIsNone(q.calendar_age_days(NOW + timedelta(days=2), NOW))
+        self.assertEqual(q.calendar_age_days(NOW + timedelta(hours=12), NOW), 0)
+
     def test_future_date_is_not_actionable_and_is_unverified(self):
         self.assertEqual(classify(posted_date='2026-12-05')['queue'], 'unverified')
 
