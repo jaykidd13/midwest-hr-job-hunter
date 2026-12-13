@@ -278,6 +278,37 @@ class ActionableShortlistTests(unittest.TestCase):
         self.assertIn("Posting date is missing or unreadable",
                       self.page("/?queue=unverified"))
 
+    def test_recent_board_scan_does_not_make_stale_posting_actionable(self):
+        self.add_job(
+            "Old Posting Recently Seen",
+            posted_date="2026-08-01",
+            discovery_platform="greenhouse",
+            discovery_token="acme",
+            last_seen_at="2026-11-29T08:00:00-05:00",
+        )
+        self.assertEqual(self.titles("/"), [])
+        self.assertEqual(
+            self.titles("/?queue=stale"), ["Old Posting Recently Seen"]
+        )
+        page = self.page("/?queue=stale")
+        self.assertIn("does not confirm the employer is still accepting", page)
+
+    def test_recent_board_scan_does_not_make_unknown_posting_date_fresh(self):
+        self.add_job(
+            "Undated Recently Seen",
+            posted_date=None,
+            discovery_platform="greenhouse",
+            discovery_token="acme",
+            last_seen_at="2026-11-29T08:00:00-05:00",
+        )
+        self.assertEqual(self.titles("/"), [])
+        self.assertEqual(
+            self.titles("/?queue=unverified"), ["Undated Recently Seen"]
+        )
+        page = self.page("/?queue=unverified")
+        self.assertIn("Posting date unverified", page)
+        self.assertIn("does not confirm the employer is still accepting", page)
+
     def test_board_presence_is_not_presented_as_proof_of_an_open_job(self):
         self.add_job("Board Listed", discovery_platform="greenhouse",
                      discovery_token="acme",
