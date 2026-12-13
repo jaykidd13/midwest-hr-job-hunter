@@ -157,6 +157,9 @@
 </div>
 </details>
 
+{% if not master_resume_available %}
+<p class="resume-setup-notice">Select a master resume to see evidence-based fit summaries on your shortlist. <a href="/resumes">Choose master resume</a></p>
+{% endif %}
 <div class="shortlist-heading">
   <div>
     <h2 id="job-shortlist">Job shortlist</h2>
@@ -241,6 +244,22 @@
       </form>
     </div>
   </div>
+
+  {% if master_resume_available %}
+  <div class="job-resume-fit">
+    <span class="job-field-label">Resume evidence</span>
+    {% if j.resume_match_status == 'review' %}
+    <strong>{{j.resume_match_counts.get('supported', 0)}} supported · {{j.resume_match_counts.get('partially_supported', 0)}} partial · {{j.resume_match_counts.get('not_evidenced', 0)}} not evidenced</strong>
+    {% elif j.resume_match_status == 'needs_attention' %}
+    <strong class="eligibility-caution">Description needs review before comparing</strong>
+    {% elif j.resume_match_status == 'not_hr_role' %}
+    <strong>Not classified as an HR role</strong>
+    {% else %}
+    <strong>No recognized HR requirements in the saved description</strong>
+    {% endif %}
+    <a href="/job/{{j.id}}">Review evidence</a>
+  </div>
+  {% endif %}
 
   {% if j.application_date or j.follow_up_date %}
   <div class="job-tracking-meta">

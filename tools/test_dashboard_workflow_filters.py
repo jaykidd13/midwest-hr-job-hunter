@@ -90,6 +90,47 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.assertIn("event.key === 'ArrowRight'", page)
         self.assertIn("event.key === 'Home'", page)
 
+    def test_dashboard_shows_master_resume_evidence_for_visible_jobs(self):
+        resume_text = (
+            "Human Resources professional with employee relations, "
+            "workplace investigations, full-cycle recruiting, onboarding, "
+            "and benefits administration experience."
+        )
+        with app_module.db() as connection:
+            connection.execute(
+                """INSERT INTO resumes
+                   (original_filename, stored_filename, display_name,
+                    extracted_text, parse_status, is_master)
+                   VALUES (?, ?, ?, ?, 'parsed', 1)""",
+                ("Master.docx", "master.docx", "Current Resume", resume_text),
+            )
+            connection.execute(
+                """UPDATE jobs SET description=?
+                   WHERE title='HR Generalist'""",
+                (
+                    "HR Generalist responsible for employee relations, "
+                    "workplace investigations, recruiting, onboarding, "
+                    "and benefits administration.",
+                ),
+            )
+
+        response = self.client.get("/?page_size=10")
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        self.assertIn('class="job-resume-fit"', page)
+        self.assertIn("Resume evidence", page)
+        self.assertIn("Review evidence", page)
+        self.assertIn("supported", page)
+        self.assertNotIn("Select a master resume to see evidence-based fit summaries", page)
+
+    def test_dashboard_prompts_for_master_resume_once_when_none_is_selected(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        self.assertIn("Select a master resume to see evidence-based fit summaries", page)
+        self.assertIn('href="/resumes">Choose master resume</a>', page)
+        self.assertNotIn('class="job-resume-fit"', page)
+
     def test_dashboard_compares_interview_scorecards_by_role(self):
         with app_module.db() as connection:
             first_job = connection.execute(

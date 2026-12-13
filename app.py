@@ -1634,6 +1634,32 @@ def index():
     start = (page - 1) * page_size
     jobs = jobs[start:start + page_size]
 
+    # Resume comparisons are deliberately limited to the visible page. This
+    # keeps dashboard rendering bounded even when the job catalog is large.
+    with db() as c:
+        master_resume = c.execute(
+            """SELECT id, display_name, original_filename, extracted_text
+               FROM resumes WHERE is_master=1 LIMIT 1"""
+        ).fetchone()
+
+    master_resume_available = bool(
+        master_resume and str(master_resume["extracted_text"] or "").strip()
+    )
+    if master_resume_available:
+        resume_text = master_resume["extracted_text"]
+        for job in jobs:
+            comparison = compare_resume_to_job(
+                resume_text,
+                job.get("description") or "",
+                job.get("title") or ""
+            )
+            job["resume_match_status"] = comparison.get("status", "needs_attention")
+            job["resume_match_counts"] = comparison.get("counts") or {}
+    else:
+        for job in jobs:
+            job["resume_match_status"] = "no_master_resume"
+            job["resume_match_counts"] = {}
+
     employer_boards = load_boards()
 
     with db() as c:
@@ -1754,7 +1780,8 @@ def index():
         sources=SOURCE_CATALOG,
         role_searches=ROLE_SEARCHES,
         employer_boards=employer_boards,
-        scan_diagnostics=scan_diagnostics
+        scan_diagnostics=scan_diagnostics,
+        master_resume_available=master_resume_available
     )
 
 

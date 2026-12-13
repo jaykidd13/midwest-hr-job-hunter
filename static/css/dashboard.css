@@ -776,3 +776,42 @@ body#top { max-width:none; margin:0; padding:0; }
 @media(max-width:760px) {
   .dashboard-quick-nav { top: 96px; }
 }
+
+
+/* Compact connection between master-resume evidence and each shortlist role. */
+.resume-setup-notice {
+  margin: 12px 0;
+  padding: 11px 14px;
+  border: 1px solid #dce4ef;
+  border-radius: 9px;
+  background: #f7f9fc;
+  color: #42516a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.resume-setup-notice a,
+.job-resume-fit a {
+  color: var(--primary);
+  font-weight: 700;
+  text-decoration: none;
+}
+.resume-setup-notice a:hover,
+.job-resume-fit a:hover { text-decoration: underline; }
+.job-resume-fit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border: 1px solid #e9edf3;
+  border-radius: 9px;
+  background: #fbfcfe;
+  font-size: 11px;
+}
+.job-resume-fit strong { color: var(--ink); font-size: 11px; font-weight: 650; }
+.job-resume-fit a { margin-left: auto; white-space: nowrap; }
+@media(max-width:560px) {
+  .job-resume-fit { align-items: flex-start; }
+  .job-resume-fit a { margin-left: 0; }
+}
