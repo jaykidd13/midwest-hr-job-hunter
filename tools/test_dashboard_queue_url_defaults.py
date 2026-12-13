@@ -14,6 +14,14 @@ class DashboardQueueUrlDefaultsTests(unittest.TestCase):
         self.assertIn("queue=actionable", generated)
         self.assertIn("page=2", generated)
 
+    def test_search_and_pagination_preserve_selected_queue(self):
+        with app.test_request_context("/?queue=all&q=HR"):
+            g.dashboard_queue = "all"
+            generated = url_for("index", page=2, q="HR")
+        self.assertIn("queue=all", generated)
+        self.assertIn("q=HR", generated)
+        self.assertIn("page=2", generated)
+
     def test_explicit_classic_filter_does_not_inherit_active_queue(self):
         with app.test_request_context("/?queue=actionable"):
             g.dashboard_queue = "actionable"
