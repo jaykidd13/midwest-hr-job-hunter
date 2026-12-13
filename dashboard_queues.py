@@ -181,6 +181,27 @@ def classify_job(job, now, age_days_fn, location_label_fn):
             "age_days": age,
         }
 
+    # Discovery-linked records must have been observed in a successful
+    # employer-board scan recently. A scan error never refreshes this value;
+    # add_job() updates last_seen_at only for listings returned by a feed.
+    # This is evidence of current board presence, not proof that applications
+    # are still being accepted (see board_presence_label()).
+    if str(job.get("discovery_platform") or "").strip():
+        verification_age = age_days_fn(job.get("last_seen_at"), now)
+        if (
+            verification_age is None
+            or verification_age > ACTIONABLE_MAX_AGE_DAYS
+        ):
+            return {
+                "queue": "unverified",
+                "reason": (
+                    "No successful employer-board observation within the "
+                    f"last {ACTIONABLE_MAX_AGE_DAYS} days; verify the listing "
+                    "before applying."
+                ),
+                "age_days": age,
+            }
+
     location_label = str(location_label_fn(job) or "")
     if location_label.startswith("Exclude:"):
         return {"queue": "rejected", "reason": location_label, "age_days": age}
