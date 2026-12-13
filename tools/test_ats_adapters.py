@@ -1,9 +1,10 @@
 import io
 import unittest
 from urllib.error import HTTPError
+from urllib.request import Request
 from unittest.mock import patch
 
-from ats_adapters import fetch_icims, fetch_pinpoint
+from ats_adapters import _ICIMSRedirectHandler, fetch_icims, fetch_pinpoint
 from discovery import clean_html, normalize_date, fetch_board
 
 
@@ -75,10 +76,15 @@ class ATSAdapterTests(unittest.TestCase):
         page1 = card(26, "HR Business Partner")
         with patch("ats_adapters._fetch_icims_page", side_effect=[page0, page1, ""]) as fetch:
             jobs = fetch_icims(
-                {"company": "Shambaugh & Son", "base_url": "https://careers-emcorgroup.icims.com"},
+                {
+                    "company": "Shambaugh & Son",
+                    "base_url": "https://careers-emcorgroup.icims.com",
+                    "company_filter": "-625856116",
+                },
                 clean_html, normalize_date
             )
         self.assertEqual(fetch.call_count, 3)
+        self.assertTrue(all("hashed=-625856116" in call.args[0] for call in fetch.call_args_list))
         self.assertEqual(len(jobs), 26)
         self.assertEqual(jobs[0]["location"], "US-MI-Lansing")
         self.assertEqual(
@@ -133,11 +139,14 @@ class ATSAdapterTests(unittest.TestCase):
         class Response(io.BytesIO):
             headers = {"Content-Type": "text/html; charset=utf-8"}
 
-        with patch("ats_adapters.urlopen", side_effect=[throttled, Response(b"<html>ok</html>")]) as request:
+        with patch("ats_adapters.build_opener") as build_opener:
+            build_opener.return_value.open.side_effect = [
+                throttled, Response(b"<html>ok</html>")
+            ]
             with patch("ats_adapters.time.sleep") as sleep:
                 result = _fetch_icims_page("https://careers-example.icims.com/jobs/search")
         self.assertEqual(result, "<html>ok</html>")
-        self.assertEqual(request.call_count, 2)
+        self.assertEqual(build_opener.return_value.open.call_count, 2)
         sleep.assert_called_once_with(0.0)
 
     def test_pinpoint_rejects_malformed_payload_and_accepts_empty_board(self):
@@ -223,6 +232,30 @@ class ATSAdapterTests(unittest.TestCase):
                     clean_html, normalize_date
                 )
                 self.assertEqual(jobs, [])
+
+    def test_icims_blocks_cross_origin_and_http_redirects_before_following(self):
+        host = "careers-emcorgroup.icims.com"
+        handler = _ICIMSRedirectHandler(host)
+        request = Request("https://" + host + "/jobs/search")
+        allowed = handler.redirect_request(
+            request, None, 302, "Found", {}, "/jobs/search?page=1"
+        )
+        self.assertEqual(
+            allowed.full_url,
+            "https://" + host + "/jobs/search?page=1"
+        )
+        for target in (
+            "http://" + host + "/jobs/search",
+            "https://example.com/jobs/search",
+            "https://127.0.0.1/admin",
+            "https://" + host + ":8443/jobs/search",
+            "https://user@" + host + "/jobs/search",
+        ):
+            with self.subTest(target=target), self.assertRaises(HTTPError):
+                handler.redirect_request(
+                    request, None, 302, "Found", {}, target
+                )
+
 
     def test_icims_rejects_untrusted_base_origin(self):
         host = "careers-emcorgroup.icims.com"
