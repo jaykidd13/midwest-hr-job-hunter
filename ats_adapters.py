@@ -5,7 +5,8 @@ import time
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlencode, urljoin, urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
 from urllib.error import HTTPError, URLError
 
 MAX_ICIMS_PAGES = 20
@@ -34,6 +35,24 @@ def _is_expected_https_url(url, expected_host):
         and parsed.password is None
         and port in (None, 443)
     )
+
+
+class _ICIMSRedirectHandler(HTTPRedirectHandler):
+    """Allow redirects only within the validated HTTPS iCIMS origin."""
+
+    def __init__(self, expected_host):
+        super().__init__()
+        self.expected_host = expected_host
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urljoin(req.full_url, newurl)
+        if not _is_expected_https_url(target, self.expected_host):
+            raise HTTPError(
+                target, code,
+                "Blocked iCIMS redirect outside the expected HTTPS origin.",
+                headers, fp
+            )
+        return super().redirect_request(req, fp, code, msg, headers, target)
 
 
 def _salary_text(item):
@@ -130,14 +149,20 @@ def fetch_pinpoint(board, fetch_json, clean_html, normalize_date):
 
 
 def _fetch_icims_page(url):
+    expected_host = urlparse(url).hostname
+    if not expected_host or not _is_expected_https_url(url, expected_host):
+        raise ValueError("iCIMS page URL must use its expected HTTPS origin.")
     request = Request(url, headers={
         "User-Agent": "Midwest-HR-Job-Hunter/1.0",
         "Accept": "text/html",
     })
+    opener = build_opener(_ICIMSRedirectHandler(expected_host))
     retryable = {408, 425, 429, 500, 502, 503, 504}
     for attempt in range(3):
         try:
-            with urlopen(request, timeout=ICIMS_TIMEOUT_SECONDS) as response:
+            with opener.open(request, timeout=ICIMS_TIMEOUT_SECONDS) as response:
+                if not _is_expected_https_url(response.geturl(), expected_host):
+                    raise ValueError("iCIMS response redirected outside the expected HTTPS origin.")
                 content_type = str(response.headers.get("Content-Type") or "").lower()
                 raw = response.read(MAX_ICIMS_RESPONSE_BYTES + 1)
             if len(raw) > MAX_ICIMS_RESPONSE_BYTES:
@@ -202,11 +227,17 @@ def fetch_icims(board, clean_html, normalize_date):
         raise ValueError("iCIMS base_url must be a credential-free HTTPS *.icims.com origin.")
     base = "https://" + parsed.hostname
 
+    company_filter = str(board.get("company_filter") or "").strip()
+    if company_filter and not re.fullmatch(r"[-A-Za-z0-9_]+", company_filter):
+        raise ValueError("iCIMS company_filter contains unsupported characters.")
+
     jobs = []
     seen = set()
     for page in range(MAX_ICIMS_PAGES):
-        query = urlencode({"ss": "1", "pr": page, "in_iframe": "1"})
-        page_url = base + "/jobs/search?" + query
+        params = {"ss": "1", "pr": page, "in_iframe": "1"}
+        if company_filter:
+            params["hashed"] = company_filter
+        page_url = base + "/jobs/search?" + urlencode(params)
         document = _fetch_icims_page(page_url)
         cards = re.findall(
             r'<li\b[^>]*class=["\'][^"\']*iCIMS_JobCardItem[^"\']*["\'][^>]*>(.*?)</li>',
