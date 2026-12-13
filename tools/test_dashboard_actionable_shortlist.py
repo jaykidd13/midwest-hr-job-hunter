@@ -309,6 +309,30 @@ class ActionableShortlistTests(unittest.TestCase):
         self.assertIn("Posting date unverified", page)
         self.assertIn("does not confirm the employer is still accepting", page)
 
+    def test_discovered_job_without_successful_scan_is_unverified(self):
+        self.add_job(
+            "Fresh But Never Observed",
+            discovery_platform="greenhouse",
+            discovery_token="acme",
+            last_seen_at=None,
+        )
+        self.assertEqual(self.titles("/"), [])
+        self.assertEqual(
+            self.titles("/?queue=unverified"), ["Fresh But Never Observed"]
+        )
+
+    def test_discovered_job_with_old_successful_scan_is_unverified(self):
+        self.add_job(
+            "Fresh But Scan Is Old",
+            discovery_platform="greenhouse",
+            discovery_token="acme",
+            last_seen_at="2026-10-14T08:00:00-04:00",
+        )
+        self.assertEqual(self.titles("/"), [])
+        self.assertEqual(
+            self.titles("/?queue=unverified"), ["Fresh But Scan Is Old"]
+        )
+
     def test_board_presence_is_not_presented_as_proof_of_an_open_job(self):
         self.add_job("Board Listed", discovery_platform="greenhouse",
                      discovery_token="acme",
