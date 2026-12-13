@@ -139,6 +139,9 @@ class ATSAdapterTests(unittest.TestCase):
         class Response(io.BytesIO):
             headers = {"Content-Type": "text/html; charset=utf-8"}
 
+            def geturl(self):
+                return "https://careers-example.icims.com/jobs/search"
+
         with patch("ats_adapters.build_opener") as build_opener:
             build_opener.return_value.open.side_effect = [
                 throttled, Response(b"<html>ok</html>")
