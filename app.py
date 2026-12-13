@@ -1048,8 +1048,18 @@ def dashboard_age_days(value, now):
 
 @app.url_defaults
 def preserve_dashboard_queue(endpoint, values):
-    # Carry the selected dashboard queue through existing dashboard links.
-    if endpoint == 'index' and 'queue' not in values:
+    # Carry the selected queue through queue navigation, but never let it
+    # override an explicit classic listing filter such as Inactive or Stale.
+    classic_filter_names = ('lifecycle', 'decision', 'application', 'saved', 'q')
+    classic_filter_requested = any(
+        values.get(name) or request.args.get(name)
+        for name in classic_filter_names
+    )
+    if (
+        endpoint == 'index'
+        and 'queue' not in values
+        and not classic_filter_requested
+    ):
         queue = getattr(g, 'dashboard_queue', '')
         if queue:
             values['queue'] = queue
