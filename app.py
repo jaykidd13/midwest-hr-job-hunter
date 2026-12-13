@@ -874,7 +874,7 @@ def dashboard_age_days(value, now):
 def preserve_dashboard_queue(endpoint, values):
     # Carry the selected queue through queue navigation, but never let it
     # override an explicit classic listing filter such as Inactive or Stale.
-    classic_filter_names = ('lifecycle', 'decision', 'application', 'saved', 'q')
+    classic_filter_names = ('lifecycle', 'decision', 'application', 'saved')
     classic_filter_requested = any(
         values.get(name) or request.args.get(name)
         for name in classic_filter_names
