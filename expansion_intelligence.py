@@ -479,6 +479,21 @@ def init_expansion_schema(connection):
                ADD COLUMN investment_qualifier TEXT NOT NULL DEFAULT 'exact'
                CHECK (investment_qualifier IN ('exact', 'at_least', 'up_to', 'approximately'))"""
         )
+    # Older local databases may predate the priority fields. Add them before
+    # creating indexes or querying/sorting by them; CREATE TABLE IF NOT EXISTS
+    # does not evolve an existing table.
+    existing_project_columns = {
+        row["name"] for row in connection.execute("PRAGMA table_info(expansion_projects)")
+    }
+    for column, definition in (
+        ("hiring_priority_score", "INTEGER NOT NULL DEFAULT 0"),
+        ("hiring_priority_label", "TEXT NOT NULL DEFAULT 'Watch'"),
+        ("hiring_priority_reasons", "TEXT NOT NULL DEFAULT '[]'"),
+    ):
+        if column not in existing_project_columns:
+            connection.execute(
+                f"ALTER TABLE expansion_projects ADD COLUMN {column} {definition}"
+            )
     connection.execute("""
         CREATE INDEX IF NOT EXISTS idx_expansion_projects_stage
         ON expansion_projects(lifecycle_stage, hiring_priority_score DESC)
