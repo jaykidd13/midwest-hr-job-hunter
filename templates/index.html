@@ -123,7 +123,7 @@
     </select>
   </label>
   {% if search_query %}
-  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size)}}">Clear search</a>
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, page_size=page_size)}}">Clear search</a>
   {% endif %}
 
   <label class="page-size-control">Jobs per page
