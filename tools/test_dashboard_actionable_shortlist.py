@@ -303,6 +303,8 @@ class ActionableShortlistTests(unittest.TestCase):
         self.seed_mixture()
         page = self.page("/")
         self.assertIn("How to read these numbers", page)
+        self.assertIn("top job count reflects the current view", page)
+        self.assertIn("choose <strong>All records</strong> below", page)
         self.assertIn("one primary queue", page)
         self.assertIn("Saved</strong> and <strong>All records", page)
         self.assertIn("salary or location review", page)
