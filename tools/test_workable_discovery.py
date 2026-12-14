@@ -4,6 +4,27 @@ from unittest.mock import patch
 import discovery
 
 
+class WorkableBoardCatalogTests(unittest.TestCase):
+    def test_advisacare_public_workable_board_is_active_and_unique(self):
+        from pathlib import Path
+        import json
+
+        catalog = json.loads(
+            (Path(__file__).resolve().parents[1] / "job_boards.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        matches = [
+            board for board in catalog
+            if board.get("platform") == "workable"
+            and board.get("token") == "advisacare-2"
+        ]
+
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["company"], "AdvisaCare")
+        self.assertIs(matches[0]["active"], True)
+
+
 class WorkableDiscoveryTests(unittest.TestCase):
     def setUp(self):
         self.board = {
