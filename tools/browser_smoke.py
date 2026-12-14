@@ -1,6 +1,7 @@
 """Real-browser smoke and responsive-layout checks for the Flask application."""
 
 import json
+import re
 import os
 import sqlite3
 import subprocess
@@ -9,7 +10,7 @@ import time
 import socket
 import tempfile
 from contextlib import closing
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -66,12 +67,14 @@ def main():
             cursor = connection.execute(
                 """INSERT INTO jobs
                    (title, company, location, score, decision, salary_status,
-                    posted_date, url)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    posted_date, posted_at, discovered_at, url)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     "Browser Timeline Test Role", "Browser Test Employer",
-                    "Michigan", 85, "strong_match", "pass",
+                    "Lansing, MI", 85, "strong_match", "pass",
                     date.today().isoformat(),
+                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
                     "https://careers.example.com/jobs/browser-timeline-test"
                 )
             )
@@ -197,6 +200,12 @@ def main():
                             posting_link = card.get_by_role(
                                 "link", name="Open original posting"
                             )
+                            if card.get_by_text(
+                                re.compile("First found")
+                            ).count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: first-discovery age is missing from job card"
+                                )
                             if posting_link.count() != 1 or not posting_link.is_visible():
                                 failures.append(
                                     f"{viewport['name']} dashboard: missing visible original-posting action"
@@ -219,6 +228,32 @@ def main():
                                 failures.append(
                                     f"{viewport['name']} dashboard: unsafe javascript URL was rendered as a posting action"
                                 )
+                            fast_track_card = page.locator(
+                                f'article[data-job-id="{timeline_job_id}"]'
+                            )
+                            fast_track_badge = fast_track_card.get_by_text(
+                                "FAST TRACK · posted within 24h"
+                            )
+                            if fast_track_badge.count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: fresh strong-match job did not receive Fast Track badge"
+                                )
+                            fast_track_link = page.get_by_role(
+                                "link", name=re.compile("Fast Track")
+                            )
+                            if fast_track_link.count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: Fast Track filter is missing"
+                                )
+                            else:
+                                fast_track_link.click()
+                                page.wait_for_load_state("networkidle")
+                                if page.locator(
+                                    f'article[data-job-id="{timeline_job_id}"]'
+                                ).count() != 1:
+                                    failures.append(
+                                        f"{viewport['name']} dashboard: Fast Track filter did not retain the qualifying fresh job"
+                                    )
                             if viewport["name"] == "mobile" and posting_link.count() == 1:
                                 card_box = card.bounding_box()
                                 link_box = posting_link.bounding_box()

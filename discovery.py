@@ -70,6 +70,29 @@ def normalize_date(value, milliseconds=False):
         return ""
 
 
+def normalize_timestamp(value, milliseconds=False):
+    """Preserve a source-provided publication timestamp, including its offset.
+
+    Date-only and relative labels are deliberately not promoted to precise
+    timestamps; callers should retain those in posted_date/posted_label.
+    """
+    if value in (None, ""):
+        return ""
+    try:
+        if milliseconds:
+            parsed = datetime.fromtimestamp(float(value) / 1000, tz=timezone.utc)
+        else:
+            raw = str(value).strip()
+            if not re.search(r"[Tt ]\d{2}:\d{2}", raw):
+                return ""
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            return ""
+        return parsed.isoformat(timespec="seconds")
+    except (TypeError, ValueError, OverflowError, OSError):
+        return ""
+
+
 def fetch_json(url, payload=None):
     """Fetch JSON with bounded retries and response-size protection.
 
@@ -249,7 +272,8 @@ def fetch_lever(board):
             "posted_date": normalize_date(
                 item.get("createdAt"),
                 milliseconds=True
-            )
+            ),
+            "posted_at": normalize_timestamp(item.get("createdAt"), milliseconds=True)
         })
 
     return jobs
@@ -305,7 +329,8 @@ def fetch_ashby(board):
                 item.get("descriptionPlain")
                 or clean_html(item.get("descriptionHtml", ""))
             ),
-            "posted_date": normalize_date(item.get("publishedAt"))
+            "posted_date": normalize_date(item.get("publishedAt")),
+            "posted_at": normalize_timestamp(item.get("publishedAt"))
         })
 
     return jobs
@@ -442,7 +467,8 @@ def fetch_smartrecruiters(board):
             "source_type": "Direct employer API",
             "url": apply_url,
             "description": clean_html("\n\n".join(description_parts)),
-            "posted_date": normalize_date(item.get("releasedDate"))
+            "posted_date": normalize_date(item.get("releasedDate")),
+            "posted_at": normalize_timestamp(item.get("releasedDate"))
         })
 
     return jobs
@@ -574,7 +600,8 @@ def fetch_phenom(board):
                 "url": apply_url,
                 "work_location": work_location,
                 "description": clean_html("\n\n".join(description_parts)),
-                "posted_date": normalize_date(item.get("postedDate"))
+                "posted_date": normalize_date(item.get("postedDate")),
+                "posted_at": normalize_timestamp(item.get("postedDate"))
             })
 
         if len(jobs) >= total_hits:
@@ -1097,6 +1124,7 @@ def scan_boards():
     }
 
     for board in boards:
+        discovered_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         name = str(board.get("company", "Unknown employer"))
         platform = str(board.get("platform", "")).lower()
         token = str(board.get("token", ""))
@@ -1107,6 +1135,7 @@ def scan_boards():
             jobs = fetch_board(board)
 
             for listing in jobs:
+                listing["_discovered_at"] = discovered_at
                 listing["_discovery_platform"] = platform
                 listing["_discovery_token"] = token
 

@@ -511,6 +511,8 @@ def init_db():
             ('application_notes', 'TEXT'),
 
             ('posted_date', 'TEXT'),
+            ('posted_at', 'TEXT'),
+            ('discovered_at', 'TEXT'),
             ('source_type', 'TEXT'),
             ('relocation_status', 'TEXT'),
             ('relocation_evidence', 'TEXT'),
@@ -851,6 +853,31 @@ def posting_age_minutes(value, now=None):
     return max(0, age)
 
 
+def is_fast_track_job(job):
+    """Strong, actionable posting discovered within the last 24 hours.
+
+    Requires a trustworthy publication timestamp and a secure employer link;
+    recent discovery alone never makes a job Fast Track.
+    """
+    # Only an exact, timezone-aware source timestamp qualifies. A date-only
+    # value must never be treated as midnight and mistaken for a fresh post.
+    posted_at = job.get('posted_at')
+    age = posting_age_minutes(posted_at) if posted_at else None
+    if age is None or age > 24 * 60:
+        return False
+    if job.get('is_active') != 1 or job.get('queue') != 'actionable':
+        return False
+    if job.get('decision') not in {'strong_match', 'qualified'}:
+        return False
+    parsed = urlparse(str(job.get('url') or '').strip())
+    return (
+        parsed.scheme == 'https'
+        and bool(parsed.hostname)
+        and not parsed.username
+        and not parsed.password
+    )
+
+
 def posted_sort_value(value):
     age = posting_age_minutes(value)
     return date.min if age is None else date.today()
@@ -1114,7 +1141,7 @@ def save_job(job):
 
                 for field in (
                     'description', 'salary', 'employment_type',
-                    'posted_date', 'location', 'work_location',
+                    'posted_date', 'posted_at', 'location', 'work_location',
                     'weekly_hours'
                 ):
                     incoming = str(job.get(field) or '').strip()
@@ -1146,7 +1173,10 @@ def save_job(job):
 
                 c.execute("""UPDATE jobs SET
                     description=?, salary=?, employment_type=?,
-                    posted_date=?, location=?, work_location=?,
+                    posted_date=?,
+                    posted_at=COALESCE(NULLIF(?, ''), posted_at),
+                    location=?, work_location=?,
+                    discovered_at=COALESCE(NULLIF(discovered_at, ''), ?),
                     score=?, decision=?, salary_status=?,
                     reasons=?, gaps=?,
                     contract_duration_weeks=?, weekly_hours=?,
@@ -1157,8 +1187,10 @@ def save_job(job):
                     merged.get('salary', ''),
                     merged.get('employment_type', ''),
                     merged.get('posted_date', ''),
+                    merged.get('posted_at', ''),
                     merged.get('location', ''),
                     merged.get('work_location', ''),
+                    job.get('_discovered_at') or None,
                     updated_ev.score,
                     updated_ev.decision,
                     updated_ev.salary_status,
@@ -1177,11 +1209,11 @@ def save_job(job):
 
         insert_result = c.execute("""INSERT OR IGNORE INTO jobs
         (title,company,location,salary,employment_type,source,url,canonical_url,description,
-         score,decision,salary_status,reasons,gaps,posted_date,source_type,
+         score,decision,salary_status,reasons,gaps,posted_date,posted_at,discovered_at,source_type,
          relocation_status,relocation_evidence,visa_sponsorship_status,
          visa_evidence,work_location,contract_duration_weeks,weekly_hours,
          annualized_min,annualized_max,contract_total_min,contract_total_max)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
             job.get('title',''), job.get('company',''),
             job.get('location',''), job.get('salary',''),
             job.get('employment_type',''), source, url, normalized_url,
@@ -1189,6 +1221,8 @@ def save_job(job):
             ev.salary_status, json.dumps(ev.reasons),
             json.dumps(ev.missing_or_unclear),
             job.get('posted_date',''),
+            job.get('posted_at',''),
+            job.get('_discovered_at',''),
             job.get('source_type',''),
             job.get('relocation_status',''),
             job.get('relocation_evidence',''),
@@ -1320,13 +1354,13 @@ def index():
             lifecycle_counts[key] = lifecycle_rows[key] or 0
 
         stale_posting_rows = c.execute(
-            "SELECT posted_date FROM jobs WHERE is_active=1"
+            "SELECT posted_date, posted_at FROM jobs WHERE is_active=1"
         ).fetchall()
 
         lifecycle_counts['stale'] = sum(
             1 for row in stale_posting_rows
             if (
-                (age := posting_age_minutes(row['posted_date'])) is not None
+                (age := posting_age_minutes(row['posted_at'] or row['posted_date'])) is not None
                 and age > 45 * 1440
             )
         )
@@ -1628,8 +1662,27 @@ def index():
                 location_priority(job)
             )
         job['posting_age_minutes'] = posting_age_minutes(
-            job.get('posted_date')
+            job.get('posted_at') or job.get('posted_date')
         )
+        job['posting_time_verified'] = (
+            bool(job.get('posted_at'))
+            and posting_age_minutes(job.get('posted_at')) is not None
+        )
+        discovered_age = posting_age_minutes(job.get('discovered_at'))
+        if discovered_age is None:
+            job['discovery_recency_label'] = ''
+        elif discovered_age < 60:
+            job['discovery_recency_label'] = (
+                f"First found {int(discovered_age)} minutes ago"
+            )
+        elif discovered_age < 1440:
+            job['discovery_recency_label'] = (
+                f"First found {int(discovered_age // 60)} hours ago"
+            )
+        else:
+            job['discovery_recency_label'] = (
+                f"First found {int(discovered_age // 1440)} days ago"
+            )
         if cached is not None:
             placement = cached[1]
         else:
@@ -1657,6 +1710,14 @@ def index():
 
         if age is None:
             job['posting_recency_label'] = "Posting date unverified"
+        elif not job['posting_time_verified']:
+            age_days = int(age // 1440)
+            if age_days == 0:
+                job['posting_recency_label'] = "Posted today · time unverified"
+            else:
+                job['posting_recency_label'] = (
+                    f"Posted {age_days} days ago · time unverified"
+                )
         elif age < 60:
             job['posting_recency_label'] = f"Posted {int(age)} minutes ago"
         elif age < 1440:
@@ -1685,10 +1746,18 @@ def index():
 
         jobs.append(job)
 
+    for job in jobs:
+        job['is_fast_track'] = is_fast_track_job(job)
+    fast_track_count = sum(1 for job in jobs if job['is_fast_track'])
+    fast_track_filter = request.args.get('fast_track') == '1'
+
     if selected_queue == 'saved':
         jobs = [job for job in jobs if job.get('is_saved') == 1]
     elif selected_queue and selected_queue != 'all':
         jobs = [job for job in jobs if job['queue'] == selected_queue]
+
+    if fast_track_filter:
+        jobs = [job for job in jobs if job['is_fast_track']]
 
     if not selected_queue and lifecycle_filter == 'stale':
         jobs = [
@@ -1874,6 +1943,8 @@ def index():
         queue_counts=queue_counts,
         queue_definitions=queue_definitions(),
         queue_labels=queue_labels(),
+        fast_track_filter=fast_track_filter,
+        fast_track_count=fast_track_count,
         saved_filter=saved_filter,
         saved_count=saved_count,
         sources=SOURCE_CATALOG,
