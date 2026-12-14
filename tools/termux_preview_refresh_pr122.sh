@@ -12,7 +12,7 @@ trap 'rm -f "$OUT"' EXIT
   REPO="$HOME/Midwest-HR-Job-Hunter/midwest_hr_job_hunter"
   WORKTREE="$HOME/hrjh-preview-pr122-20261214"
   CACHE="$HOME/.cache/hrjh-preview-pr122-20261214"
-  SOURCE_DB="$REPO/jobs.db"
+  SOURCE_DB="${HR_JOB_HUNTER_DB_PATH:-$REPO/jobs.db}"
   PREVIEW_DB="$WORKTREE/jobs.refresh.db"
   PORT=5056
 
