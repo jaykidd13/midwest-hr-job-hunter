@@ -49,6 +49,35 @@ class RemainingTargetRoleTests(unittest.TestCase):
         })
         self.assertEqual(result.decision, "reject", result)
 
+    def test_standalone_non_hr_admin_and_operations_roles_are_rejected(self):
+        examples = (
+            ("Benefits Administrator", "Manage enrollment and benefit plan records."),
+            ("Retirement Plan Administrator", "Administer 401(k) plans and fiduciary records."),
+            ("Pension Analyst", "Analyze pension funding and plan administration."),
+            ("Financial Analyst", "Prepare forecasts, budgets and financial reports."),
+            ("Warehouse Supervisor", "Lead warehouse inventory and shipping operations."),
+        )
+        for title, description in examples:
+            with self.subTest(title=title):
+                result = evaluate_job({
+                    "title": title,
+                    "description": description + " HR, onboarding and recruiting are mentioned as partner teams.",
+                    "salary": "$90,000",
+                    "employment_type": "Full-time",
+                })
+                self.assertEqual(result.decision, "reject", (title, result))
+                self.assertTrue(any("outside the target" in reason or "outside the target HR" in reason
+                                    for reason in result.reasons), result)
+
+    def test_hr_benefits_specialist_remains_reviewable(self):
+        result = evaluate_job({
+            "title": "HR Benefits Specialist",
+            "description": "Supports employee benefits, onboarding, leave administration and employee relations.",
+            "salary": "Not disclosed",
+            "employment_type": "Full-time",
+        })
+        self.assertNotEqual(result.decision, "reject", result)
+
 
 if __name__ == "__main__":
     unittest.main()
