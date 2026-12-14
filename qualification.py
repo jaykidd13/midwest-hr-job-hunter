@@ -400,6 +400,32 @@ def evaluate_job(job):
             gaps
         )
 
+    # Exclude clearly standalone non-HR job families before keyword scoring.
+    # Keep ambiguous HR specialties (for example, Benefits Specialist) eligible
+    # for evidence-based review; only narrowly named admin/finance/warehouse
+    # titles are hard exclusions.
+    standalone_non_hr_titles = (
+        (r'\bbenefits? administrator\b',
+         'Standalone benefits administration is outside the target HR role mix.'),
+        (r'\bretirement (?:plan )?(?:administrator|analyst|coordinator)\b',
+         'Standalone retirement-plan administration is outside the target.'),
+        (r'\bpension (?:administrator|analyst|coordinator)\b',
+         'Standalone pension administration is outside the target.'),
+        (r'\b(?:financial|finance) analyst\b',
+         'Finance analysis is outside the target HR job families.'),
+        (r'\b(?:staff|senior )?accountant\b',
+         'Accounting is outside the target HR job families.'),
+        (r'\bwarehouse (?:manager|supervisor|coordinator|lead)\b',
+         'Warehouse operations is outside the target HR job families.'),
+    )
+    for pattern, exclusion_reason in standalone_non_hr_titles:
+        if re.search(pattern, title, re.I):
+            return Evaluation(
+                0, 'reject', salary_status,
+                reasons + [exclusion_reason],
+                gaps
+            )
+
     if salary_status == 'reject':
         return Evaluation(0, 'reject', salary_status, reasons, gaps)
 
@@ -446,6 +472,10 @@ def evaluate_job(job):
         (
             ('hr specialist', 'human resources specialist'),
             15, 'HR specialist role'
+        ),
+        (
+            ('benefits specialist',),
+            15, 'Employee benefits specialist role'
         ),
         (
             ('chief human resources officer', 'chief people officer',
