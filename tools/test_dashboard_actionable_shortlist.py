@@ -210,6 +210,9 @@ class ActionableShortlistTests(unittest.TestCase):
         self.assertNotIn("No Exact Timestamp", page)
         self.assertNotIn("Not Qualified 3h", page)
         self.assertIn("First Look · verified strong matches posted within 12 hours", page)
+        # First Look is a subset of Fast Track, so qualifying cards retain both badges.
+        self.assertIn("FIRST LOOK · posted within 12h", page)
+        self.assertIn("FAST TRACK · posted within 24h", page)
 
     # -- compensation ---------------------------------------------------
     def test_salary_overlap_unknown_and_rejected_are_separated(self):
