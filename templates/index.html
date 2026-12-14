@@ -6,6 +6,8 @@
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/shortlist-refresh.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-dashboard-repair.css') }}">
 <style>
 .shortlist-queues{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0 .5rem}
 .queue-chip{display:inline-flex;align-items:center;gap:.4rem;padding:.4rem .75rem;border:1px solid #c9d1d9;border-radius:999px;text-decoration:none;color:inherit;font-size:.9rem}
@@ -57,7 +59,7 @@
 </nav>
 <section id="shortlist-panel" role="tabpanel" aria-labelledby="tab-shortlist" tabindex="0" data-dashboard-tab="shortlist">
 <div class="stats">
-<div class="stat"><b>{{ total_jobs }}</b><span>Tracked jobs</span></div>
+<div class="stat"><b>{{ total_jobs }}</b><span>Jobs in current view</span></div>
 <div class="stat"><b>{{ counts.get('strong_match',0) }}</b><span>Strong matches</span></div>
 <div class="stat"><b>{{ counts.get('review',0) }}</b><span>Fit review</span></div>
 <div class="stat"><b>{{ counts.get('reject',0) }}</b><span>Rejected</span></div>
@@ -94,7 +96,7 @@
   </div>
 </section>
 <div class="filters" id="saved-job-shortcut"><b>Saved jobs:</b>
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, queue=((selected_queue if selected_queue != 'saved' else 'all') or None), page_size=page_size) }}">All jobs</a>
+<a href="{{ url_for('index', queue='all', sort=sort_order, page_size=page_size) }}">All jobs</a>
 <a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, queue=('saved' if selected_queue else None), saved='1', page_size=page_size) }}">Saved (<span data-saved-count>{{ saved_count }}</span>)</a>
 </div>
 <nav class="shortlist-queues" aria-label="Job queues">
