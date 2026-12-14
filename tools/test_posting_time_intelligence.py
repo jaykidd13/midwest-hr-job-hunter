@@ -40,6 +40,39 @@ class PostingTimeIntelligenceTests(unittest.TestCase):
             60,
         )
 
+    def test_fast_track_requires_fresh_strong_actionable_job_and_https_link(self):
+        job = {
+            "posting_age_minutes": 60,
+            "is_active": 1,
+            "queue": "actionable",
+            "decision": "strong_match",
+            "url": "https://careers.example.com/jobs/hr-generalist",
+        }
+        self.assertTrue(app.is_fast_track_job(job))
+
+        for changes in (
+            {"posting_age_minutes": 24 * 60 + 1},
+            {"posting_age_minutes": None},
+            {"is_active": 0},
+            {"queue": "review"},
+            {"decision": "review"},
+            {"url": "http://careers.example.com/jobs/hr-generalist"},
+            {"url": "javascript:alert(1)"},
+            {"url": "https://user:pass@careers.example.com/jobs/1"},
+        ):
+            with self.subTest(changes=changes):
+                self.assertFalse(app.is_fast_track_job({**job, **changes}))
+
+    def test_fast_track_includes_exactly_24_hour_boundary(self):
+        job = {
+            "posting_age_minutes": 24 * 60,
+            "is_active": 1,
+            "queue": "actionable",
+            "decision": "qualified",
+            "url": "https://careers.example.com/jobs/hr-generalist",
+        }
+        self.assertTrue(app.is_fast_track_job(job))
+
     def test_job_schema_adds_timestamp_columns_and_save_persists_them(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             db_path = Path(temp_dir) / "jobs.db"
