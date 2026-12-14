@@ -405,17 +405,17 @@ def evaluate_job(job):
     # for evidence-based review; only narrowly named admin/finance/warehouse
     # titles are hard exclusions.
     standalone_non_hr_titles = (
-        (r'\\bbenefits? administrator\\b',
+        (r'\bbenefits? administrator\b',
          'Standalone benefits administration is outside the target HR role mix.'),
-        (r'\\bretirement (?:plan )?(?:administrator|analyst|coordinator)\\b',
+        (r'\bretirement (?:plan )?(?:administrator|analyst|coordinator)\b',
          'Standalone retirement-plan administration is outside the target.'),
-        (r'\\bpension (?:administrator|analyst|coordinator)\\b',
+        (r'\bpension (?:administrator|analyst|coordinator)\b',
          'Standalone pension administration is outside the target.'),
-        (r'\\b(?:financial|finance) analyst\\b',
+        (r'\b(?:financial|finance) analyst\b',
          'Finance analysis is outside the target HR job families.'),
-        (r'\\b(?:staff|senior )?accountant\\b',
+        (r'\b(?:staff|senior )?accountant\b',
          'Accounting is outside the target HR job families.'),
-        (r'\\bwarehouse (?:manager|supervisor|coordinator|lead)\\b',
+        (r'\bwarehouse (?:manager|supervisor|coordinator|lead)\b',
          'Warehouse operations is outside the target HR job families.'),
     )
     for pattern, exclusion_reason in standalone_non_hr_titles:
