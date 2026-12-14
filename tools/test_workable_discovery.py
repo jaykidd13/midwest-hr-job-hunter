@@ -38,7 +38,7 @@ class WorkableDiscoveryTests(unittest.TestCase):
         self.assertEqual(len(jobs), 1)
         self.assertEqual(jobs[0]["title"], "HR Generalist")
         self.assertEqual(jobs[0]["location"], "Lansing, MI, US")
-        self.assertEqual(jobs[0]["employment_type"], "Full-time · People")
+        self.assertEqual(jobs[0]["employment_type"], "Full-time")
         self.assertEqual(
             jobs[0]["url"],
             "https://apply.workable.com/j/HRG-123/",
