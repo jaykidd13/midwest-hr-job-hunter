@@ -182,7 +182,7 @@ def fetch_greenhouse(board):
 
     url = (
         "https://boards-api.greenhouse.io/v1/boards/"
-        + token + "/jobs?content=true"
+        + token + "/jobs?content=true&pay_transparency=true"
     )
 
     data = fetch_json(url)
@@ -190,18 +190,39 @@ def fetch_greenhouse(board):
 
     for item in data.get("jobs", []):
         location = item.get("location") or {}
+        published = item.get("first_published") or item.get("first_published_at")
+        salary = ""
+        pay_ranges = item.get("pay_input_ranges") or []
+        if isinstance(pay_ranges, list):
+            for pay_range in pay_ranges:
+                if not isinstance(pay_range, dict):
+                    continue
+                currency = str(pay_range.get("currency_type") or "USD").upper()
+                try:
+                    low_cents = int(pay_range.get("min_cents"))
+                    high_cents = int(pay_range.get("max_cents"))
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                if currency != "USD" or low_cents <= 0 or high_cents < low_cents:
+                    continue
+                salary = f"${low_cents // 100:,}-${high_cents // 100:,}"
+                pay_label = str(pay_range.get("title") or "").lower()
+                if "hour" in pay_label:
+                    salary += " per hour"
+                break
 
         jobs.append({
             "title": item.get("title", ""),
             "company": board["company"],
             "location": location.get("name", ""),
-            "salary": "",
+            "salary": salary,
             "employment_type": "",
             "source": "Greenhouse: " + board["company"],
             "source_type": "Direct employer API",
             "url": item.get("absolute_url", ""),
             "description": clean_html(item.get("content", "")),
-            "posted_date": ""
+            "posted_date": normalize_date(published),
+            "posted_at": normalize_timestamp(published),
         })
 
     return jobs

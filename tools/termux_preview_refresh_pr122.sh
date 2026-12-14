@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Safely preview HR Job Hunter PR #122 in a separate worktree and copied DB.
+# Original worktree, jobs.db, and running port 5055 app are left untouched.
+
+set +e
+OUT="$HOME/.hrjh_preview_output.$$"
+trap 'rm -f "$OUT"' EXIT
+
+(
+  set -euo pipefail
+
+  REPO="$HOME/Midwest-HR-Job-Hunter/midwest_hr_job_hunter"
+  WORKTREE="$HOME/hrjh-preview-pr122-20261214"
+  CACHE="$HOME/.cache/hrjh-preview-pr122-20261214"
+  SOURCE_DB="${HR_JOB_HUNTER_DB_PATH:-$REPO/jobs.db}"
+  PREVIEW_DB="$WORKTREE/jobs.refresh.db"
+  PORT=5056
+
+  [ -d "$REPO/.git" ] || [ -f "$REPO/.git" ] || {
+    echo "BLOCKED: expected HR Job Hunter repository not found at $REPO"
+    exit 2
+  }
+  [ -f "$SOURCE_DB" ] || {
+    echo "BLOCKED: local jobs.db not found at $SOURCE_DB"
+    exit 2
+  }
+  [ ! -e "$WORKTREE" ] || {
+    echo "BLOCKED: preview worktree already exists: $WORKTREE"
+    exit 2
+  }
+  [ ! -e "$CACHE" ] || {
+    echo "BLOCKED: preview cache already exists: $CACHE"
+    exit 2
+  }
+  if curl -fsS "http://127.0.0.1:$PORT/" >/dev/null 2>&1; then
+    echo "BLOCKED: port $PORT already has an HTTP service."
+    exit 2
+  fi
+
+  mkdir -p "$(dirname "$CACHE")"
+  mkdir -p "$CACHE"
+
+  echo "=== FETCH PR #122 ==="
+  git -C "$REPO" fetch origin pull/122/head:refs/remotes/origin/pr-122
+
+  echo
+  echo "=== CREATE ISOLATED WORKTREE ==="
+  git -C "$REPO" worktree add --detach "$WORKTREE" refs/remotes/origin/pr-122
+  git -C "$WORKTREE" rev-parse --short HEAD
+
+  echo
+  echo "=== CREATE CONSISTENT DATABASE SNAPSHOT ==="
+  python - "$SOURCE_DB" "$PREVIEW_DB" <<'PY'
+import sqlite3
+import sys
+source_path, target_path = sys.argv[1:3]
+source = sqlite3.connect("file:" + source_path + "?mode=ro", uri=True)
+target = sqlite3.connect(target_path)
+try:
+    source.backup(target)
+    result = target.execute("PRAGMA integrity_check").fetchone()[0]
+    print("DATABASE_INTEGRITY=" + str(result))
+    if result != "ok":
+        raise SystemExit("Database snapshot failed integrity verification.")
+finally:
+    target.close()
+    source.close()
+PY
+
+  echo
+  echo "=== START PREVIEW DASHBOARD ==="
+  LOG="$CACHE/flask.log"
+  PIDFILE="$CACHE/app.pid"
+  (
+    cd "$WORKTREE"
+    HR_JOB_HUNTER_DB_PATH="$PREVIEW_DB" \
+      python -c 'import app; app.init_db(); app.app.run(host="127.0.0.1", port=5056, debug=False)' \
+      >"$LOG" 2>&1
+  ) &
+  APP_PID=$!
+  printf '%s\n' "$APP_PID" > "$PIDFILE"
+
+  sleep 3
+  if ! kill -0 "$APP_PID" 2>/dev/null; then
+    echo "ERROR: preview Flask process did not stay running."
+    cat "$LOG" 2>/dev/null || true
+    exit 1
+  fi
+  curl -fsS "http://127.0.0.1:$PORT/" >/dev/null
+
+  echo "=== FLASK STARTUP LOG ==="
+  cat "$LOG"
+  echo
+  echo "PREVIEW_STATUS=RUNNING"
+  echo "PREVIEW_URL=http://127.0.0.1:$PORT/"
+  echo "PREVIEW_DB=$PREVIEW_DB"
+  echo "PREVIEW_LOG=$LOG"
+  echo "PREVIEW_PIDFILE=$PIDFILE"
+  echo "NEXT_STEP=Open the preview URL and click 'Scan all configured employer boards'."
+  echo "SAFETY=Original jobs.db, original worktree, and port 5055 app were not changed."
+) >"$OUT" 2>&1
+COMMAND_EXIT_CODE=$?
+
+printf '\nCOMMAND_EXIT_CODE=%s\n' "$COMMAND_EXIT_CODE" >>"$OUT"
+if command -v termux-clipboard-set >/dev/null 2>&1; then
+  printf 'CLIPBOARD_STATUS=available\n' >>"$OUT"
+  if ! termux-clipboard-set <"$OUT" >/dev/null 2>&1; then
+    sed -i 's/CLIPBOARD_STATUS=available/CLIPBOARD_STATUS=failed/' "$OUT"
+    termux-clipboard-set <"$OUT" >/dev/null 2>&1 || true
+  fi
+else
+  printf 'CLIPBOARD_STATUS=unavailable (termux-clipboard-set not found)\n' >>"$OUT"
+fi
+
+cat "$OUT"
+exit "$COMMAND_EXIT_CODE"
