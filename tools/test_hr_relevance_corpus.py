@@ -59,6 +59,15 @@ class HRRelevanceCorpusTests(unittest.TestCase):
         self.assertGreaterEqual(report["metrics"]["precision"], 0.85)
         self.assertGreaterEqual(report["metrics"]["recall"], 0.90)
         self.assertEqual(len(report["misclassifications"]), 4)
+        self.assertEqual(
+            {case["id"] for case in report["misclassifications"]},
+            {
+                "benefits-policyholder",
+                "payroll-ap",
+                "project-coordinator-hr-signals",
+                "leave-accommodations",
+            },
+        )
 
     def test_role_relevance_does_not_encode_candidate_salary_or_location_fit(self):
         forbidden_case_fields = {
