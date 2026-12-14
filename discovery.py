@@ -411,7 +411,7 @@ def fetch_workable(board):
         if isinstance(department, dict):
             department = department.get("name") or department.get("label") or ""
         employment_type = str(item.get("employment_type") or "").strip()
-        description = clean_html(item.get("description", ""))
+        description = re.sub(r"\s+([,.;:!?])", r"\1", clean_html(item.get("description", "")))
         if department:
             department_label = str(department).strip()
             description = (
