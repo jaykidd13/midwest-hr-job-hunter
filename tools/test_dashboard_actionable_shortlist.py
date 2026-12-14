@@ -299,6 +299,15 @@ class ActionableShortlistTests(unittest.TestCase):
         for key in PARTITION_KEYS:
             self.assertEqual(chips[key], 1, key)
 
+    def test_dashboard_explains_partition_and_overlapping_counts(self):
+        self.seed_mixture()
+        page = self.page("/")
+        self.assertIn("How to read these numbers", page)
+        self.assertIn("one primary queue", page)
+        self.assertIn("Saved</strong> and <strong>All records", page)
+        self.assertIn("salary or location review", page)
+        self.assertIn("Salary verification and overlap", page)
+
     def test_empty_tracker_shows_a_clear_empty_state_and_zero_counts(self):
         page = self.page("/")
         self.assertIn("No jobs currently meet every actionable check", page)
