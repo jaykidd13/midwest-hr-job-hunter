@@ -296,12 +296,12 @@
       <details class="job-secondary-details"><summary>More posting details</summary>
         <p><b>Date posted:</b> {{j.posted_date or 'Not provided'}} · <b>Origin:</b> {{j.source or 'Not recorded'}}{% if j.source_type %} ({{j.source_type}}){% endif %}</p>
         {% if j.added_at %}<p class="muted">Added to tracker: {{j.added_at}}</p>{% endif %}
-        {% if j.url %}<a href="{{j.url}}" target="_blank" rel="noopener">Open original posting</a>{% endif %}
+        {% if j.url and (j.url|string|trim).lower().startswith(('http://', 'https://')) %}<a href="{{j.url|string|trim}}" target="_blank" rel="noopener noreferrer">Open original posting</a>{% endif %}
       </details>
     </div>
     <div class="job-card-primary-actions">
-      {% if j.url %}
-      <a class="job-open-posting" href="{{j.url}}" target="_blank" rel="noopener noreferrer">Open original posting <span aria-hidden="true">↗</span></a>
+      {% if j.url and (j.url|string|trim).lower().startswith(('http://', 'https://')) %}
+      <a class="job-open-posting" href="{{j.url|string|trim}}" target="_blank" rel="noopener noreferrer">Open original posting <span aria-hidden="true">↗</span></a>
       {% endif %}
       <form class="job-save-form" method="post" action="/job/{{j.id}}/save">
         <input type="hidden" name="saved" value="{{ 0 if j.is_saved else 1 }}">
