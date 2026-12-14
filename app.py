@@ -878,6 +878,15 @@ def is_fast_track_job(job):
     )
 
 
+def is_first_look_job(job):
+    """A Fast Track job published within the first 12 hours."""
+    if not is_fast_track_job(job):
+        return False
+    posted_at = job.get('posted_at')
+    age = posting_age_minutes(posted_at) if posted_at else None
+    return age is not None and age <= 12 * 60
+
+
 def posted_sort_value(value):
     age = posting_age_minutes(value)
     return date.min if age is None else date.today()
@@ -1748,15 +1757,20 @@ def index():
 
     for job in jobs:
         job['is_fast_track'] = is_fast_track_job(job)
+        job['is_first_look'] = is_first_look_job(job)
     fast_track_count = sum(1 for job in jobs if job['is_fast_track'])
+    first_look_count = sum(1 for job in jobs if job['is_first_look'])
     fast_track_filter = request.args.get('fast_track') == '1'
+    first_look_filter = request.args.get('first_look') == '1'
 
     if selected_queue == 'saved':
         jobs = [job for job in jobs if job.get('is_saved') == 1]
     elif selected_queue and selected_queue != 'all':
         jobs = [job for job in jobs if job['queue'] == selected_queue]
 
-    if fast_track_filter:
+    if first_look_filter:
+        jobs = [job for job in jobs if job['is_first_look']]
+    elif fast_track_filter:
         jobs = [job for job in jobs if job['is_fast_track']]
 
     if not selected_queue and lifecycle_filter == 'stale':
@@ -1945,6 +1959,8 @@ def index():
         queue_labels=queue_labels(),
         fast_track_filter=fast_track_filter,
         fast_track_count=fast_track_count,
+        first_look_filter=first_look_filter,
+        first_look_count=first_look_count,
         saved_filter=saved_filter,
         saved_count=saved_count,
         sources=SOURCE_CATALOG,
