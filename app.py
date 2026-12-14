@@ -1666,6 +1666,21 @@ def index():
             bool(job.get('posted_at'))
             and posting_age_minutes(job.get('posted_at')) is not None
         )
+        discovered_age = posting_age_minutes(job.get('discovered_at'))
+        if discovered_age is None:
+            job['discovery_recency_label'] = ''
+        elif discovered_age < 60:
+            job['discovery_recency_label'] = (
+                f"First found {int(discovered_age)} minutes ago"
+            )
+        elif discovered_age < 1440:
+            job['discovery_recency_label'] = (
+                f"First found {int(discovered_age // 60)} hours ago"
+            )
+        else:
+            job['discovery_recency_label'] = (
+                f"First found {int(discovered_age // 1440)} days ago"
+            )
         if cached is not None:
             placement = cached[1]
         else:
