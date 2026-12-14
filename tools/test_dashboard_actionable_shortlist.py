@@ -333,6 +333,19 @@ class ActionableShortlistTests(unittest.TestCase):
             "unverified.", page)
 
     # -- navigation -----------------------------------------------------
+    def test_all_jobs_shortcut_opens_all_records_from_default_actionable_view(self):
+        self.add_job("Actionable A")
+        self.add_job("Rejected A", decision="reject")
+        page = self.page("/")
+        self.assertIn('<span>Jobs in current view</span>', page)
+        link = re.search(r'<a href="([^"]+)">All jobs</a>', page)
+        self.assertIsNotNone(link)
+        href = html.unescape(link.group(1))
+        self.assertIn("queue=all", href)
+        self.assertCountEqual(
+            self.titles(href), ["Actionable A", "Rejected A"]
+        )
+
     def test_pagination_links_keep_the_selected_queue(self):
         for number in range(12):
             self.add_job(f"Pager {number:02d}")
