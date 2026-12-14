@@ -474,6 +474,10 @@ def evaluate_job(job):
             15, 'HR specialist role'
         ),
         (
+            ('benefits specialist',),
+            15, 'Employee benefits specialist role'
+        ),
+        (
             ('chief human resources officer', 'chief people officer',
              'vice president of human resources', 'vp of human resources',
              'vice president of hr', 'vp of hr',
