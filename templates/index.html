@@ -299,10 +299,15 @@
         {% if j.url %}<a href="{{j.url}}" target="_blank" rel="noopener">Open original posting</a>{% endif %}
       </details>
     </div>
-    <form class="job-save-form" method="post" action="/job/{{j.id}}/save">
-      <input type="hidden" name="saved" value="{{ 0 if j.is_saved else 1 }}">
-      <button type="submit">{{ 'Remove from saved' if j.is_saved else 'Save job' }}</button>
-    </form>
+    <div class="job-card-primary-actions">
+      {% if j.url %}
+      <a class="job-open-posting" href="{{j.url}}" target="_blank" rel="noopener noreferrer">Open original posting <span aria-hidden="true">↗</span></a>
+      {% endif %}
+      <form class="job-save-form" method="post" action="/job/{{j.id}}/save">
+        <input type="hidden" name="saved" value="{{ 0 if j.is_saved else 1 }}">
+        <button type="submit">{{ 'Remove from saved' if j.is_saved else 'Save job' }}</button>
+      </form>
+    </div>
   </footer>
 </article>
 {% else %}
