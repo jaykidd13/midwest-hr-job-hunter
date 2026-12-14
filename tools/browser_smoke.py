@@ -294,7 +294,7 @@ def main():
                                 tab_nav_style = tab_nav.evaluate(
                                     "(element) => ({position: getComputedStyle(element).position, top: getComputedStyle(element).top, background: getComputedStyle(element).backgroundColor})"
                                 )
-                                expected_tab_top = "96px" if viewport["name"] == "mobile" else "68px"
+                                expected_tab_top = "96px" if viewport["name"] in ("mobile", "mobile-narrow") else "68px"
                                 if (
                                     tab_nav_style["position"] != "sticky"
                                     or tab_nav_style["top"] != expected_tab_top
