@@ -26,6 +26,9 @@ SOURCE_CATALOG = [
     ("Glassdoor", "Jobs and employer research", "https://www.glassdoor.com/Job/index.htm", "Job board"),
     ("Idealist", "Nonprofit jobs", "https://www.idealist.org/en/jobs", "Specialty board"),
     ("SHRM Career Center", "HR specialty jobs", "https://jobs.shrm.org/", "Specialty board"),
+    ("HRCI HR Jobs HQ", "HR specialty jobs", "https://hrjobs.hrci.org/index.cfm", "Specialty board"),
+    ("iHireHR", "HR specialty jobs", "https://www.ihirehr.com/search", "Specialty board"),
+    ("HR Chief Job Board", "HR jobs directory and community", "https://www.hrchief.com/jobs", "Specialty board"),
     ("CareerOneStop", "U.S. national job discovery", "https://www.careeronestop.org/JobSearch/job-search.aspx", "Government"),
     ("AARP Job Board", "U.S. national job board", "https://www.aarp.org/work/job-search/", "Job board"),
     ("EURES", "European job mobility network", "https://eures.europa.eu/index_en", "International"),
@@ -52,9 +55,9 @@ from urllib.parse import quote_plus
 ROLE_SEARCH_DEFINITIONS = [
     (
         "Core HR",
-        "Generalist, specialist, manager and coordinator positions",
+        "HR Generalist, Specialist and Manager positions",
         '("HR Generalist" OR "Human Resources Generalist" OR '
-        '"HR Specialist" OR "HR Manager" OR "HR Coordinator")'
+        '"HR Specialist" OR "HR Manager")'
     ),
     (
         "HR Business Partners",
@@ -88,10 +91,10 @@ ROLE_SEARCH_DEFINITIONS = [
         '"Employee Relations Specialist" OR "Employee Relations Manager")'
     ),
     (
-        "HR Operations and Administration",
-        "HR services, personnel administration and workforce operations",
-        '("HR Operations" OR "HR Services" OR "HR Administrator" OR '
-        '"Personnel Administrator" OR "Workforce Administration")'
+        "HR Operations Leadership",
+        "HR operations leadership and people operations management",
+        '("HR Operations Manager" OR "HR Operations Lead" OR '
+        '"People Operations Manager" OR "HR Services Manager")'
     ),
     (
         "Benefits, Leave and Accommodations",
