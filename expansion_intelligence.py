@@ -473,36 +473,41 @@ def init_expansion_schema(connection):
     existing_project_columns = {
         row["name"] for row in connection.execute("PRAGMA table_info(expansion_projects)")
     }
-    if "investment_qualifier" not in existing_project_columns:
-        connection.execute(
-            """ALTER TABLE expansion_projects
-               ADD COLUMN investment_qualifier TEXT NOT NULL DEFAULT 'exact'
-               CHECK (investment_qualifier IN ('exact', 'at_least', 'up_to', 'approximately'))"""
-        )
-    # Older local databases may predate the priority fields. Add them before
-    # creating indexes or querying/sorting by them; CREATE TABLE IF NOT EXISTS
-    # does not evolve an existing table.
-    existing_project_columns = {
-        row["name"] for row in connection.execute("PRAGMA table_info(expansion_projects)")
-    }
-    for column, definition in (
+    # CREATE TABLE IF NOT EXISTS does not evolve older local databases.
+    # Add every column used by current inserts, indexes, and project views
+    # before any seed writes. Defaults keep legacy rows valid and untouched.
+    project_migrations = (
+        ("parent_company", "TEXT"),
+        ("operating_name", "TEXT"),
+        ("city", "TEXT"),
+        ("region", "TEXT"),
+        ("state", "TEXT"),
+        ("project_type", "TEXT NOT NULL DEFAULT 'Other'"),
+        ("lifecycle_stage", "TEXT NOT NULL DEFAULT 'announcement'"),
+        ("announcement_date", "TEXT"),
+        ("expected_construction_date", "TEXT"),
+        ("expected_opening_date", "TEXT"),
+        ("expected_hiring_start_date", "TEXT"),
+        ("investment_amount", "REAL"),
+        ("investment_qualifier", "TEXT NOT NULL DEFAULT 'exact' CHECK (investment_qualifier IN ('exact', 'at_least', 'up_to', 'approximately'))"),
+        ("projected_jobs", "INTEGER"),
+        ("description", "TEXT"),
+        ("career_url", "TEXT"),
         ("hiring_priority_score", "INTEGER NOT NULL DEFAULT 0"),
         ("hiring_priority_label", "TEXT NOT NULL DEFAULT 'Watch'"),
         ("hiring_priority_reasons", "TEXT NOT NULL DEFAULT '[]'"),
-    ):
+        ("created_at", "TEXT NOT NULL DEFAULT ''"),
+        ("updated_at", "TEXT NOT NULL DEFAULT ''"),
+    )
+    existing_project_columns = {
+        row["name"] for row in connection.execute("PRAGMA table_info(expansion_projects)")
+    }
+    for column, definition in project_migrations:
         if column not in existing_project_columns:
             connection.execute(
                 f"ALTER TABLE expansion_projects ADD COLUMN {column} {definition}"
             )
-    # The company and identity indexes also reference location fields that
-    # were absent from some early local databases. Evolve those schemas before
-    # any index creation; defaults preserve existing rows without data loss.
-    existing_project_columns = {
-        row["name"] for row in connection.execute("PRAGMA table_info(expansion_projects)")
-    }
-    for column in ("city", "region", "state"):
-        if column not in existing_project_columns:
-            connection.execute(f"ALTER TABLE expansion_projects ADD COLUMN {column} TEXT")
+
     connection.execute("""
         CREATE INDEX IF NOT EXISTS idx_expansion_projects_stage
         ON expansion_projects(lifecycle_stage, hiring_priority_score DESC)
