@@ -83,7 +83,7 @@ def normalize_timestamp(value, milliseconds=False):
             parsed = datetime.fromtimestamp(float(value) / 1000, tz=timezone.utc)
         else:
             raw = str(value).strip()
-            if not re.search(r"[Tt ]\\d{2}:\\d{2}", raw):
+            if not re.search(r"[Tt ]\d{2}:\d{2}", raw):
                 return ""
             parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
         if parsed.tzinfo is None:
