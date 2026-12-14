@@ -1327,7 +1327,7 @@ def index():
             lifecycle_counts[key] = lifecycle_rows[key] or 0
 
         stale_posting_rows = c.execute(
-            "SELECT posted_date FROM jobs WHERE is_active=1"
+            "SELECT posted_date, posted_at FROM jobs WHERE is_active=1"
         ).fetchall()
 
         lifecycle_counts['stale'] = sum(
