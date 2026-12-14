@@ -37,22 +37,26 @@ def _is_expected_https_url(url, expected_host):
     )
 
 
-class _ICIMSRedirectHandler(HTTPRedirectHandler):
-    """Allow redirects only within the validated HTTPS iCIMS origin."""
+class _SameOriginHTTPSRedirectHandler(HTTPRedirectHandler):
+    """Allow redirects only within one validated HTTPS origin."""
 
     def __init__(self, expected_host):
         super().__init__()
-        self.expected_host = expected_host
+        self.expected_host = str(expected_host or "").lower()
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urljoin(req.full_url, newurl)
         if not _is_expected_https_url(target, self.expected_host):
             raise HTTPError(
                 target, code,
-                "Blocked iCIMS redirect outside the expected HTTPS origin.",
+                "Blocked redirect outside the expected HTTPS origin.",
                 headers, fp
             )
         return super().redirect_request(req, fp, code, msg, headers, target)
+
+
+# Preserve the established import name used by existing tests and callers.
+_ICIMSRedirectHandler = _SameOriginHTTPSRedirectHandler
 
 
 def _salary_text(item):
@@ -86,8 +90,11 @@ def fetch_pinpoint(board, fetch_json, clean_html, normalize_date):
     tenant = str(board.get("token") or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9-]+", tenant):
         raise ValueError("Invalid Pinpoint tenant identifier.")
-    endpoint = "https://" + tenant + ".pinpointhq.com/postings.json"
-    payload = fetch_json(endpoint)
+    tenant = tenant.lower()
+    expected_host = tenant + ".pinpointhq.com"
+    endpoint = "https://" + expected_host + "/postings.json"
+    opener = build_opener(_SameOriginHTTPSRedirectHandler(expected_host))
+    payload = fetch_json(endpoint, opener=opener)
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
         raise ValueError("Pinpoint response did not contain a data list.")
 
@@ -101,7 +108,7 @@ def fetch_pinpoint(board, fetch_json, clean_html, normalize_date):
         url = str(item.get("url") or "").strip()
         if not posting_id or not title or not url:
             continue
-        if not _is_expected_https_url(url, tenant + ".pinpointhq.com"):
+        if not _is_expected_https_url(url, expected_host):
             continue
         if posting_id in seen:
             continue
@@ -206,8 +213,8 @@ def _icims_date(value, normalize_date):
     return normalize_date(value)
 
 
-def fetch_icims(board, clean_html, normalize_date):
-    """Read public iCIMS listing pages only; no per-job detail fan-out."""
+def fetch_icims(board, clean_html, normalize_date, first_page_only=False):
+    """Read public iCIMS listing pages only; optionally verify page zero only."""
     base = str(board.get("base_url") or board.get("token") or "").strip().rstrip("/")
     if not base.startswith("https://"):
         base = "https://" + base
@@ -288,7 +295,7 @@ def fetch_icims(board, clean_html, normalize_date):
                 "posted_date": posted,
             })
 
-        if not cards or page_new == 0:
+        if first_page_only or not cards or page_new == 0:
             return jobs
 
     raise ValueError(
