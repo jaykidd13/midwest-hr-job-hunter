@@ -89,6 +89,17 @@ class WorkableDiscoveryTests(unittest.TestCase):
         with patch("discovery.fetch_json", return_value=payload):
             self.assertEqual(discovery.fetch_workable(self.board), [])
 
+    def test_safe_workable_posting_url_fallback_is_accepted(self):
+        payload = {"jobs": [{
+            "title": "HR Manager",
+            "url": "https://apply.workable.com/j/SAFE-9/",
+        }]}
+        with patch("discovery.fetch_json", return_value=payload):
+            jobs = discovery.fetch_workable(self.board)
+
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["url"], "https://apply.workable.com/j/SAFE-9/")
+
     def test_invalid_account_identifier_is_rejected_before_network(self):
         invalid = dict(self.board, token="../attacker")
         with patch("discovery.fetch_json") as fetch:
