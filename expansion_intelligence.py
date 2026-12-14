@@ -494,6 +494,15 @@ def init_expansion_schema(connection):
             connection.execute(
                 f"ALTER TABLE expansion_projects ADD COLUMN {column} {definition}"
             )
+    # The company and identity indexes also reference location fields that
+    # were absent from some early local databases. Evolve those schemas before
+    # any index creation; defaults preserve existing rows without data loss.
+    existing_project_columns = {
+        row["name"] for row in connection.execute("PRAGMA table_info(expansion_projects)")
+    }
+    for column in ("city", "state"):
+        if column not in existing_project_columns:
+            connection.execute(f"ALTER TABLE expansion_projects ADD COLUMN {column} TEXT")
     connection.execute("""
         CREATE INDEX IF NOT EXISTS idx_expansion_projects_stage
         ON expansion_projects(lifecycle_stage, hiring_priority_score DESC)
