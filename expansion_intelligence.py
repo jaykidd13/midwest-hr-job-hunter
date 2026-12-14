@@ -634,6 +634,23 @@ def init_expansion_schema(connection):
                WHERE company=? AND project_name=? AND city=? AND state=?""",
             (item["company"], item["project_name"], item["city"], item["state"]),
         ).fetchone()
+        # Older databases may have a stricter UNIQUE(company, project_name)
+        # constraint. INSERT OR IGNORE can then preserve the legacy row while
+        # ignoring the seed insert because its city/state differs. Reuse that
+        # existing project identity rather than assuming the exact-location
+        # lookup must succeed.
+        if project_row is None:
+            project_row = connection.execute(
+                """SELECT id FROM expansion_projects
+                   WHERE company=? COLLATE NOCASE
+                     AND project_name=? COLLATE NOCASE
+                   ORDER BY id LIMIT 1""",
+                (item["company"], item["project_name"]),
+            ).fetchone()
+        if project_row is None:
+            # A legacy CHECK/UNIQUE constraint may reject the seed row entirely.
+            # Keep initialization safe and leave the legacy database untouched.
+            continue
         project_id = project_row["id"]
         connection.execute(
             """INSERT OR IGNORE INTO expansion_evidence
