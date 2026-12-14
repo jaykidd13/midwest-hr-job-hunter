@@ -243,6 +243,40 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.assertIn("Inactive Applied Role", second_page)
         self.assertIn("In application pipeline", second_page)
 
+    def test_clear_search_preserves_tracked_queue_and_inactive_stage_history(self):
+        with app_module.db() as connection:
+            connection.execute(
+                """INSERT INTO jobs
+                   (title, company, location, score, decision, salary_status,
+                    application_status, is_active, posted_date)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    "Inactive Tracked Clear Search Role",
+                    "Former Employer Clear Search", "Michigan",
+                    80, "strong_match", "ok", "Applied", 0,
+                    date.today().isoformat(),
+                ),
+            )
+
+        response = self.client.get(
+            "/?queue=tracked&application=Applied&q=NoMatchingSearchTerm"
+        )
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        match = re.search(r'<a href="([^"]*)">Clear search</a>', page)
+        self.assertIsNotNone(match)
+        clear_url = html.unescape(match.group(1))
+        self.assertIn("queue=tracked", clear_url)
+        self.assertIn("application=Applied", clear_url)
+        self.assertNotIn("q=", clear_url)
+
+        cleared = self.client.get(clear_url)
+        self.assertEqual(cleared.status_code, 200)
+        self.assertIn(
+            "Inactive Tracked Clear Search Role",
+            cleared.get_data(as_text=True),
+        )
+
     def test_filter_links_preserve_active_search_and_pagination_settings(self):
         response = self.client.get(
             "/?decision=strong_match&saved=1&lifecycle=active&q=Acme&page_size=10"
