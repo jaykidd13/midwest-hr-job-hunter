@@ -227,6 +227,43 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         connection.close()
 
 
+    def test_seed_reuses_legacy_project_when_stricter_unique_constraint_ignores_insert(self):
+        import sqlite3
+        from expansion_intelligence import STARTER_PROJECTS
+
+        item = STARTER_PROJECTS[0]
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        # Some pre-feature databases used a stricter identity constraint than
+        # the current company/project/city/state index.
+        connection.execute("""
+            CREATE TABLE expansion_projects (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                company TEXT NOT NULL,
+                project_name TEXT NOT NULL,
+                UNIQUE(company, project_name)
+            )
+        """)
+        connection.execute(
+            "INSERT INTO expansion_projects (company, project_name) VALUES (?, ?)",
+            (item["company"], item["project_name"]),
+        )
+
+        init_expansion_schema(connection)
+
+        rows = connection.execute(
+            "SELECT id, city FROM expansion_projects WHERE company=? AND project_name=?",
+            (item["company"], item["project_name"]),
+        ).fetchall()
+        self.assertEqual(len(rows), 1)
+        self.assertIsNone(rows[0]["city"])
+        self.assertGreaterEqual(connection.execute(
+            "SELECT COUNT(*) FROM expansion_evidence WHERE project_id=?",
+            (rows[0]["id"],),
+        ).fetchone()[0], 1)
+        connection.close()
+
+
 if __name__ == "__main__":
     unittest.main()
 
