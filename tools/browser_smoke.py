@@ -119,6 +119,7 @@ def main():
                 for viewport in (
                     {"name": "desktop", "width": 1365, "height": 900},
                     {"name": "mobile", "width": 390, "height": 844},
+                    {"name": "mobile-narrow", "width": 360, "height": 800},
                 ):
                     page = browser.new_page(
                         viewport={
@@ -173,7 +174,7 @@ def main():
                                 failures.append(
                                     f"{viewport['name']} {path}: incorrect active navigation state"
                                 )
-                            if viewport["name"] == "mobile":
+                            if viewport["name"].startswith("mobile"):
                                 nav_box = nav.bounding_box()
                                 if nav_box and nav_box["width"] > viewport["width"]:
                                     failures.append(
@@ -254,7 +255,7 @@ def main():
                                     failures.append(
                                         f"{viewport['name']} dashboard: Fast Track filter did not retain the qualifying fresh job"
                                     )
-                            if viewport["name"] == "mobile" and posting_link.count() == 1:
+                            if viewport["name"].startswith("mobile") and posting_link.count() == 1:
                                 card_box = card.bounding_box()
                                 link_box = posting_link.bounding_box()
                                 if (
@@ -293,7 +294,7 @@ def main():
                                 tab_nav_style = tab_nav.evaluate(
                                     "(element) => ({position: getComputedStyle(element).position, top: getComputedStyle(element).top, background: getComputedStyle(element).backgroundColor})"
                                 )
-                                expected_tab_top = "96px" if viewport["name"] == "mobile" else "68px"
+                                expected_tab_top = "96px" if viewport["name"].startswith("mobile") else "68px"
                                 if (
                                     tab_nav_style["position"] != "sticky"
                                     or tab_nav_style["top"] != expected_tab_top
