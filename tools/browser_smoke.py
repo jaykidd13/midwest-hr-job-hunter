@@ -69,6 +69,17 @@ def main():
                 )
             )
             timeline_job_id = cursor.lastrowid
+            connection.execute(
+                """INSERT INTO jobs
+                   (title, company, location, score, decision, salary_status,
+                    posted_date, url)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    "Browser Unsafe URL Test Role", "Browser Unsafe Test Employer",
+                    "Michigan", 80, "strong_match", "pass",
+                    date.today().isoformat(), "javascript:alert(1)"
+                )
+            )
             cursor = connection.execute(
                 """INSERT INTO application_events
                    (job_id, event_type, title, notes, event_date,
@@ -192,6 +203,25 @@ def main():
                                 failures.append(
                                     f"{viewport['name']} dashboard: original-posting action has incorrect destination or window safety attributes"
                                 )
+                            unsafe_card = page.locator(
+                                'article').filter(has_text="Browser Unsafe URL Test Role"
+                            )
+                            if unsafe_card.count() != 1 or unsafe_card.locator(
+                                ".job-open-posting"
+                            ).count() != 0:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: unsafe javascript URL was rendered as a posting action"
+                                )
+                            if viewport["name"] == "mobile" and posting_link.count() == 1:
+                                card_box = card.bounding_box()
+                                link_box = posting_link.bounding_box()
+                                if (
+                                    card_box is None or link_box is None
+                                    or link_box["width"] < card_box["width"] - 40
+                                ):
+                                    failures.append(
+                                        f"{viewport['name']} dashboard: primary posting action is not full-width on its own row"
+                                    )
                             page.goto(
                                 BASE_URL + "/",
                                 wait_until="networkidle",
