@@ -70,7 +70,7 @@ def normalize_date(value, milliseconds=False):
         return ""
 
 
-def fetch_json(url, payload=None):
+def fetch_json(url, payload=None, opener=None):
     """Fetch JSON with bounded retries and response-size protection.
 
     Supplying payload sends a JSON POST, used by public Workday job boards.
@@ -95,7 +95,8 @@ def fetch_json(url, payload=None):
         request = Request(url, data=data, headers=headers)
 
         try:
-            with urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+            open_request = opener.open if opener is not None else urlopen
+            with open_request(request, timeout=TIMEOUT_SECONDS) as response:
                 length = response.info().get("Content-Length")
                 if length:
                     try:
@@ -964,6 +965,48 @@ def verify_board_feed(board):
                 "message": str(exc)[:300]
             }
 
+    if platform == "pinpoint":
+        try:
+            jobs = fetch_board(board)
+            return {
+                "verified": True,
+                "platform": platform,
+                "token": token,
+                "listing_count": len(jobs),
+                "sample_count": min(len(jobs), 50),
+                "message": "Public feed verified."
+                if jobs else "Public feed verified, but currently reports zero listings."
+            }
+        except Exception as exc:
+            return {
+                "verified": False,
+                "platform": platform,
+                "token": token,
+                "message": str(exc)[:300]
+            }
+
+    if platform == "icims":
+        try:
+            from ats_adapters import fetch_icims
+            jobs = fetch_icims(
+                board, clean_html, normalize_date, first_page_only=True
+            )
+            return {
+                "verified": True,
+                "platform": platform,
+                "token": token,
+                "sample_count": min(len(jobs), 50),
+                "message": "Public iCIMS page-zero verification succeeded."
+                if jobs else "Public iCIMS page-zero verification succeeded with zero listings."
+            }
+        except Exception as exc:
+            return {
+                "verified": False,
+                "platform": platform,
+                "token": token,
+                "message": str(exc)[:300]
+            }
+
     supported = {
         "greenhouse": (
             "https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=false",
@@ -1062,8 +1105,10 @@ def fetch_board(board):
         raise ValueError("Employer name is required.")
     if platform == "workday":
         return fetch_workday(board)
-    if not board.get("token"):
+    if platform != "icims" and not board.get("token"):
         raise ValueError("Employer board identifier is required.")
+    if platform == "icims" and not (board.get("base_url") or board.get("token")):
+        raise ValueError("iCIMS base_url is required.")
 
     if platform == "greenhouse":
         return fetch_greenhouse(board)
@@ -1080,8 +1125,14 @@ def fetch_board(board):
     if platform == "phenom":
         return fetch_phenom(board)
 
+    if platform in ("pinpoint", "icims"):
+        from ats_adapters import fetch_icims, fetch_pinpoint
+        if platform == "pinpoint":
+            return fetch_pinpoint(board, fetch_json, clean_html, normalize_date)
+        return fetch_icims(board, clean_html, normalize_date)
+
     raise ValueError(
-        "Platform must be greenhouse, lever, ashby, smartrecruiters, phenom, or workday."
+        "Platform must be greenhouse, lever, ashby, smartrecruiters, phenom, workday, pinpoint, or icims."
     )
 
 
@@ -1123,7 +1174,7 @@ def scan_boards():
             })
 
         except (HTTPError, URLError, TimeoutError, ValueError,
-                KeyError, OSError, json.JSONDecodeError) as exc:
+                LookupError, KeyError, OSError, json.JSONDecodeError) as exc:
             error = str(exc)[:200]
             result["errors"].append(name + ": " + error)
 
