@@ -859,7 +859,10 @@ def is_fast_track_job(job):
     Requires a trustworthy publication timestamp and a secure employer link;
     recent discovery alone never makes a job Fast Track.
     """
-    age = job.get('posting_age_minutes')
+    # Only an exact, timezone-aware source timestamp qualifies. A date-only
+    # value must never be treated as midnight and mistaken for a fresh post.
+    posted_at = job.get('posted_at')
+    age = posting_age_minutes(posted_at) if posted_at else None
     if age is None or age > 24 * 60:
         return False
     if job.get('is_active') != 1 or job.get('queue') != 'actionable':
@@ -1659,6 +1662,10 @@ def index():
         job['posting_age_minutes'] = posting_age_minutes(
             job.get('posted_at') or job.get('posted_date')
         )
+        job['posting_time_verified'] = (
+            bool(job.get('posted_at'))
+            and posting_age_minutes(job.get('posted_at')) is not None
+        )
         if cached is not None:
             placement = cached[1]
         else:
@@ -1686,6 +1693,14 @@ def index():
 
         if age is None:
             job['posting_recency_label'] = "Posting date unverified"
+        elif not job['posting_time_verified']:
+            age_days = int(age // 1440)
+            if age_days == 0:
+                job['posting_recency_label'] = "Posted today · time unverified"
+            else:
+                job['posting_recency_label'] = (
+                    f"Posted {age_days} days ago · time unverified"
+                )
         elif age < 60:
             job['posting_recency_label'] = f"Posted {int(age)} minutes ago"
         elif age < 1440:
