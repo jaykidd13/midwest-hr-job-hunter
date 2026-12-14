@@ -252,8 +252,8 @@ def fetch_icims(board, clean_html, normalize_date):
             if not anchor:
                 continue
             posting_id = anchor.group(2).strip()
-            title_match = re.search(r"<h[1-6]\b[^>]*>(.*?)</h[1-6]>", anchor.group(3), flags=re.I | re.S)
-            title = _text(title_match.group(1)) if title_match else ""
+            # Use rendered anchor text; the heading may wrap the anchor or sit inside it.
+            title = _text(anchor.group(3))
             if not posting_id or not title or posting_id in seen:
                 continue
             posting_url = urljoin(base, html.unescape(anchor.group(1)))
