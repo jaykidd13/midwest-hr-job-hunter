@@ -1173,8 +1173,10 @@ def save_job(job):
 
                 c.execute("""UPDATE jobs SET
                     description=?, salary=?, employment_type=?,
-                    posted_date=?, posted_at=?, location=?, work_location=?,
-                    discovered_at=COALESCE(discovered_at, ?),
+                    posted_date=?,
+                    posted_at=COALESCE(NULLIF(?, ''), posted_at),
+                    location=?, work_location=?,
+                    discovered_at=COALESCE(NULLIF(discovered_at, ''), ?),
                     score=?, decision=?, salary_status=?,
                     reasons=?, gaps=?,
                     contract_duration_weeks=?, weekly_hours=?,
