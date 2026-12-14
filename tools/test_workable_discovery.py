@@ -48,7 +48,7 @@ class WorkableDiscoveryTests(unittest.TestCase):
             jobs[0]["posted_at"], "2026-12-14T09:30:00+00:00"
         )
         self.assertEqual(
-            jobs[0]["description"], "Employee relations."
+            jobs[0]["description"], "Department: People\n\nEmployee relations."
         )
 
     def test_date_only_publication_is_not_promoted_to_precise_time(self):
