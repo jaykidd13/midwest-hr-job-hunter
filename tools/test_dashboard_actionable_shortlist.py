@@ -29,6 +29,7 @@ class ActionableShortlistTests(unittest.TestCase):
             patch.object(app_module, "DB", Path(self.temp.name) / "test_jobs.db"),
             patch.object(app_module, "load_boards", return_value=[]),
             patch.object(app_module, "_dashboard_now", return_value=FIXED_NOW),
+            patch.object(app_module, "_posting_now", return_value=FIXED_NOW),
         ]
         for item in self.patches:
             item.start()
