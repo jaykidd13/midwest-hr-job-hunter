@@ -1,4 +1,4 @@
-"""Read-only discovery from public Greenhouse, Lever, Ashby, SmartRecruiters, and Workday job boards."""
+"""Read-only discovery from public Greenhouse, Lever, Ashby, SmartRecruiters, Workable, and Workday job boards."""
 
 import json
 import re
@@ -331,6 +331,104 @@ def fetch_ashby(board):
             ),
             "posted_date": normalize_date(item.get("publishedAt")),
             "posted_at": normalize_timestamp(item.get("publishedAt"))
+        })
+
+    return jobs
+
+
+def _workable_job_url(item):
+    """Return only a Workable-hosted HTTPS posting URL."""
+    shortcode = str(item.get("shortcode") or "").strip()
+    if shortcode and re.fullmatch(r"[A-Za-z0-9_-]+", shortcode):
+        return "https://apply.workable.com/j/" + shortcode + "/"
+
+    candidate = str(item.get("url") or item.get("application_url") or "").strip()
+    parsed = urlparse(candidate)
+    if (
+        parsed.scheme == "https"
+        and parsed.hostname == "apply.workable.com"
+        and not parsed.username
+        and not parsed.password
+        and re.search(r"/j/[A-Za-z0-9_-]+/?$", parsed.path)
+    ):
+        return candidate
+    return ""
+
+
+def fetch_workable(board):
+    """Read a company's public Workable job-widget feed."""
+    token = str(board.get("token", "")).strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", token):
+        raise ValueError("Invalid Workable account identifier.")
+
+    url = (
+        "https://apply.workable.com/api/v1/widget/accounts/"
+        + token + "?details=true"
+    )
+    data = fetch_json(url)
+    if not isinstance(data, dict) or not isinstance(data.get("jobs"), list):
+        raise ValueError("Workable response did not contain a jobs list.")
+
+    jobs = []
+    for item in data["jobs"]:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        job_url = _workable_job_url(item)
+        if not title or not job_url:
+            continue
+
+        location_parts = []
+        locations = item.get("locations")
+        if isinstance(locations, list):
+            for place in locations:
+                if isinstance(place, dict):
+                    parts = [
+                        place.get("city"), place.get("state"),
+                        place.get("country")
+                    ]
+                    label = ", ".join(
+                        str(part).strip() for part in parts if part
+                    )
+                else:
+                    label = str(place or "").strip()
+                if label and label not in location_parts:
+                    location_parts.append(label)
+
+        if not location_parts:
+            parts = [item.get("city"), item.get("state"), item.get("country")]
+            label = ", ".join(
+                str(part).strip() for part in parts if part
+            )
+            if label:
+                location_parts.append(label)
+
+        location = "; ".join(location_parts)
+        if item.get("telecommuting") is True:
+            location = (location + " Remote").strip()
+
+        department = item.get("department") or ""
+        if isinstance(department, dict):
+            department = department.get("name") or department.get("label") or ""
+        employment_type = str(item.get("employment_type") or "").strip()
+        if department:
+            employment_type = (
+                (employment_type + " · " + str(department).strip()).strip(" ·")
+            )
+
+        published_on = item.get("published_on")
+        jobs.append({
+            "title": title,
+            "company": board["company"],
+            "location": location,
+            "salary": "",
+            "employment_type": employment_type,
+            "source": "Workable: " + board["company"],
+            "source_type": "Direct employer API",
+            "url": job_url,
+            "description": clean_html(item.get("description", "")),
+            "posted_date": normalize_date(published_on),
+            "posted_at": normalize_timestamp(published_on),
         })
 
     return jobs
@@ -1007,6 +1105,10 @@ def verify_board_feed(board):
         "smartrecruiters": (
             "https://api.smartrecruiters.com/v1/companies/{token}/postings?limit=1&offset=0",
             "content"
+        ),
+        "workable": (
+            "https://apply.workable.com/api/v1/widget/accounts/{token}?details=true",
+            "jobs"
         )
     }
 
@@ -1104,11 +1206,15 @@ def fetch_board(board):
     if platform == "smartrecruiters":
         return fetch_smartrecruiters(board)
 
+    if platform == "workable":
+        return fetch_workable(board)
+
     if platform == "phenom":
         return fetch_phenom(board)
 
     raise ValueError(
-        "Platform must be greenhouse, lever, ashby, smartrecruiters, phenom, or workday."
+        "Platform must be greenhouse, lever, ashby, smartrecruiters, "
+        "workable, phenom, or workday."
     )
 
 
