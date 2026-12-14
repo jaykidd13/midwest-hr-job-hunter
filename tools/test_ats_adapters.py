@@ -94,6 +94,23 @@ class ATSAdapterTests(unittest.TestCase):
         self.assertEqual(jobs[-1]["salary"], "")
         self.assertEqual(jobs[-1]["posted_date"], "")
 
+    def test_icims_parses_heading_wrapped_card_anchor(self):
+        card = (
+            '<li class="iCIMS_JobCardItem"><div><h3>'
+            '<a href="/jobs/90210/hr-generalist/job?in_iframe=1">'
+            'HR Generalist</a></h3></div></li>'
+        )
+        with patch("ats_adapters._fetch_icims_page", side_effect=[card, ""]):
+            jobs = fetch_icims(
+                {"company": "Shambaugh & Son",
+                 "base_url": "https://careers-emcorgroup.icims.com",
+                 "company_filter": "-625856116"},
+                clean_html, normalize_date
+            )
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["title"], "HR Generalist")
+        self.assertEqual(jobs[0]["url"],
+            "https://careers-emcorgroup.icims.com/jobs/90210/hr-generalist/job?in_iframe=1")
     def test_icims_rejects_non_icims_host(self):
         with self.assertRaises(ValueError):
             fetch_icims(
