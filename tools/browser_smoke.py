@@ -8,6 +8,7 @@ import sys
 import time
 import socket
 import tempfile
+from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -61,7 +62,7 @@ def main():
             stderr=subprocess.STDOUT,
         )
         wait_for_server(server)
-        with sqlite3.connect(database_path) as connection:
+        with closing(sqlite3.connect(database_path)) as connection, connection:
             cursor = connection.execute(
                 """INSERT INTO jobs
                    (title, company, location, score, decision, salary_status,
