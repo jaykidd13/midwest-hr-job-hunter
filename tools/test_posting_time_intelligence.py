@@ -43,41 +43,45 @@ class PostingTimeIntelligenceTests(unittest.TestCase):
     def test_fast_track_requires_fresh_strong_actionable_job_and_https_link(self):
         job = {
             "posting_age_minutes": 60,
+            "posted_at": "2026-12-14T13:00:00+00:00",
             "is_active": 1,
             "queue": "actionable",
             "decision": "strong_match",
-            "posted_at": datetime.now(timezone.utc).isoformat(),
             "url": "https://careers.example.com/jobs/hr-generalist",
         }
-        self.assertTrue(app.is_fast_track_job(job))
-        self.assertFalse(app.is_fast_track_job({
-            **job, "posted_at": "", "posted_date": "2026-12-14"
-        }))
+        with patch.object(app, "posting_age_minutes", return_value=60):
+            self.assertTrue(app.is_fast_track_job(job))
+            self.assertFalse(app.is_fast_track_job({
+                **job, "posted_at": "", "posted_date": "2026-12-14"
+            }))
 
-        for changes in (
-            {"posting_age_minutes": 24 * 60 + 1},
-            {"posting_age_minutes": None},
-            {"is_active": 0},
-            {"queue": "review"},
-            {"decision": "review"},
-            {"url": "http://careers.example.com/jobs/hr-generalist"},
-            {"url": "javascript:alert(1)"},
-            {"url": "https://"},
-            {"url": "https://user:pass@careers.example.com/jobs/1"},
-        ):
-            with self.subTest(changes=changes):
-                self.assertFalse(app.is_fast_track_job({**job, **changes}))
+            for changes in (
+                {"is_active": 0},
+                {"queue": "review"},
+                {"decision": "review"},
+                {"url": "http://careers.example.com/jobs/hr-generalist"},
+                {"url": "javascript:alert(1)"},
+                {"url": "https://"},
+                {"url": "https://user:pass@careers.example.com/jobs/1"},
+            ):
+                with self.subTest(changes=changes):
+                    self.assertFalse(app.is_fast_track_job({**job, **changes}))
 
-    def test_fast_track_includes_exactly_24_hour_boundary(self):
+        with patch.object(app, "posting_age_minutes", return_value=1441):
+            self.assertFalse(app.is_fast_track_job(job))
+        with patch.object(app, "posting_age_minutes", return_value=None):
+            self.assertFalse(app.is_fast_track_job(job))
+
+    def test_fast_track_includes_exact_24_hour_boundary(self):
         job = {
-            "posting_age_minutes": 24 * 60,
+            "posted_at": "2026-12-13T13:00:00+00:00",
             "is_active": 1,
             "queue": "actionable",
             "decision": "qualified",
-            "posted_at": datetime.now(timezone.utc).isoformat(),
             "url": "https://careers.example.com/jobs/hr-generalist",
         }
-        self.assertTrue(app.is_fast_track_job(job))
+        with patch.object(app, "posting_age_minutes", return_value=1440):
+            self.assertTrue(app.is_fast_track_job(job))
 
     def test_job_schema_adds_timestamp_columns_and_save_persists_them(self):
         with tempfile.TemporaryDirectory() as temp_dir:
