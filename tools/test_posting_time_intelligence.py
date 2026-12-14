@@ -58,6 +58,7 @@ class PostingTimeIntelligenceTests(unittest.TestCase):
             {"decision": "review"},
             {"url": "http://careers.example.com/jobs/hr-generalist"},
             {"url": "javascript:alert(1)"},
+            {"url": "https://"},
             {"url": "https://user:pass@careers.example.com/jobs/1"},
         ):
             with self.subTest(changes=changes):
