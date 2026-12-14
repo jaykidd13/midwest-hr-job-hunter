@@ -6,6 +6,20 @@
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+<style>
+.shortlist-queues{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0 .5rem}
+.queue-chip{display:inline-flex;align-items:center;gap:.4rem;padding:.4rem .75rem;border:1px solid #c9d1d9;border-radius:999px;text-decoration:none;color:inherit;font-size:.9rem}
+.queue-chip strong{font-variant-numeric:tabular-nums}
+.queue-chip.is-active{background:#1f4e79;border-color:#1f4e79;color:#fff}
+.queue-description{margin:.25rem 0 1rem;color:#4a5568;font-size:.9rem}
+.job-card-queue{display:flex;flex-wrap:wrap;gap:.35rem .75rem;align-items:center;margin:.5rem 0;font-size:.85rem}
+.job-queue-badge{padding:.1rem .55rem;border-radius:999px;background:#e8eef5;font-weight:600}
+.job-queue-badge.queue-actionable{background:#dff3e4;color:#1b5e20}
+.job-queue-badge.queue-salary,.job-queue-badge.queue-review,.job-queue-badge.queue-unverified{background:#fff3cd;color:#7a5b00}
+.job-queue-badge.queue-stale,.job-queue-badge.queue-inactive{background:#eceff1;color:#455a64}
+.job-queue-badge.queue-rejected{background:#fde2e1;color:#8a1c14}
+.job-board-presence{color:#5f6b7a;flex-basis:100%}
+</style>
 </head>
 <body id="top">
 
@@ -71,7 +85,7 @@
   <div class="pipeline-stages">
     {% for stage in ['Interested', 'Preparing Application', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] %}
     <a class="pipeline-stage {% if selected_application == stage %}is-active{% endif %}"
-       href="{{ url_for('index', sort=sort_order, decision=selected or None, application=stage, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size) }}"
+       href="{{ url_for('index', sort=sort_order, decision=selected or None, application=stage, queue=(('tracked' if stage in ['Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] else 'all') if selected_queue else None), q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size) }}"
        aria-current="{% if selected_application == stage %}true{% else %}false{% endif %}">
       <span>{{stage}}</span>
       <strong>{{application_counts.get(stage, 0)}}</strong>
@@ -80,12 +94,23 @@
   </div>
 </section>
 <div class="filters" id="saved-job-shortcut"><b>Saved jobs:</b>
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, page_size=page_size) }}">All jobs</a>
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved='1', page_size=page_size) }}">Saved (<span data-saved-count>{{ saved_count }}</span>)</a>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, queue=((selected_queue if selected_queue != 'saved' else 'all') or None), page_size=page_size) }}">All jobs</a>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, queue=('saved' if selected_queue else None), saved='1', page_size=page_size) }}">Saved (<span data-saved-count>{{ saved_count }}</span>)</a>
 </div>
+<nav class="shortlist-queues" aria-label="Job queues">
+  {% for q in queue_definitions %}
+  <a class="queue-chip{% if selected_queue == q.key %} is-active{% endif %}" href="{{ url_for('index', queue=q.key, sort=sort_order, page_size=page_size) }}" data-queue="{{ q.key }}" data-count="{{ queue_counts[q.key] }}"{% if selected_queue == q.key %} aria-current="true"{% endif %}><span>{{ q.label }}</span><strong>{{ queue_counts[q.key] }}</strong></a>
+  {% endfor %}
+</nav>
+{% if selected_queue %}
+<p class="queue-description">{% for q in queue_definitions %}{% if q.key == selected_queue %}<b>{{ q.label }}:</b> {{ q.description }}{% endif %}{% endfor %}</p>
+{% else %}
+<p class="queue-description">Classic view of every active listing. Choose a queue above for the actionable shortlist.</p>
+{% endif %}
 <div class="dashboard-search-area"><form class="search-form" method="get" action="/">
   {% if selected %}<input type="hidden" name="decision" value="{{selected}}">{% endif %}
-  <input type="hidden" name="lifecycle" value="{{selected_lifecycle}}">
+  {% if selected_lifecycle %}<input type="hidden" name="lifecycle" value="{{selected_lifecycle}}">{% endif %}
+  {% if selected_queue %}<input type="hidden" name="queue" value="{{selected_queue}}">{% endif %}
   {% if saved_filter %}<input type="hidden" name="saved" value="{{saved_filter}}">{% endif %}
   <input type="search" name="q" value="{{search_query}}" placeholder="Search title, company, location, source, or description">
   <button type="submit">Search</button>
@@ -161,6 +186,7 @@
   <div>
     <h2 id="job-shortlist">Job shortlist</h2>
 <p class="muted">Ranked by eligibility, location preference, posting recency, then qualification score. Unverified information is flagged for review.</p>
+{% if selected_queue %}<p class="muted queue-record-count">{{ queue_labels[selected_queue] }}: {{ queue_counts[selected_queue] }} records{% if total_jobs != queue_counts[selected_queue] %}; {{ total_jobs }} match the current filters{% endif %}.</p>{% endif %}
   </div>
   <p class="shortlist-result-count">Showing {{ ((page - 1) * page_size) + (1 if total_jobs else 0) }} to {{ [page * page_size, total_jobs]|min }} of {{total_jobs}} jobs</p>
 </div>
@@ -210,6 +236,12 @@
       {% if j.salary_status == 'verify' %}<span class="tag warn">Verify salary</span>{% endif %}
     </div>
   </header>
+
+  <div class="job-card-queue">
+    <span class="job-queue-badge queue-{{ j.queue }}">{{ queue_labels[j.queue] }}</span>
+    <span class="job-queue-reason">{{ j.queue_reason }}</span>
+    <span class="job-board-presence">{{ j.board_presence }}</span>
+  </div>
 
   <div class="job-card-main">
     <div class="job-card-compensation">
@@ -274,7 +306,7 @@
   </footer>
 </article>
 {% else %}
-<p class="empty-job-state">No jobs match this filter. Import a CSV to build your shortlist.</p>
+{% if selected_queue == 'actionable' %}<p class="empty-job-state">No jobs currently meet every actionable check. Review the verification queues above, or open All records for history.</p>{% else %}<p class="empty-job-state">No jobs match this filter. Import a CSV to build your shortlist.</p>{% endif %}
 {% endfor %}
 </div>
 

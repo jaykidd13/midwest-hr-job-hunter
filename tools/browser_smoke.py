@@ -58,11 +58,13 @@ def main():
         with sqlite3.connect(ROOT / "jobs.db") as connection:
             cursor = connection.execute(
                 """INSERT INTO jobs
-                   (title, company, location, score, decision, salary_status)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
+                   (title, company, location, score, decision, salary_status,
+                    posted_date)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (
                     "Browser Timeline Test Role", "Browser Test Employer",
-                    "Michigan", 85, "strong_match", "pass"
+                    "Michigan", 85, "strong_match", "pass",
+                    date.today().isoformat()
                 )
             )
             timeline_job_id = cursor.lastrowid

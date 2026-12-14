@@ -1,0 +1,33 @@
+"""Regression coverage for queue URL defaults and classic listing filters."""
+import unittest
+
+from flask import g, url_for
+
+from app import app
+
+
+class DashboardQueueUrlDefaultsTests(unittest.TestCase):
+    def test_queue_is_preserved_for_queue_navigation(self):
+        with app.test_request_context("/"):
+            g.dashboard_queue = "actionable"
+            generated = url_for("index", page=2)
+        self.assertIn("queue=actionable", generated)
+        self.assertIn("page=2", generated)
+
+    def test_explicit_classic_filter_does_not_inherit_active_queue(self):
+        with app.test_request_context("/?queue=actionable"):
+            g.dashboard_queue = "actionable"
+            generated = url_for("index", lifecycle="inactive")
+        self.assertIn("lifecycle=inactive", generated)
+        self.assertNotIn("queue=", generated)
+
+    def test_classic_filter_in_current_request_suppresses_queue_default(self):
+        with app.test_request_context("/?lifecycle=stale"):
+            g.dashboard_queue = "actionable"
+            generated = url_for("index", page=2)
+        self.assertIn("page=2", generated)
+        self.assertNotIn("queue=", generated)
+
+
+if __name__ == "__main__":
+    unittest.main()
