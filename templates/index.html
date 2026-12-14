@@ -318,15 +318,15 @@
 {% if total_pages > 1 %}
 <div class="pagination">
   {% if page > 1 %}
-  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page=page - 1, page_size=page_size)}}">← Previous</a>
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, page=page - 1, page_size=page_size)}}">← Previous</a>
   {% endif %}
   <span class="page-indicator">Page {{page}} of {{total_pages}}</span>
  {% for p in range([1, page - 2]|max, [total_pages, page + 2]|min + 1) %}
    {% if p == page %}<span class="page-current">{{p}}</span>
-   {% else %}<a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page=p, page_size=page_size)}}">{{p}}</a>{% endif %}
+   {% else %}<a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, page=p, page_size=page_size)}}">{{p}}</a>{% endif %}
  {% endfor %}
   {% if page < total_pages %}
-  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page=page + 1, page_size=page_size)}}">Next →</a>
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, page=page + 1, page_size=page_size)}}">Next →</a>
   {% endif %}
 </div>
 {% endif %}
