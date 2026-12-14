@@ -124,5 +124,11 @@
     "platform": "smartrecruiters",
     "token": "SteelcaseInc",
     "active": true
+  },
+  {
+    "company": "AdvisaCare",
+    "platform": "workable",
+    "token": "advisacare-2",
+    "active": true
   }
 ]

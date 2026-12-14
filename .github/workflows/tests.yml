@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, "automation/**"]
   pull_request:
-    branches: [main]
+    branches: ["**"]
   workflow_dispatch:
 
 concurrency:
