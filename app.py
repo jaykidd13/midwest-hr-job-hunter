@@ -30,7 +30,7 @@ from pypdf import PdfReader
 from docx import Document
 
 BASE = Path(__file__).resolve().parent
-DB = BASE / 'jobs.db'
+DB = Path(os.environ.get('HR_JOB_HUNTER_DB_PATH') or (BASE / 'jobs.db'))
 RESUME_STORAGE = BASE / 'private_resumes'
 app = Flask(__name__)
 app.register_blueprint(expansion_bp)
