@@ -24,14 +24,6 @@ trap 'rm -f "$OUT"' EXIT
     echo "BLOCKED: local jobs.db not found at $SOURCE_DB"
     exit 2
   }
-  [ ! -e "$WORKTREE" ] || {
-    echo "BLOCKED: preview worktree already exists: $WORKTREE"
-    exit 2
-  }
-  [ ! -e "$CACHE" ] || {
-    echo "BLOCKED: preview cache already exists: $CACHE"
-    exit 2
-  }
   if curl -fsS "http://127.0.0.1:$PORT/" >/dev/null 2>&1; then
     echo "BLOCKED: port $PORT already has an HTTP service."
     exit 2
@@ -44,8 +36,32 @@ trap 'rm -f "$OUT"' EXIT
   git -C "$REPO" fetch origin pull/125/head:refs/remotes/origin/pr-125
 
   echo
-  echo "=== CREATE ISOLATED WORKTREE ==="
-  git -C "$REPO" worktree add --detach "$WORKTREE" refs/remotes/origin/pr-125
+  echo "=== CREATE OR SAFELY REFRESH ISOLATED WORKTREE ==="
+  if [ -e "$WORKTREE" ]; then
+    [ -f "$WORKTREE/.git" ] || {
+      echo "BLOCKED: expected an existing Git worktree at $WORKTREE; refusing to alter it."
+      exit 2
+    }
+    git -C "$WORKTREE" diff --quiet && git -C "$WORKTREE" diff --cached --quiet || {
+      echo "BLOCKED: existing preview worktree has tracked changes; preserving it."
+      exit 2
+    }
+    git -C "$WORKTREE" status --porcelain --untracked-files=all |
+      while IFS= read -r line; do
+        case "$line" in
+          "?? jobs.refresh.db"|"?? jobs.refresh.db-"*|"?? __pycache__/"*) ;;
+          *) echo "BLOCKED: unexpected existing preview worktree content: $line"; exit 3 ;;
+        esac
+      done
+    STATUS_RC=$?
+    [ "$STATUS_RC" -eq 0 ] || exit "$STATUS_RC"
+    rm -f "$PREVIEW_DB" "$PREVIEW_DB-journal" "$PREVIEW_DB-wal" "$PREVIEW_DB-shm"
+    git -C "$WORKTREE" checkout --detach refs/remotes/origin/pr-125
+    echo "WORKTREE_RECOVERY=reused_existing_isolated_worktree"
+  else
+    git -C "$REPO" worktree add --detach "$WORKTREE" refs/remotes/origin/pr-125
+    echo "WORKTREE_RECOVERY=created_new_isolated_worktree"
+  fi
   git -C "$WORKTREE" rev-parse --short HEAD
 
   echo
@@ -69,8 +85,8 @@ PY
 
   echo
   echo "=== START MOBILE PREVIEW ON PORT 5059 ==="
-  LOG="$CACHE/flask.log"
-  PIDFILE="$CACHE/app.pid"
+  LOG="$CACHE/flask-$.log"
+  PIDFILE="$CACHE/app-$.pid"
   (
     cd "$WORKTREE"
     HR_JOB_HUNTER_DB_PATH="$PREVIEW_DB" \
