@@ -46,9 +46,13 @@ class PostingTimeIntelligenceTests(unittest.TestCase):
             "is_active": 1,
             "queue": "actionable",
             "decision": "strong_match",
+            "posted_at": datetime.now(timezone.utc).isoformat(),
             "url": "https://careers.example.com/jobs/hr-generalist",
         }
         self.assertTrue(app.is_fast_track_job(job))
+        self.assertFalse(app.is_fast_track_job({
+            **job, "posted_at": "", "posted_date": "2026-12-14"
+        }))
 
         for changes in (
             {"posting_age_minutes": 24 * 60 + 1},
@@ -70,6 +74,7 @@ class PostingTimeIntelligenceTests(unittest.TestCase):
             "is_active": 1,
             "queue": "actionable",
             "decision": "qualified",
+            "posted_at": datetime.now(timezone.utc).isoformat(),
             "url": "https://careers.example.com/jobs/hr-generalist",
         }
         self.assertTrue(app.is_fast_track_job(job))
