@@ -496,8 +496,8 @@ def init_expansion_schema(connection):
         ("hiring_priority_score", "INTEGER NOT NULL DEFAULT 0"),
         ("hiring_priority_label", "TEXT NOT NULL DEFAULT 'Watch'"),
         ("hiring_priority_reasons", "TEXT NOT NULL DEFAULT '[]'"),
-        ("created_at", "TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"),
-        ("updated_at", "TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"),
+        ("created_at", "TEXT NOT NULL DEFAULT ''"),
+        ("updated_at", "TEXT NOT NULL DEFAULT ''"),
     )
     existing_project_columns = {
         row["name"] for row in connection.execute("PRAGMA table_info(expansion_projects)")
