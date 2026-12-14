@@ -350,5 +350,84 @@ class ATSAdapterTests(unittest.TestCase):
                 )
 
 
+
+    def test_icims_refuses_to_return_partial_results_at_page_limit(self):
+        from ats_adapters import MAX_ICIMS_PAGES
+
+        def page(index):
+            return (
+                '<li class="iCIMS_JobCardItem"><a href="/jobs/'
+                + str(index + 1)
+                + '/hr-generalist/job"><h3>HR Generalist '
+                + str(index + 1)
+                + '</h3></a></li>'
+            )
+
+        with patch(
+            "ats_adapters._fetch_icims_page",
+            side_effect=[page(index) for index in range(MAX_ICIMS_PAGES)],
+        ) as fetch:
+            with self.assertRaisesRegex(ValueError, "20-page safety limit"):
+                fetch_icims(
+                    {
+                        "company": "Shambaugh",
+                        "base_url": "https://careers-emcorgroup.icims.com",
+                        "company_filter": "-625856116",
+                    },
+                    clean_html, normalize_date
+                )
+        self.assertEqual(fetch.call_count, MAX_ICIMS_PAGES)
+        self.assertTrue(all(
+            "hashed=-625856116" in call.args[0]
+            for call in fetch.call_args_list
+        ))
+
+    def test_icims_rejects_oversized_and_non_html_responses(self):
+        from ats_adapters import (
+            MAX_ICIMS_RESPONSE_BYTES, _fetch_icims_page,
+        )
+
+        class Response(io.BytesIO):
+            def __init__(self, payload, content_type):
+                super().__init__(payload)
+                self.headers = {"Content-Type": content_type}
+
+            def geturl(self):
+                return "https://careers-emcorgroup.icims.com/jobs/search"
+
+        host = "careers-emcorgroup.icims.com"
+        url = "https://" + host + "/jobs/search"
+        cases = (
+            (
+                b"x" * (MAX_ICIMS_RESPONSE_BYTES + 1),
+                "text/html; charset=utf-8",
+                "5 MB safety limit",
+            ),
+            (b"not html", "application/json", "was not HTML"),
+        )
+        for payload, content_type, message in cases:
+            with self.subTest(content_type=content_type), patch(
+                "ats_adapters.build_opener"
+            ) as build_opener:
+                build_opener.return_value.open.return_value = Response(
+                    payload, content_type
+                )
+                with self.assertRaisesRegex(ValueError, message):
+                    _fetch_icims_page(url)
+
+    def test_icims_rejects_invalid_company_filter_before_fetch(self):
+        with patch("ats_adapters._fetch_icims_page") as fetch:
+            with self.assertRaises(ValueError):
+                fetch_icims(
+                    {
+                        "company": "Shambaugh",
+                        "base_url": "https://careers-emcorgroup.icims.com",
+                        "company_filter": "-625856116&other=1",
+                    },
+                    clean_html, normalize_date
+                )
+        fetch.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
