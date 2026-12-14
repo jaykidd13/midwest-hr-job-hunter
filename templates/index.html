@@ -103,6 +103,12 @@
   {% endfor %}
 </nav>
 <nav class="shortlist-queues" aria-label="Fresh opportunity filters">
+  <a class="queue-chip{% if first_look_filter %} is-active{% endif %}"
+     href="{{ url_for('index', queue=selected_queue or 'actionable', first_look=('' if first_look_filter else '1'), sort='newest', page_size=page_size) }}"
+     aria-current="{% if first_look_filter %}true{% else %}false{% endif %}">
+    <span>First Look · verified strong matches posted within 12 hours</span>
+    <strong>{{ first_look_count }}</strong>
+  </a>
   <a class="queue-chip{% if fast_track_filter %} is-active{% endif %}"
      href="{{ url_for('index', queue=selected_queue or 'actionable', fast_track=('' if fast_track_filter else '1'), sort='newest', page_size=page_size) }}"
      aria-current="{% if fast_track_filter %}true{% else %}false{% endif %}">
@@ -120,6 +126,7 @@
   {% if selected_lifecycle %}<input type="hidden" name="lifecycle" value="{{selected_lifecycle}}">{% endif %}
   {% if selected_queue %}<input type="hidden" name="queue" value="{{selected_queue}}">{% endif %}
   {% if fast_track_filter %}<input type="hidden" name="fast_track" value="1">{% endif %}
+  {% if first_look_filter %}<input type="hidden" name="first_look" value="1">{% endif %}
   {% if saved_filter %}<input type="hidden" name="saved" value="{{saved_filter}}">{% endif %}
   <input type="search" name="q" value="{{search_query}}" placeholder="Search title, company, location, source, or description">
   <button type="submit">Search</button>
@@ -203,15 +210,15 @@
 {% if total_pages > 1 %}
 <div class="pagination">
   {% if page > 1 %}
-  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), page=page - 1, page_size=page_size)}}">← Previous</a>
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), first_look=('1' if first_look_filter else None), page=page - 1, page_size=page_size)}}">← Previous</a>
   {% endif %}
   <span class="page-indicator">Page {{page}} of {{total_pages}}</span>
  {% for p in range([1, page - 2]|max, [total_pages, page + 2]|min + 1) %}
    {% if p == page %}<span class="page-current">{{p}}</span>
-   {% else %}<a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), page=p, page_size=page_size)}}">{{p}}</a>{% endif %}
+   {% else %}<a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), first_look=('1' if first_look_filter else None), page=p, page_size=page_size)}}">{{p}}</a>{% endif %}
  {% endfor %}
   {% if page < total_pages %}
-  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), page=page + 1, page_size=page_size)}}">Next →</a>
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), first_look=('1' if first_look_filter else None), page=page + 1, page_size=page_size)}}">Next →</a>
   {% endif %}
 </div>
 {% endif %}
@@ -233,7 +240,7 @@
       <p class="job-employer-location"><strong>{{j.company}}</strong><span>{{j.location}}</span></p>
       <div class="job-card-context">
         <span class="job-location-priority">{{ j.location_label }} location fit</span>
-        {% if j.is_fast_track %}<span class="job-queue-badge queue-actionable">FAST TRACK · posted within 24h</span>{% endif %}
+        {% if j.is_first_look %}<span class="job-queue-badge queue-actionable">FIRST LOOK · posted within 12h</span>{% endif %}{% if j.is_fast_track %}<span class="job-queue-badge queue-actionable">FAST TRACK · posted within 24h</span>{% endif %}
         <span class="job-freshness"><b>{{ j.posting_recency_label }}</b>{% if j.posting_age_warning %}<em>{{ j.posting_age_warning }}</em>{% endif %}</span>
         {% if j.posted_date %}<span>Posted {{j.posted_date}}</span>{% endif %}
         {% if j.discovery_recency_label %}<span class="job-discovery-time">{{ j.discovery_recency_label }}</span>{% endif %}
@@ -329,15 +336,15 @@
 {% if total_pages > 1 %}
 <div class="pagination">
   {% if page > 1 %}
-  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), page=page - 1, page_size=page_size)}}">← Previous</a>
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), first_look=('1' if first_look_filter else None), page=page - 1, page_size=page_size)}}">← Previous</a>
   {% endif %}
   <span class="page-indicator">Page {{page}} of {{total_pages}}</span>
  {% for p in range([1, page - 2]|max, [total_pages, page + 2]|min + 1) %}
    {% if p == page %}<span class="page-current">{{p}}</span>
-   {% else %}<a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), page=p, page_size=page_size)}}">{{p}}</a>{% endif %}
+   {% else %}<a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), first_look=('1' if first_look_filter else None), page=p, page_size=page_size)}}">{{p}}</a>{% endif %}
  {% endfor %}
   {% if page < total_pages %}
-  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), page=page + 1, page_size=page_size)}}">Next →</a>
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), first_look=('1' if first_look_filter else None), page=page + 1, page_size=page_size)}}">Next →</a>
   {% endif %}
 </div>
 {% endif %}

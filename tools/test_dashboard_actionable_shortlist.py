@@ -29,6 +29,7 @@ class ActionableShortlistTests(unittest.TestCase):
             patch.object(app_module, "DB", Path(self.temp.name) / "test_jobs.db"),
             patch.object(app_module, "load_boards", return_value=[]),
             patch.object(app_module, "_dashboard_now", return_value=FIXED_NOW),
+            patch.object(app_module, "_posting_now", return_value=FIXED_NOW),
         ]
         for item in self.patches:
             item.start()
@@ -173,6 +174,45 @@ class ActionableShortlistTests(unittest.TestCase):
         self.assertIsNone(age("", FIXED_NOW))
         self.assertIsNone(age(None, FIXED_NOW))
         self.assertIsNone(age("nonsense", FIXED_NOW))
+
+    # -- first-look response window -------------------------------------
+    def test_first_look_requires_a_verified_timestamp_and_twelve_hour_window(self):
+        base = {
+            "is_active": 1,
+            "queue": "actionable",
+            "decision": "strong_match",
+            "url": "https://employer.example/jobs/hr-generalist",
+        }
+        with patch.object(app_module, "_posting_now", return_value=FIXED_NOW):
+            self.assertTrue(app_module.is_first_look_job(dict(
+                base, posted_at="2026-11-30T01:00:00+00:00"
+            )))
+            self.assertTrue(app_module.is_first_look_job(dict(
+                base, posted_at="2026-11-30T00:00:00+00:00"
+            )))
+            self.assertFalse(app_module.is_first_look_job(dict(
+                base, posted_at="2026-11-29T23:59:00+00:00"
+            )))
+            self.assertFalse(app_module.is_first_look_job(dict(base, posted_at="")))
+            self.assertFalse(app_module.is_first_look_job(dict(
+                base, posted_at="2026-11-30T08:00:00+00:00", decision="review"
+            )))
+
+    def test_first_look_filter_only_shows_verified_actionable_jobs(self):
+        self.add_job("First Look 11h", posted_at="2026-11-30T01:00:00+00:00")
+        self.add_job("Fast Track 18h", posted_at="2026-11-29T18:00:00+00:00")
+        self.add_job("No Exact Timestamp", posted_at="")
+        self.add_job("Not Qualified 3h", posted_at="2026-11-30T09:00:00+00:00",
+                     decision="review")
+        page = self.page("/?first_look=1")
+        self.assertIn("First Look 11h", page)
+        self.assertNotIn("Fast Track 18h", page)
+        self.assertNotIn("No Exact Timestamp", page)
+        self.assertNotIn("Not Qualified 3h", page)
+        self.assertIn("First Look · verified strong matches posted within 12 hours", page)
+        # First Look is a subset of Fast Track, so qualifying cards retain both badges.
+        self.assertIn("FIRST LOOK · posted within 12h", page)
+        self.assertIn("FAST TRACK · posted within 24h", page)
 
     # -- compensation ---------------------------------------------------
     def test_salary_overlap_unknown_and_rejected_are_separated(self):
