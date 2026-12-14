@@ -43,6 +43,63 @@ class ATSAdapterTests(unittest.TestCase):
         self.assertEqual(jobs[0]["posted_date"], "2026-12-01")
         self.assertEqual(jobs[0]["url"], payload["data"][0]["url"])
 
+    def test_pinpoint_normalizes_uppercase_tenant_before_fetch_and_host_check(self):
+        payload = {"data": [{
+            "id": "upper-1", "title": "HR Generalist",
+            "url": "https://franklin-electric.pinpointhq.com/en/postings/upper-1",
+        }]}
+        with patch("discovery.fetch_json", return_value=payload) as fetch:
+            jobs = fetch_pinpoint(
+                {"company": "Franklin Electric", "token": "FRANKLIN-ELECTRIC"},
+                fetch, clean_html, normalize_date
+            )
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(
+            fetch.call_args.args[0],
+            "https://franklin-electric.pinpointhq.com/postings.json"
+        )
+        opener = fetch.call_args.kwargs["opener"]
+        handler = next(
+            item for item in opener.handlers
+            if isinstance(item, _ICIMSRedirectHandler)
+        )
+        request = Request("https://franklin-electric.pinpointhq.com/postings.json")
+        with self.assertRaises(HTTPError):
+            handler.redirect_request(
+                request, None, 302, "Found", {},
+                "https://attacker.example/collect"
+            )
+
+    def test_pinpoint_rejects_invalid_tenant_before_network_access(self):
+        for tenant in ("", "../franklin", "franklin.electric", "franklin/electric"):
+            with self.subTest(tenant=tenant):
+                with patch("discovery.fetch_json") as fetch:
+                    with self.assertRaises(ValueError):
+                        fetch_pinpoint(
+                            {"company": "Franklin Electric", "token": tenant},
+                            fetch, clean_html, normalize_date
+                        )
+                fetch.assert_not_called()
+
+    def test_icims_verification_fetches_only_page_zero_and_reports_sample_count(self):
+        from discovery import verify_board_feed
+        card = (
+            '<li class="iCIMS_JobCardItem"><a href="/jobs/1/hr/job">'
+            '<h3>HR Generalist</h3></a></li>'
+        )
+        with patch("ats_adapters._fetch_icims_page", return_value=card) as fetch:
+            result = verify_board_feed({
+                "company": "Shambaugh & Son", "platform": "icims",
+                "base_url": "https://careers-emcorgroup.icims.com",
+                "company_filter": "-625856116",
+            })
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["sample_count"], 1)
+        self.assertNotIn("listing_count", result)
+        self.assertEqual(fetch.call_count, 1)
+        self.assertIn("pr=0", fetch.call_args.args[0])
+        self.assertIn("hashed=-625856116", fetch.call_args.args[0])
+
     def test_pinpoint_only_exposes_explicitly_visible_compensation(self):
         item = {
             "id": 1, "title": "HRBP",
@@ -56,7 +113,7 @@ class ATSAdapterTests(unittest.TestCase):
         with patch("discovery.fetch_json", return_value={"data": [item]}):
             jobs = fetch_pinpoint(
                 {"company": "Franklin Electric", "token": "franklin-electric"},
-                lambda url: {"data": [item]}, clean_html, normalize_date
+                lambda url, opener=None: {"data": [item]}, clean_html, normalize_date
             )
         self.assertEqual(jobs[0]["salary"], "70,000-90,000 USD yearly")
 
