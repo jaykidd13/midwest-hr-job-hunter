@@ -119,6 +119,7 @@ def main():
                 for viewport in (
                     {"name": "desktop", "width": 1365, "height": 900},
                     {"name": "mobile", "width": 390, "height": 844},
+                    {"name": "mobile-narrow", "width": 360, "height": 800},
                 ):
                     page = browser.new_page(
                         viewport={
