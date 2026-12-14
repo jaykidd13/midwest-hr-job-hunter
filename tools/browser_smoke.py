@@ -497,6 +497,32 @@ def main():
                             "document.documentElement.scrollWidth > "
                             "document.documentElement.clientWidth + 1"
                         )
+                        if viewport["name"].startswith("mobile"):
+                            undersized_targets = page.locator(
+                                ".app-nav-links a, .dashboard-quick-nav a, .queue-chip, "
+                                ".job-open-posting, .job-save-form button, .search-form button, "
+                                ".search-form input, .search-form select, .job-card-stage select, "
+                                ".dashboard-header-actions a"
+                            ).evaluate_all("""elements => elements
+                                .filter(element => {
+                                    const style = getComputedStyle(element);
+                                    const rect = element.getBoundingClientRect();
+                                    return style.display !== "none" &&
+                                        style.visibility !== "hidden" && rect.height > 0 &&
+                                        rect.height < 40;
+                                })
+                                .map(element => ({
+                                    selector: element.tagName.toLowerCase(),
+                                    className: typeof element.className === "string"
+                                        ? element.className : "",
+                                    height: Math.round(element.getBoundingClientRect().height)
+                                }))""")
+                            if undersized_targets:
+                                failures.append(
+                                    f"{viewport['name']} {path}: undersized touch targets "
+                                    f"(minimum 40px) {undersized_targets}"
+                                )
+
                         if overflow:
                             details = page.evaluate("""() => ({
                                 widths: {
