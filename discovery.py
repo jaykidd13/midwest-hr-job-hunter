@@ -415,7 +415,7 @@ def fetch_workable(board):
         if department:
             department_label = str(department).strip()
             description = (
-                "Department: " + department_label + "\\n\\n" + description
+                "Department: " + department_label + "\n\n" + description
             ).strip()
 
         published_on = item.get("published_on")
