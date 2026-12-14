@@ -258,5 +258,23 @@ class WorkdayDiscoveryTests(unittest.TestCase):
         self.assertEqual(result["total"], 0)
 
 
+    def test_scan_boards_contains_unknown_charset_error_and_continues(self):
+        boards = [
+            {"company": "Bad Charset", "platform": "pinpoint", "token": "bad"},
+            {"company": "Healthy Board", "platform": "greenhouse", "token": "good"},
+        ]
+        with patch("discovery.load_boards", return_value=boards):
+            with patch("discovery.fetch_board", side_effect=[
+                LookupError("unknown encoding: x-not-a-real-charset"),
+                [{"title": "HR Generalist", "company": "Healthy Board"}],
+            ]):
+                result = discovery.scan_boards()
+        self.assertEqual(result["boards_checked"], 2)
+        self.assertEqual(result["listings_found"], 1)
+        self.assertEqual([item["status"] for item in result["board_results"]],
+                         ["error", "success"])
+        self.assertIn("unknown encoding", result["board_results"][0]["error"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
