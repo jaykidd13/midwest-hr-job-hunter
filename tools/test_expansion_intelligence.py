@@ -168,6 +168,10 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         ).fetchone())
         connection.close()
 
+
+if __name__ == "__main__":
+    unittest.main()
+
     def test_schema_is_separate_additive_and_repeatable(self):
         with app_module.db() as connection:
             cursor = connection.execute(
@@ -778,10 +782,7 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.assertEqual(project["projected_jobs"], 42)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-    def test_legacy_project_table_adds_priority_columns_before_index_creation(self):
+    def test_legacy_project_table_adds_priority_and_location_columns_before_indexes(self):
         import sqlite3
 
         connection = sqlite3.connect(":memory:")
@@ -793,9 +794,7 @@ if __name__ == "__main__":
                 parent_company TEXT,
                 operating_name TEXT,
                 project_name TEXT NOT NULL,
-                city TEXT,
                 region TEXT,
-                state TEXT,
                 project_type TEXT NOT NULL,
                 lifecycle_stage TEXT NOT NULL DEFAULT 'announcement',
                 announcement_date TEXT,
@@ -814,10 +813,10 @@ if __name__ == "__main__":
         """)
         connection.execute(
             """INSERT INTO expansion_projects
-               (company, project_name, project_type, lifecycle_stage, city, state)
-               VALUES (?, ?, ?, ?, ?, ?)""",
+               (company, project_name, project_type, lifecycle_stage)
+               VALUES (?, ?, ?, ?)""",
             ("Legacy Manufacturing", "Plant expansion", "Facility expansion",
-             "construction", "Lansing", "MI"),
+             "construction"),
         )
 
         init_expansion_schema(connection)
@@ -829,7 +828,7 @@ if __name__ == "__main__":
         }
         self.assertTrue({
             "hiring_priority_score", "hiring_priority_label",
-            "hiring_priority_reasons",
+            "hiring_priority_reasons", "city", "state",
         }.issubset(columns))
         legacy = connection.execute(
             """SELECT company, project_name, hiring_priority_score,
