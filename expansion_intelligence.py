@@ -500,7 +500,7 @@ def init_expansion_schema(connection):
     existing_project_columns = {
         row["name"] for row in connection.execute("PRAGMA table_info(expansion_projects)")
     }
-    for column in ("city", "state"):
+    for column in ("city", "region", "state"):
         if column not in existing_project_columns:
             connection.execute(f"ALTER TABLE expansion_projects ADD COLUMN {column} TEXT")
     connection.execute("""
