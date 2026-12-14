@@ -38,10 +38,10 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(result["present"], 1)
 
     def test_two_successful_absences_required_for_inactivation(self):
-        self.scan(set(), "scan-1")
+        self.scan({"https://jobs.example/a"}, "scan-1")
         row = self.db.execute("SELECT missing_scan_count, is_active FROM jobs WHERE id=2").fetchone()
         self.assertEqual(tuple(row), (1, 1))
-        result = self.scan(set(), "scan-2")
+        result = self.scan({"https://jobs.example/a"}, "scan-2")
         row = self.db.execute("SELECT missing_scan_count, is_active FROM jobs WHERE id=2").fetchone()
         self.assertEqual(tuple(row), (2, 0))
         self.assertEqual(result["newly_inactive"], 1)
