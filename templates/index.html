@@ -236,6 +236,7 @@
         {% if j.is_fast_track %}<span class="job-queue-badge queue-actionable">FAST TRACK · posted within 24h</span>{% endif %}
         <span class="job-freshness"><b>{{ j.posting_recency_label }}</b>{% if j.posting_age_warning %}<em>{{ j.posting_age_warning }}</em>{% endif %}</span>
         {% if j.posted_date %}<span>Posted {{j.posted_date}}</span>{% endif %}
+        {% if j.discovery_recency_label %}<span class="job-discovery-time">{{ j.discovery_recency_label }}</span>{% endif %}
         {% if j.source %}<span>Via {{j.source}}</span>{% endif %}
       </div>
     </div>
