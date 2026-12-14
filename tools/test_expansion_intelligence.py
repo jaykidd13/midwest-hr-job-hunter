@@ -852,3 +852,6 @@ if __name__ == "__main__":
         ).fetchone()[0], 1)
         connection.close()
 
+
+if __name__ == "__main__":
+    unittest.main()
