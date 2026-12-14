@@ -687,3 +687,9 @@ pre, code { max-width: 100%; overflow-x: auto; border-radius: 8px; }
     padding: 0.8rem;
   }
 }
+
+
+/* Mobile navigation touch target: shared across every page, not just dashboard. */
+@media (max-width: 800px) {
+  nav.app-nav .app-nav-links a { min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
+}
