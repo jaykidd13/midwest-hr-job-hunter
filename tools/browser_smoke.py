@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 import socket
+import tempfile
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -44,18 +45,23 @@ def wait_for_server(process, timeout=30):
 def main():
     environment = os.environ.copy()
     environment["FLASK_SECRET_KEY"] = "browser-test-only-secret-key"
-    server = subprocess.Popen(
-        [sys.executable, str(ROOT / "app.py")],
-        cwd=ROOT,
-        env=environment,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.STDOUT,
+    temporary_database = tempfile.TemporaryDirectory(
+        prefix="hrjh-browser-smoke-"
     )
-
+    database_path = Path(temporary_database.name) / "jobs.db"
+    environment["HR_JOB_HUNTER_DB_PATH"] = str(database_path)
+    server = None
     failures = []
     try:
+        server = subprocess.Popen(
+            [sys.executable, str(ROOT / "app.py")],
+            cwd=ROOT,
+            env=environment,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.STDOUT,
+        )
         wait_for_server(server)
-        with sqlite3.connect(ROOT / "jobs.db") as connection:
+        with sqlite3.connect(database_path) as connection:
             cursor = connection.execute(
                 """INSERT INTO jobs
                    (title, company, location, score, decision, salary_status,
@@ -748,12 +754,14 @@ def main():
             finally:
                 browser.close()
     finally:
-        server.terminate()
-        try:
-            server.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            server.kill()
-            server.wait(timeout=5)
+        if server is not None:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait(timeout=5)
+        temporary_database.cleanup()
 
     if failures:
         print("Browser smoke checks failed:")
