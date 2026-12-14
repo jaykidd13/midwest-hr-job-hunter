@@ -5,6 +5,16 @@ import discovery
 
 
 class WorkableBoardCatalogTests(unittest.TestCase):
+    def test_advisacare_board_is_loaded_by_the_discovery_catalog(self):
+        boards = discovery.load_boards()
+        matches = [
+            board for board in boards
+            if board.get("platform") == "workable"
+            and board.get("token") == "advisacare-2"
+        ]
+        self.assertEqual(len(matches), 1)
+        self.assertTrue(matches[0]["active"])
+
     def test_advisacare_public_workable_board_is_active_and_unique(self):
         from pathlib import Path
         import json
