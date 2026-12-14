@@ -67,12 +67,13 @@ def main():
             cursor = connection.execute(
                 """INSERT INTO jobs
                    (title, company, location, score, decision, salary_status,
-                    posted_date, posted_at, url)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    posted_date, posted_at, discovered_at, url)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     "Browser Timeline Test Role", "Browser Test Employer",
                     "Lansing, MI", 85, "strong_match", "pass",
                     date.today().isoformat(),
+                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
                     datetime.now(timezone.utc).isoformat(timespec="seconds"),
                     "https://careers.example.com/jobs/browser-timeline-test"
                 )
@@ -199,6 +200,12 @@ def main():
                             posting_link = card.get_by_role(
                                 "link", name="Open original posting"
                             )
+                            if card.get_by_text(
+                                re.compile("First found")
+                            ).count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: first-discovery age is missing from job card"
+                                )
                             if posting_link.count() != 1 or not posting_link.is_visible():
                                 failures.append(
                                     f"{viewport['name']} dashboard: missing visible original-posting action"
