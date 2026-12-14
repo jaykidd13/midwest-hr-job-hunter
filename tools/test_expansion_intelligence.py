@@ -168,6 +168,10 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         ).fetchone())
         connection.close()
 
+
+if __name__ == "__main__":
+    unittest.main()
+
     def test_schema_is_separate_additive_and_repeatable(self):
         with app_module.db() as connection:
             cursor = connection.execute(
@@ -776,6 +780,77 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.assertEqual(project["lifecycle_stage"], "construction")
         self.assertEqual(project["investment_amount"], 4935646)
         self.assertEqual(project["projected_jobs"], 42)
+
+
+    def test_legacy_project_table_adds_priority_and_location_columns_before_indexes(self):
+        import sqlite3
+
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.execute("""
+            CREATE TABLE expansion_projects (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                company TEXT NOT NULL,
+                parent_company TEXT,
+                operating_name TEXT,
+                project_name TEXT NOT NULL,
+                region TEXT,
+                project_type TEXT NOT NULL,
+                lifecycle_stage TEXT NOT NULL DEFAULT 'announcement',
+                announcement_date TEXT,
+                expected_construction_date TEXT,
+                expected_opening_date TEXT,
+                expected_hiring_start_date TEXT,
+                investment_amount REAL,
+                investment_qualifier TEXT NOT NULL DEFAULT 'exact'
+                    CHECK (investment_qualifier IN ('exact', 'at_least', 'up_to', 'approximately')),
+                projected_jobs INTEGER,
+                description TEXT,
+                career_url TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        connection.execute(
+            """INSERT INTO expansion_projects
+               (company, project_name, project_type, lifecycle_stage)
+               VALUES (?, ?, ?, ?)""",
+            ("Legacy Manufacturing", "Plant expansion", "Facility expansion",
+             "construction"),
+        )
+
+        init_expansion_schema(connection)
+
+        columns = {
+            row["name"] for row in connection.execute(
+                "PRAGMA table_info(expansion_projects)"
+            )
+        }
+        self.assertTrue({
+            "hiring_priority_score", "hiring_priority_label",
+            "hiring_priority_reasons", "city", "state",
+        }.issubset(columns))
+        legacy = connection.execute(
+            """SELECT company, project_name, hiring_priority_score,
+                      hiring_priority_label, hiring_priority_reasons
+               FROM expansion_projects
+               WHERE company='Legacy Manufacturing'"""
+        ).fetchone()
+        self.assertIsNotNone(legacy)
+        self.assertEqual(legacy["project_name"], "Plant expansion")
+        self.assertEqual(legacy["hiring_priority_score"], 0)
+        self.assertEqual(legacy["hiring_priority_label"], "Watch")
+        self.assertEqual(legacy["hiring_priority_reasons"], "[]")
+        self.assertIsNotNone(connection.execute(
+            """SELECT name FROM sqlite_master
+               WHERE type='index' AND name='idx_expansion_projects_stage'"""
+        ).fetchone())
+
+        init_expansion_schema(connection)
+        self.assertEqual(connection.execute(
+            "SELECT COUNT(*) FROM expansion_projects WHERE company='Legacy Manufacturing'"
+        ).fetchone()[0], 1)
+        connection.close()
 
 
 if __name__ == "__main__":
