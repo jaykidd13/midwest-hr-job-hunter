@@ -25,6 +25,7 @@ from dashboard_queues import (
     ALL_QUEUE_KEYS, board_presence_label, calendar_age_days, classify_job,
     queue_definitions, queue_labels, reconcile_queue_with_stage,
 )
+from job_lifecycle import reconcile_successful_board_scan
 from expansion_intelligence import expansion_bp, init_expansion_schema
 from pypdf import PdfReader
 from docx import Document
@@ -2863,30 +2864,9 @@ def run_live_discovery():
                 and canonical_job_url(job.get('url'))
             }
 
-            tracked = c.execute(
-                """SELECT id, canonical_url, missing_scan_count
-                   FROM jobs
-                   WHERE discovery_platform=? AND discovery_token=?""",
-                (platform, token)
-            ).fetchall()
-
-            for listing in tracked:
-                if listing['canonical_url'] in seen_urls:
-                    c.execute(
-                        """UPDATE jobs SET
-                           missing_scan_count=0, is_active=1, last_seen_at=?
-                           WHERE id=?""",
-                        (checked_at, listing['id'])
-                    )
-                else:
-                    missing = (listing['missing_scan_count'] or 0) + 1
-                    c.execute(
-                        """UPDATE jobs SET
-                           missing_scan_count=?,
-                           is_active=CASE WHEN ? >= 2 THEN 0 ELSE 1 END
-                           WHERE id=?""",
-                        (missing, missing, listing['id'])
-                    )
+            reconcile_successful_board_scan(
+                c, platform, token, seen_urls, checked_at
+            )
 
     flash(
         'Live scan complete. Boards checked: '
