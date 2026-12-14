@@ -59,12 +59,13 @@ def main():
             cursor = connection.execute(
                 """INSERT INTO jobs
                    (title, company, location, score, decision, salary_status,
-                    posted_date)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    posted_date, url)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     "Browser Timeline Test Role", "Browser Test Employer",
                     "Michigan", 85, "strong_match", "pass",
-                    date.today().isoformat()
+                    date.today().isoformat(),
+                    "https://careers.example.com/jobs/browser-timeline-test"
                 )
             )
             timeline_job_id = cursor.lastrowid
@@ -164,6 +165,38 @@ def main():
                             )
 
                         if path == "/":
+                            # The original employer posting must be a visible,
+                            # safe, direct action on a job card, not buried in
+                            # the expandable secondary-details section.
+                            page.goto(
+                                BASE_URL + "/?queue=all",
+                                wait_until="networkidle",
+                                timeout=30000,
+                            )
+                            card = page.locator(
+                                f'article[data-job-id="{timeline_job_id}"]'
+                            )
+                            posting_link = card.get_by_role(
+                                "link", name="Open original posting"
+                            )
+                            if posting_link.count() != 1 or not posting_link.is_visible():
+                                failures.append(
+                                    f"{viewport['name']} dashboard: missing visible original-posting action"
+                                )
+                            elif (
+                                posting_link.get_attribute("href")
+                                != "https://careers.example.com/jobs/browser-timeline-test"
+                                or posting_link.get_attribute("target") != "_blank"
+                                or "noopener" not in (posting_link.get_attribute("rel") or "")
+                            ):
+                                failures.append(
+                                    f"{viewport['name']} dashboard: original-posting action has incorrect destination or window safety attributes"
+                                )
+                            page.goto(
+                                BASE_URL + "/",
+                                wait_until="networkidle",
+                                timeout=30000,
+                            )
                             shell = page.locator("main.dashboard-shell")
                             header = page.locator("header.dashboard-header")
                             tabs = page.locator(".dashboard-quick-nav [data-tab-link]")
