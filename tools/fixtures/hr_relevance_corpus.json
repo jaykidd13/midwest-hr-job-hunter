@@ -1,0 +1,413 @@
+{
+  "schema_version": 1,
+  "description": "Synthetic, de-identified benchmark corpus for generic HR/people-function role relevance. Labels intentionally describe role-family relevance only; they do not encode an individual candidate's preferences, salary, location, or posting freshness.",
+  "labeling_rules": [
+    "Relevant means the primary occupation performs employee HR, recruiting, people operations, payroll, benefits, labor/employee relations, leave, compensation, HR systems, or workforce/talent development work.",
+    "HR administration and coordinator roles remain role-family relevant even if a particular candidate does not want those roles.",
+    "A non-HR occupation does not become HR-relevant merely because it mentions HR, benefits, payroll, or talent in a department, product, or project context.",
+    "Provider/physician contracting and compensation are not employee HR.",
+    "All examples are synthetic and contain no applicant or resume data."
+  ],
+  "cases": [
+    {
+      "id": "hr-generalist-mid",
+      "title": "HR Generalist",
+      "description": "Supports employee relations, onboarding, investigations, leave administration and HRIS records.",
+      "role_family": "hr_generalist",
+      "seniority": "mid",
+      "function": "generalist",
+      "expected_relevant": true,
+      "rationale": "Direct HR generalist title."
+    },
+    {
+      "id": "hr-generalist-manufacturing",
+      "title": "Senior HR Generalist, Manufacturing",
+      "description": "Leads plant employee relations, investigations, staffing and performance management.",
+      "role_family": "hr_generalist",
+      "seniority": "senior",
+      "function": "manufacturing_hr",
+      "expected_relevant": true,
+      "rationale": "Direct HR title remains relevant despite a production context."
+    },
+    {
+      "id": "hrbp-plant",
+      "title": "HR Business Partner, Plant",
+      "description": "Partners with operations leaders on workforce planning, employee relations and talent development.",
+      "role_family": "hr_business_partner",
+      "seniority": "senior",
+      "function": "business_partner",
+      "expected_relevant": true,
+      "rationale": "Direct HRBP title."
+    },
+    {
+      "id": "human-resources-manager",
+      "title": "Human Resources Manager",
+      "description": "Leads the HR function, employee relations, compliance and talent acquisition.",
+      "role_family": "hr_management",
+      "seniority": "manager",
+      "function": "hr_leadership",
+      "expected_relevant": true,
+      "rationale": "Direct human resources leadership title."
+    },
+    {
+      "id": "employee-relations-specialist",
+      "title": "HR Specialist, Employee Relations",
+      "description": "Conducts investigations, advises managers and administers corrective action.",
+      "role_family": "employee_relations",
+      "seniority": "mid",
+      "function": "employee_relations",
+      "expected_relevant": true,
+      "rationale": "Direct HR specialist title."
+    },
+    {
+      "id": "talent-acquisition-specialist",
+      "title": "Talent Acquisition Specialist",
+      "description": "Owns recruiting coordination, sourcing, interviews and offer processes.",
+      "role_family": "talent_acquisition",
+      "seniority": "mid",
+      "function": "recruiting",
+      "expected_relevant": true,
+      "rationale": "Direct talent acquisition title."
+    },
+    {
+      "id": "corporate-recruiter",
+      "title": "Corporate Recruiter",
+      "description": "Recruits professional and hourly employees across multiple business units.",
+      "role_family": "talent_acquisition",
+      "seniority": "mid",
+      "function": "recruiting",
+      "expected_relevant": true,
+      "rationale": "Direct recruiter title."
+    },
+    {
+      "id": "employee-relations-partner",
+      "title": "Employee Relations Partner",
+      "description": "Provides employee relations guidance, investigations and labor relations support.",
+      "role_family": "employee_relations",
+      "seniority": "senior",
+      "function": "employee_relations",
+      "expected_relevant": true,
+      "rationale": "Direct employee-relations title."
+    },
+    {
+      "id": "hris-analyst",
+      "title": "HRIS Analyst",
+      "description": "Maintains HR systems, employee data, reporting and HRIS integrations.",
+      "role_family": "hris",
+      "seniority": "mid",
+      "function": "hr_technology",
+      "expected_relevant": true,
+      "rationale": "Direct HRIS title."
+    },
+    {
+      "id": "benefits-specialist",
+      "title": "Benefits Specialist",
+      "description": "Administers employee health plans, open enrollment and leave coordination.",
+      "role_family": "benefits",
+      "seniority": "mid",
+      "function": "benefits",
+      "expected_relevant": true,
+      "rationale": "Direct employee-benefits title."
+    },
+    {
+      "id": "payroll-specialist",
+      "title": "Payroll Specialist",
+      "description": "Processes employee payroll, reconciles deductions and supports payroll administration.",
+      "role_family": "payroll",
+      "seniority": "mid",
+      "function": "payroll",
+      "expected_relevant": true,
+      "rationale": "Payroll is an HR-adjacent people function."
+    },
+    {
+      "id": "leave-accommodations",
+      "title": "Leave and Accommodations Specialist",
+      "description": "Coordinates FMLA, ADA accommodations, leave administration and employee communications.",
+      "role_family": "leave_accommodations",
+      "seniority": "mid",
+      "function": "leave",
+      "expected_relevant": true,
+      "rationale": "Direct leave and accommodations function."
+    },
+    {
+      "id": "labor-relations-manager",
+      "title": "Labor Relations Manager",
+      "description": "Manages labor relations, contract interpretation and grievance resolution.",
+      "role_family": "labor_relations",
+      "seniority": "manager",
+      "function": "labor_relations",
+      "expected_relevant": true,
+      "rationale": "Direct labor-relations title."
+    },
+    {
+      "id": "people-operations-manager",
+      "title": "People Operations Manager",
+      "description": "Leads people operations, employee engagement and performance programs.",
+      "role_family": "people_operations",
+      "seniority": "manager",
+      "function": "people_operations",
+      "expected_relevant": true,
+      "rationale": "Direct people-operations title."
+    },
+    {
+      "id": "talent-development",
+      "title": "Talent Development Specialist",
+      "description": "Builds talent management, training and workforce development programs.",
+      "role_family": "talent_development",
+      "seniority": "mid",
+      "function": "learning_development",
+      "expected_relevant": true,
+      "rationale": "Direct talent-development title."
+    },
+    {
+      "id": "learning-development",
+      "title": "Learning and Development Manager",
+      "description": "Leads employee learning, leadership development and training programs.",
+      "role_family": "talent_development",
+      "seniority": "manager",
+      "function": "learning_development",
+      "expected_relevant": true,
+      "rationale": "Direct learning and development title."
+    },
+    {
+      "id": "compensation-analyst",
+      "title": "Compensation Analyst",
+      "description": "Supports job evaluation, salary structures and compensation analysis for employees.",
+      "role_family": "compensation",
+      "seniority": "mid",
+      "function": "compensation",
+      "expected_relevant": true,
+      "rationale": "Direct employee-compensation title."
+    },
+    {
+      "id": "hr-coordinator",
+      "title": "HR Coordinator",
+      "description": "Coordinates onboarding, employee records, recruiting and HR administration.",
+      "role_family": "hr_administration",
+      "seniority": "entry_mid",
+      "function": "hr_operations",
+      "expected_relevant": true,
+      "rationale": "HR coordinator is part of the HR role family even when it may not match an individual candidate's target."
+    },
+    {
+      "id": "hr-administrator",
+      "title": "HR Administrator",
+      "description": "Maintains personnel records, supports FMLA administration and processes HR documentation.",
+      "role_family": "hr_administration",
+      "seniority": "entry_mid",
+      "function": "hr_operations",
+      "expected_relevant": true,
+      "rationale": "HR administration is included in generic role relevance, separate from candidate preference."
+    },
+    {
+      "id": "workforce-development",
+      "title": "Workforce Development Specialist",
+      "description": "Coordinates employer workforce programs, employee training and talent development.",
+      "role_family": "workforce_development",
+      "seniority": "mid",
+      "function": "workforce_development",
+      "expected_relevant": true,
+      "rationale": "Direct workforce-development title."
+    },
+    {
+      "id": "sales-recruiter",
+      "title": "Sales Recruiter",
+      "description": "Recruits sales and commercial employees for regional business units.",
+      "role_family": "talent_acquisition",
+      "seniority": "mid",
+      "function": "recruiting",
+      "expected_relevant": true,
+      "rationale": "Recruiting remains relevant when the recruited population is sales."
+    },
+    {
+      "id": "hr-generalist-production",
+      "title": "HR Generalist, Production",
+      "description": "Supports production associates and supervisors with employee relations and onboarding.",
+      "role_family": "hr_generalist",
+      "seniority": "mid",
+      "function": "manufacturing_hr",
+      "expected_relevant": true,
+      "rationale": "Specific HR occupation should survive a production department label."
+    },
+    {
+      "id": "hrbp-logistics",
+      "title": "HR Business Partner, Logistics",
+      "description": "Advises logistics leaders on employee relations, workforce planning and staffing.",
+      "role_family": "hr_business_partner",
+      "seniority": "senior",
+      "function": "business_partner",
+      "expected_relevant": true,
+      "rationale": "Specific HRBP occupation should survive a logistics department label."
+    },
+    {
+      "id": "hr-generalist-warehouse",
+      "title": "HR Generalist, Warehouse",
+      "description": "Provides HR support, employee relations and recruiting at a distribution facility.",
+      "role_family": "hr_generalist",
+      "seniority": "mid",
+      "function": "manufacturing_hr",
+      "expected_relevant": true,
+      "rationale": "Specific HR occupation should survive a warehouse department label."
+    },
+    {
+      "id": "office-manager-hr",
+      "title": "Office Manager",
+      "description": "Owns employee relations, FMLA coordination, HRIS records and payroll administration for a small employer.",
+      "role_family": "hybrid_office_hr",
+      "seniority": "manager",
+      "function": "hybrid_hr",
+      "expected_relevant": true,
+      "rationale": "Hybrid office role has multiple substantive HR responsibilities."
+    },
+    {
+      "id": "administrative-manager-hr",
+      "title": "Administrative Manager",
+      "description": "Manages personnel records, employee benefits administration and corrective action documentation.",
+      "role_family": "hybrid_office_hr",
+      "seniority": "manager",
+      "function": "hybrid_hr",
+      "expected_relevant": true,
+      "rationale": "Administrative title has multiple substantive HR signals."
+    },
+    {
+      "id": "business-partner-supply-chain",
+      "title": "Business Partner, Supply Chain",
+      "description": "Supports vendor negotiations, inventory strategy and supplier performance.",
+      "role_family": "non_hr",
+      "seniority": "senior",
+      "function": "supply_chain",
+      "expected_relevant": false,
+      "rationale": "Business partner is not necessarily an HR role."
+    },
+    {
+      "id": "office-manager-ap",
+      "title": "Office Manager",
+      "description": "Manages office supplies, invoices, calendar coordination and accounts payable.",
+      "role_family": "non_hr",
+      "seniority": "manager",
+      "function": "office_administration",
+      "expected_relevant": false,
+      "rationale": "General office administration without substantive HR responsibilities."
+    },
+    {
+      "id": "warehouse-coordinator",
+      "title": "Warehouse Coordinator",
+      "description": "Coordinates inventory, shipping schedules and warehouse staffing plans.",
+      "role_family": "non_hr",
+      "seniority": "mid",
+      "function": "warehouse_operations",
+      "expected_relevant": false,
+      "rationale": "Operational coordinator, not an HR occupation."
+    },
+    {
+      "id": "production-manager",
+      "title": "Production Manager",
+      "description": "Leads manufacturing output, maintenance schedules and production quality.",
+      "role_family": "non_hr",
+      "seniority": "manager",
+      "function": "production",
+      "expected_relevant": false,
+      "rationale": "Production management is outside the HR role family."
+    },
+    {
+      "id": "benefits-policyholder",
+      "title": "Benefits Coordinator, Policyholder Services",
+      "description": "Explains insurance policy benefits to customers and resolves claims questions.",
+      "role_family": "non_hr",
+      "seniority": "mid",
+      "function": "insurance_customer_service",
+      "expected_relevant": false,
+      "rationale": "Benefits refers to customer insurance coverage, not employee benefits."
+    },
+    {
+      "id": "payroll-ap",
+      "title": "Payroll Clerk, Accounts Payable",
+      "description": "Processes supplier payments, invoices and ledger reconciliations.",
+      "role_family": "non_hr",
+      "seniority": "entry_mid",
+      "function": "accounts_payable",
+      "expected_relevant": false,
+      "rationale": "Payroll wording is used in a finance/accounts-payable context."
+    },
+    {
+      "id": "provider-compensation",
+      "title": "Provider Compensation Analyst",
+      "description": "Administers physician/provider compensation arrangements and payment controls.",
+      "role_family": "non_hr",
+      "seniority": "mid",
+      "function": "provider_contracting",
+      "expected_relevant": false,
+      "rationale": "Provider contracting is not employee compensation or HR."
+    },
+    {
+      "id": "physician-compensation",
+      "title": "Physician Compensation Coordinator",
+      "description": "Coordinates physician compensation agreements and medical staff payments.",
+      "role_family": "non_hr",
+      "seniority": "mid",
+      "function": "provider_contracting",
+      "expected_relevant": false,
+      "rationale": "Physician compensation administration is not employee HR."
+    },
+    {
+      "id": "hr-warehouse-coordinator",
+      "title": "HR Warehouse Coordinator",
+      "description": "Coordinates warehouse inventory, replenishment and shipping.",
+      "role_family": "non_hr",
+      "seniority": "mid",
+      "function": "warehouse_operations",
+      "expected_relevant": false,
+      "rationale": "The HR token is not enough to make an operational warehouse role an HR job."
+    },
+    {
+      "id": "project-coordinator-hr-signals",
+      "title": "Project Coordinator",
+      "description": "Supports employee engagement events, FMLA project documentation and HRIS implementation milestones.",
+      "role_family": "non_hr",
+      "seniority": "mid",
+      "function": "project_management",
+      "expected_relevant": false,
+      "rationale": "A project coordinator may mention HR topics without owning an HR function."
+    },
+    {
+      "id": "sales-manager-hr-tech",
+      "title": "Sales Manager, HR Technology",
+      "description": "Sells HR software subscriptions and manages a sales territory.",
+      "role_family": "non_hr",
+      "seniority": "manager",
+      "function": "sales",
+      "expected_relevant": false,
+      "rationale": "Selling HR technology is not an HR practitioner role."
+    },
+    {
+      "id": "administrative-assistant",
+      "title": "Administrative Assistant",
+      "description": "Schedules meetings, files documents and supports general office administration.",
+      "role_family": "non_hr",
+      "seniority": "entry",
+      "function": "office_administration",
+      "expected_relevant": false,
+      "rationale": "Administrative support without HR ownership."
+    },
+    {
+      "id": "production-manager-hr-dept",
+      "title": "Production Manager, HR Department",
+      "description": "Leads production output and shift scheduling; HR is only a department tag.",
+      "role_family": "non_hr",
+      "seniority": "manager",
+      "function": "production",
+      "expected_relevant": false,
+      "rationale": "A conflicting department label should not outweigh the actual production occupation."
+    },
+    {
+      "id": "talent-management-sales",
+      "title": "Talent Management Consultant, Sales",
+      "description": "Consults on sales performance incentives and commercial territory design.",
+      "role_family": "non_hr",
+      "seniority": "mid",
+      "function": "sales",
+      "expected_relevant": false,
+      "rationale": "Talent wording is used in a sales-performance context, not employee talent management."
+    }
+  ]
+}
