@@ -83,6 +83,40 @@ class PostingTimeIntelligenceTests(unittest.TestCase):
         with patch.object(app, "posting_age_minutes", return_value=1440):
             self.assertTrue(app.is_fast_track_job(job))
 
+    def test_partial_rescans_fill_blank_timestamps_without_erasing_known_values(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = Path(temp_dir) / "jobs.db"
+            with patch.object(app, "DB", db_path):
+                app.init_db()
+                base_job = {
+                    "title": "HR Specialist",
+                    "company": "Timestamp Update Employer",
+                    "location": "Lansing, MI",
+                    "salary": "$82,000",
+                    "description": "Human resources specialist role.",
+                    "url": "https://careers.example.com/jobs/hr-specialist",
+                    "source": "Test fixture",
+                    "source_type": "Direct employer API",
+                    "posted_date": "2026-12-14",
+                }
+                self.assertEqual(app.save_job(base_job), "saved")
+                exact_posted = "2026-12-14T08:00:00-05:00"
+                first_seen = "2026-12-14T14:00:00+00:00"
+                app.save_job({
+                    **base_job,
+                    "posted_at": exact_posted,
+                    "_discovered_at": first_seen,
+                })
+                app.save_job(base_job)
+                with app.db() as connection:
+                    row = connection.execute(
+                        "SELECT posted_at, discovered_at FROM jobs WHERE company=?",
+                        ("Timestamp Update Employer",),
+                    ).fetchone()
+                self.assertEqual(row["posted_at"], exact_posted)
+                self.assertEqual(row["discovered_at"], first_seen)
+
+
     def test_job_schema_adds_timestamp_columns_and_save_persists_them(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             db_path = Path(temp_dir) / "jobs.db"
