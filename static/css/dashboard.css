@@ -798,3 +798,27 @@ body#top { max-width:none; margin:0; padding:0; }
   .job-card-primary-actions .job-save-form button { width:100%; box-sizing:border-box; }
   .job-open-posting { min-height:46px; }
 }
+
+/* Compact, optional explanation prevents users from adding overlapping metrics. */
+.dashboard-count-guide{
+  margin:12px 0 18px;
+  border:1px solid var(--line,#dce3ed);
+  border-radius:10px;
+  background:#f7f9fc;
+  color:#26364a;
+}
+.dashboard-count-guide summary{
+  min-height:44px;
+  display:flex;
+  align-items:center;
+  padding:9px 13px;
+  cursor:pointer;
+  font-weight:750;
+}
+.dashboard-count-guide summary::marker{color:var(--primary,#1f4e79)}
+.dashboard-count-guide-body{padding:0 14px 10px}
+.dashboard-count-guide-body p{margin:8px 0;font-size:.9rem;line-height:1.5}
+@media(max-width:760px){
+  .dashboard-count-guide{margin:10px 0 14px}
+  .dashboard-count-guide-body p{font-size:.88rem}
+}
