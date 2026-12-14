@@ -59,7 +59,7 @@
 </nav>
 <section id="shortlist-panel" role="tabpanel" aria-labelledby="tab-shortlist" tabindex="0" data-dashboard-tab="shortlist">
 <div class="stats">
-<div class="stat"><b>{{ total_jobs }}</b><span>Tracked jobs</span></div>
+<div class="stat"><b>{{ total_jobs }}</b><span>Jobs in current view</span></div>
 <div class="stat"><b>{{ counts.get('strong_match',0) }}</b><span>Strong matches</span></div>
 <div class="stat"><b>{{ counts.get('review',0) }}</b><span>Fit review</span></div>
 <div class="stat"><b>{{ counts.get('reject',0) }}</b><span>Rejected</span></div>
@@ -96,7 +96,7 @@
   </div>
 </section>
 <div class="filters" id="saved-job-shortcut"><b>Saved jobs:</b>
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, queue=((selected_queue if selected_queue != 'saved' else 'all') or None), page_size=page_size) }}">All jobs</a>
+<a href="{{ url_for('index', queue='all', sort=sort_order, page_size=page_size) }}">All jobs</a>
 <a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, queue=('saved' if selected_queue else None), saved='1', page_size=page_size) }}">Saved (<span data-saved-count>{{ saved_count }}</span>)</a>
 </div>
 <nav class="shortlist-queues" aria-label="Job queues">
