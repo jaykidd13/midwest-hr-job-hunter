@@ -230,12 +230,12 @@ class ATSAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fetch_pinpoint(
                 {"company": "Franklin Electric", "token": "franklin-electric"},
-                lambda url: {"unexpected": []}, clean_html, normalize_date
+                lambda url, opener=None: {"unexpected": []}, clean_html, normalize_date
             )
         self.assertEqual(
             fetch_pinpoint(
                 {"company": "Franklin Electric", "token": "franklin-electric"},
-                lambda url: {"data": []}, clean_html, normalize_date
+                lambda url, opener=None: {"data": []}, clean_html, normalize_date
             ),
             []
         )
@@ -257,7 +257,7 @@ class ATSAdapterTests(unittest.TestCase):
             ):
                 jobs = fetch_pinpoint(
                     {"company": "Franklin Electric", "token": "franklin-electric"},
-                    lambda endpoint: {"data": [{"id": "ok", "title": "HR", "url": url}]},
+                    lambda endpoint, opener=None: {"data": [{"id": "ok", "title": "HR", "url": url}]},
                     clean_html, normalize_date
                 )
                 self.assertEqual(len(jobs), 1)
@@ -265,7 +265,7 @@ class ATSAdapterTests(unittest.TestCase):
             with self.subTest(url=url):
                 jobs = fetch_pinpoint(
                     {"company": "Franklin Electric", "token": "franklin-electric"},
-                    lambda endpoint, value=url: {"data": [{"id": "bad", "title": "HR", "url": value}]},
+                    lambda endpoint, value=url, opener=None: {"data": [{"id": "bad", "title": "HR", "url": value}]},
                     clean_html, normalize_date
                 )
                 self.assertEqual(jobs, [])
