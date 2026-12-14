@@ -511,6 +511,8 @@ def init_db():
             ('application_notes', 'TEXT'),
 
             ('posted_date', 'TEXT'),
+            ('posted_at', 'TEXT'),
+            ('discovered_at', 'TEXT'),
             ('source_type', 'TEXT'),
             ('relocation_status', 'TEXT'),
             ('relocation_evidence', 'TEXT'),
@@ -1114,7 +1116,7 @@ def save_job(job):
 
                 for field in (
                     'description', 'salary', 'employment_type',
-                    'posted_date', 'location', 'work_location',
+                    'posted_date', 'posted_at', 'location', 'work_location',
                     'weekly_hours'
                 ):
                     incoming = str(job.get(field) or '').strip()
@@ -1146,7 +1148,8 @@ def save_job(job):
 
                 c.execute("""UPDATE jobs SET
                     description=?, salary=?, employment_type=?,
-                    posted_date=?, location=?, work_location=?,
+                    posted_date=?, posted_at=?, location=?, work_location=?,
+                    discovered_at=COALESCE(discovered_at, ?),
                     score=?, decision=?, salary_status=?,
                     reasons=?, gaps=?,
                     contract_duration_weeks=?, weekly_hours=?,
@@ -1157,6 +1160,8 @@ def save_job(job):
                     merged.get('salary', ''),
                     merged.get('employment_type', ''),
                     merged.get('posted_date', ''),
+                    merged.get('posted_at', ''),
+                    job.get('_discovered_at') or None,
                     merged.get('location', ''),
                     merged.get('work_location', ''),
                     updated_ev.score,
@@ -1177,11 +1182,11 @@ def save_job(job):
 
         insert_result = c.execute("""INSERT OR IGNORE INTO jobs
         (title,company,location,salary,employment_type,source,url,canonical_url,description,
-         score,decision,salary_status,reasons,gaps,posted_date,source_type,
+         score,decision,salary_status,reasons,gaps,posted_date,posted_at,discovered_at,source_type,
          relocation_status,relocation_evidence,visa_sponsorship_status,
          visa_evidence,work_location,contract_duration_weeks,weekly_hours,
          annualized_min,annualized_max,contract_total_min,contract_total_max)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
             job.get('title',''), job.get('company',''),
             job.get('location',''), job.get('salary',''),
             job.get('employment_type',''), source, url, normalized_url,
@@ -1189,6 +1194,8 @@ def save_job(job):
             ev.salary_status, json.dumps(ev.reasons),
             json.dumps(ev.missing_or_unclear),
             job.get('posted_date',''),
+            job.get('posted_at',''),
+            job.get('_discovered_at',''),
             job.get('source_type',''),
             job.get('relocation_status',''),
             job.get('relocation_evidence',''),
@@ -1326,7 +1333,7 @@ def index():
         lifecycle_counts['stale'] = sum(
             1 for row in stale_posting_rows
             if (
-                (age := posting_age_minutes(row['posted_date'])) is not None
+                (age := posting_age_minutes(row['posted_at'] or row['posted_date'])) is not None
                 and age > 45 * 1440
             )
         )
@@ -1628,7 +1635,7 @@ def index():
                 location_priority(job)
             )
         job['posting_age_minutes'] = posting_age_minutes(
-            job.get('posted_date')
+            job.get('posted_at') or job.get('posted_date')
         )
         if cached is not None:
             placement = cached[1]
