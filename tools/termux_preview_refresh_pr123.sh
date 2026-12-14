@@ -10,11 +10,11 @@ trap 'rm -f "$OUT"' EXIT
   set -euo pipefail
 
   REPO="$HOME/Midwest-HR-Job-Hunter/midwest_hr_job_hunter"
-  WORKTREE="$HOME/hrjh-preview-pr123-20261214"
-  CACHE="$HOME/.cache/hrjh-preview-pr123-20261214"
+  WORKTREE="$HOME/hrjh-preview-pr123b-20261214"
+  CACHE="$HOME/.cache/hrjh-preview-pr123b-20261214"
   SOURCE_DB="${HR_JOB_HUNTER_DB_PATH:-$REPO/jobs.db}"
   PREVIEW_DB="$WORKTREE/jobs.refresh.db"
-  PORT=5057
+  PORT=5058
 
   [ -d "$REPO/.git" ] || [ -f "$REPO/.git" ] || {
     echo "BLOCKED: expected HR Job Hunter repository not found at $REPO"
@@ -68,13 +68,13 @@ finally:
 PY
 
   echo
-  echo "=== START CORRECTED PREVIEW ON PORT 5057 ==="
+  echo "=== START CORRECTED PREVIEW ON PORT 5058 ==="
   LOG="$CACHE/flask.log"
   PIDFILE="$CACHE/app.pid"
   (
     cd "$WORKTREE"
     HR_JOB_HUNTER_DB_PATH="$PREVIEW_DB" \
-      python -c 'import app; app.init_db(); app.app.run(host="127.0.0.1", port=5057, debug=False)' \
+      python -c 'import app; app.init_db(); app.app.run(host="127.0.0.1", port=5058, debug=False)' \
       >"$LOG" 2>&1
   ) &
   APP_PID=$!
