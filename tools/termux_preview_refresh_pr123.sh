@@ -78,7 +78,7 @@ PY
       >"$LOG" 2>&1
   ) &
   APP_PID=$!
-  printf '%s\\n' "$APP_PID" > "$PIDFILE"
+  printf '%s\n' "$APP_PID" > "$PIDFILE"
 
   sleep 3
   if ! kill -0 "$APP_PID" 2>/dev/null; then
@@ -101,15 +101,15 @@ PY
 ) >"$OUT" 2>&1
 COMMAND_EXIT_CODE=$?
 
-printf '\\nCOMMAND_EXIT_CODE=%s\\n' "$COMMAND_EXIT_CODE" >>"$OUT"
+printf '\nCOMMAND_EXIT_CODE=%s\n' "$COMMAND_EXIT_CODE" >>"$OUT"
 if command -v termux-clipboard-set >/dev/null 2>&1; then
-  printf 'CLIPBOARD_STATUS=available\\n' >>"$OUT"
+  printf 'CLIPBOARD_STATUS=available\n' >>"$OUT"
   if ! termux-clipboard-set <"$OUT" >/dev/null 2>&1; then
     sed -i 's/CLIPBOARD_STATUS=available/CLIPBOARD_STATUS=failed/' "$OUT"
     termux-clipboard-set <"$OUT" >/dev/null 2>&1 || true
   fi
 else
-  printf 'CLIPBOARD_STATUS=unavailable (termux-clipboard-set not found)\\n' >>"$OUT"
+  printf 'CLIPBOARD_STATUS=unavailable (termux-clipboard-set not found)\n' >>"$OUT"
 fi
 
 cat "$OUT"
