@@ -853,6 +853,28 @@ def posting_age_minutes(value, now=None):
     return max(0, age)
 
 
+def is_fast_track_job(job):
+    """Strong, actionable posting discovered within the last 24 hours.
+
+    Requires a trustworthy publication timestamp and a secure employer link;
+    recent discovery alone never makes a job Fast Track.
+    """
+    age = job.get('posting_age_minutes')
+    if age is None or age > 24 * 60:
+        return False
+    if job.get('is_active') != 1 or job.get('queue') != 'actionable':
+        return False
+    if job.get('decision') not in {'strong_match', 'qualified'}:
+        return False
+    parsed = urlparse(str(job.get('url') or '').strip())
+    return (
+        parsed.scheme == 'https'
+        and bool(parsed.hostname)
+        and not parsed.username
+        and not parsed.password
+    )
+
+
 def posted_sort_value(value):
     age = posting_age_minutes(value)
     return date.min if age is None else date.today()
@@ -1692,10 +1714,18 @@ def index():
 
         jobs.append(job)
 
+    for job in jobs:
+        job['is_fast_track'] = is_fast_track_job(job)
+    fast_track_count = sum(1 for job in jobs if job['is_fast_track'])
+    fast_track_filter = request.args.get('fast_track') == '1'
+
     if selected_queue == 'saved':
         jobs = [job for job in jobs if job.get('is_saved') == 1]
     elif selected_queue and selected_queue != 'all':
         jobs = [job for job in jobs if job['queue'] == selected_queue]
+
+    if fast_track_filter:
+        jobs = [job for job in jobs if job['is_fast_track']]
 
     if not selected_queue and lifecycle_filter == 'stale':
         jobs = [
@@ -1881,6 +1911,8 @@ def index():
         queue_counts=queue_counts,
         queue_definitions=queue_definitions(),
         queue_labels=queue_labels(),
+        fast_track_filter=fast_track_filter,
+        fast_track_count=fast_track_count,
         saved_filter=saved_filter,
         saved_count=saved_count,
         sources=SOURCE_CATALOG,
