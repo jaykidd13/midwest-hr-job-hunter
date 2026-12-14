@@ -7,7 +7,7 @@ import uuid
 import zipfile
 import csv
 import re
-from flask import Flask, render_template, request, redirect, url_for, flash
+from flask import Flask, render_template, request, redirect, url_for, flash, g
 import sqlite3, csv, io, json
 from contextlib import contextmanager
 from pathlib import Path
@@ -21,12 +21,16 @@ from qualification import (
 )
 from sources import SOURCE_CATALOG, BLOCKED_DOMAINS, ROLE_SEARCHES
 from discovery import load_boards, scan_boards, is_relevant_job
+from dashboard_queues import (
+    ALL_QUEUE_KEYS, board_presence_label, calendar_age_days, classify_job,
+    queue_definitions, queue_labels, reconcile_queue_with_stage,
+)
 from expansion_intelligence import expansion_bp, init_expansion_schema
 from pypdf import PdfReader
 from docx import Document
 
 BASE = Path(__file__).resolve().parent
-DB = BASE / 'jobs.db'
+DB = Path(os.environ.get('HR_JOB_HUNTER_DB_PATH') or (BASE / 'jobs.db'))
 RESUME_STORAGE = BASE / 'private_resumes'
 app = Flask(__name__)
 app.register_blueprint(expansion_bp)
@@ -853,6 +857,38 @@ def posted_sort_value(value):
 
 
 
+def _dashboard_now():
+    # Single clock for dashboard classification; tests replace this hook.
+    return _posting_now()
+
+
+def dashboard_age_days(value, now):
+    # Whole calendar days since the posting date, or None when unverifiable.
+    posted = _parse_posting_datetime(value, now)
+    if posted is None:
+        return None
+    return calendar_age_days(posted, now)
+
+
+@app.url_defaults
+def preserve_dashboard_queue(endpoint, values):
+    # Carry the selected queue through queue navigation, but never let it
+    # override an explicit classic listing filter such as Inactive or Stale.
+    classic_filter_names = ('lifecycle', 'decision', 'application', 'saved')
+    classic_filter_requested = any(
+        values.get(name) or request.args.get(name)
+        for name in classic_filter_names
+    )
+    if (
+        endpoint == 'index'
+        and 'queue' not in values
+        and not classic_filter_requested
+    ):
+        queue = getattr(g, 'dashboard_queue', '')
+        if queue:
+            values['queue'] = queue
+
+
 def contract_estimates(job):
     """Return transparent contract estimates, or None when data is insufficient."""
     title = str(job.get('title', '') or '').lower()
@@ -1212,6 +1248,27 @@ def index():
     if lifecycle_filter not in {'active', 'missing', 'inactive', 'stale', 'all'}:
         lifecycle_filter = 'active'
 
+    # No explicit queue and no classic filter: show the actionable shortlist.
+    # Any classic filter keeps the previous listing behavior unchanged.
+    requested_queue = request.args.get('queue', '')
+    if requested_queue not in ALL_QUEUE_KEYS:
+        requested_queue = ''
+    classic_filters_requested = any(
+        request.args.get(name)
+        for name in ('lifecycle', 'decision', 'application', 'saved', 'q')
+    )
+    if requested_queue:
+        selected_queue = requested_queue
+    elif classic_filters_requested:
+        selected_queue = ''
+    else:
+        selected_queue = 'actionable'
+    selected_queue = reconcile_queue_with_stage(
+        selected_queue, application_filter
+    )
+    g.dashboard_queue = selected_queue
+    dashboard_now = _dashboard_now()
+
     try:
         page = max(1, int(request.args.get('page', 1)))
     except (TypeError, ValueError):
@@ -1239,6 +1296,9 @@ def index():
             ).fetchall()
         else:
             rows = c.execute('SELECT * FROM jobs').fetchall()
+        # Unfiltered record set captured before any in-memory filter rebinds
+        # rows; without a decision filter it also serves the queue counts.
+        full_rows = None if decision else rows
 
         lifecycle_counts = {
             'active': 0,
@@ -1271,7 +1331,10 @@ def index():
             )
         )
 
-        if lifecycle_filter == 'active':
+        if selected_queue:
+            # Queue views classify every record, listing state included.
+            pass
+        elif lifecycle_filter == 'active':
             rows = [r for r in rows if r['is_active'] == 1]
         elif lifecycle_filter == 'missing':
             rows = [
@@ -1301,6 +1364,17 @@ def index():
         saved_count = c.execute(
             'SELECT COUNT(*) FROM jobs WHERE is_saved=1'
         ).fetchone()[0]
+        if full_rows is not None:
+            classified_rows = full_rows
+        else:
+            # A decision filter narrows the display only. Queue counts stay
+            # global, so read just the columns classification needs.
+            classified_rows = c.execute(
+                'SELECT id, is_saved, application_status, is_active, '
+                'decision, salary_status, gaps, posted_date, location, '
+                'work_location, visa_sponsorship_status, visa_evidence, '
+                'relocation_status, relocation_evidence FROM jobs'
+            ).fetchall()
 
         application_counts = {
             r['application_status']: r['n']
@@ -1515,15 +1589,57 @@ def index():
     for group in follow_up_groups.values():
         group.sort(key=lambda job: job['follow_up_date'])
 
+    queue_counts = {key: 0 for key in ALL_QUEUE_KEYS}
+    # One classification and at most one location ranking per job and
+    # request, keyed by id and reused when the displayed cards are built.
+    placements = {}
+    location_memo = []
+
+    def memoized_location_label(item):
+        if not location_memo:
+            location_memo.append(location_priority(item))
+        return location_memo[0][1]
+
+    for record in classified_rows:
+        record_fields = dict(record)
+        location_memo.clear()
+        record_placement = classify_job(
+            record_fields, dashboard_now, dashboard_age_days,
+            memoized_location_label
+        )
+        placements[record_fields['id']] = (
+            location_memo[0] if location_memo else None, record_placement
+        )
+        queue_counts[record_placement['queue']] += 1
+        queue_counts['all'] += 1
+        if record_fields.get('is_saved') == 1:
+            queue_counts['saved'] += 1
+
     # Eligibility first, then exact posting age, qualification, and location.
     jobs = []
     for row in rows:
         job = dict(row)
         job['gaps_parsed'] = json.loads(job.get('gaps') or '[]')
-        job['location_rank'], job['location_label'] = location_priority(job)
+        cached = placements.get(job['id'])
+        if cached is not None and cached[0] is not None:
+            job['location_rank'], job['location_label'] = cached[0]
+        else:
+            job['location_rank'], job['location_label'] = (
+                location_priority(job)
+            )
         job['posting_age_minutes'] = posting_age_minutes(
             job.get('posted_date')
         )
+        if cached is not None:
+            placement = cached[1]
+        else:
+            placement = classify_job(
+                job, dashboard_now, dashboard_age_days,
+                lambda item: item['location_label']
+            )
+        job['queue'] = placement['queue']
+        job['queue_reason'] = placement['reason']
+        job['board_presence'] = board_presence_label(job)
 
         age = job['posting_age_minutes']
         job['posting_age_warning'] = ''
@@ -1569,7 +1685,12 @@ def index():
 
         jobs.append(job)
 
-    if lifecycle_filter == 'stale':
+    if selected_queue == 'saved':
+        jobs = [job for job in jobs if job.get('is_saved') == 1]
+    elif selected_queue and selected_queue != 'all':
+        jobs = [job for job in jobs if job['queue'] == selected_queue]
+
+    if not selected_queue and lifecycle_filter == 'stale':
         jobs = [
             job for job in jobs
             if job['posting_age_minutes'] is not None
@@ -1748,7 +1869,11 @@ def index():
         total_jobs=total_jobs,
         total_pages=total_pages,
         lifecycle_counts=lifecycle_counts,
-        selected_lifecycle=lifecycle_filter,
+        selected_lifecycle=None if selected_queue else lifecycle_filter,
+        selected_queue=selected_queue,
+        queue_counts=queue_counts,
+        queue_definitions=queue_definitions(),
+        queue_labels=queue_labels(),
         saved_filter=saved_filter,
         saved_count=saved_count,
         sources=SOURCE_CATALOG,

@@ -66,7 +66,7 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_dashboard_filters_are_progressively_disclosed_and_search_stays_primary(self):
-        response = self.client.get("/")
+        response = self.client.get("/?queue=all")
         self.assertEqual(response.status_code, 200)
         page = response.get_data(as_text=True)
         self.assertIn('<details class="dashboard-filter-panel">', page)
@@ -207,6 +207,75 @@ class DashboardWorkflowFilterTests(unittest.TestCase):
         self.assertIn('<option value="Applied" selected>', page)
         self.assertIn("Applied 2026-11-01", page)
         self.assertIn("Follow-up 2026-11-20", page)
+
+    def test_tracked_stage_pagination_preserves_queue_and_inactive_history(self):
+        with app_module.db() as connection:
+            connection.executemany(
+                """INSERT INTO jobs
+                   (title, company, location, score, decision, salary_status,
+                    application_status, is_active, posted_date)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                [
+                    (
+                        f"Inactive Applied Role {index:02d}",
+                        f"Former Employer {index:02d}", "Michigan",
+                        80, "strong_match", "ok", "Applied", 0,
+                        date.today().isoformat(),
+                    )
+                    for index in range(11)
+                ],
+            )
+
+        first = self.client.get(
+            "/?queue=tracked&application=Applied&page_size=10"
+        )
+        self.assertEqual(first.status_code, 200)
+        page = first.get_data(as_text=True)
+        match = re.search(r'<a href="([^"]*)">Next →</a>', page)
+        self.assertIsNotNone(match)
+        next_url = html.unescape(match.group(1))
+        self.assertIn("queue=tracked", next_url)
+        self.assertIn("application=Applied", next_url)
+
+        second = self.client.get(next_url)
+        self.assertEqual(second.status_code, 200)
+        second_page = second.get_data(as_text=True)
+        self.assertIn("Inactive Applied Role", second_page)
+        self.assertIn("In application pipeline", second_page)
+
+    def test_clear_search_preserves_tracked_queue_and_inactive_stage_history(self):
+        with app_module.db() as connection:
+            connection.execute(
+                """INSERT INTO jobs
+                   (title, company, location, score, decision, salary_status,
+                    application_status, is_active, posted_date)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    "Inactive Tracked Clear Search Role",
+                    "Former Employer Clear Search", "Michigan",
+                    80, "strong_match", "ok", "Applied", 0,
+                    date.today().isoformat(),
+                ),
+            )
+
+        response = self.client.get(
+            "/?queue=tracked&application=Applied&q=NoMatchingSearchTerm"
+        )
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        match = re.search(r'<a href="([^"]*)">Clear search</a>', page)
+        self.assertIsNotNone(match)
+        clear_url = html.unescape(match.group(1))
+        self.assertIn("queue=tracked", clear_url)
+        self.assertIn("application=Applied", clear_url)
+        self.assertNotIn("q=", clear_url)
+
+        cleared = self.client.get(clear_url)
+        self.assertEqual(cleared.status_code, 200)
+        self.assertIn(
+            "Inactive Tracked Clear Search Role",
+            cleared.get_data(as_text=True),
+        )
 
     def test_filter_links_preserve_active_search_and_pagination_settings(self):
         response = self.client.get(

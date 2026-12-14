@@ -7,6 +7,8 @@ import subprocess
 import sys
 import time
 import socket
+import tempfile
+from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -44,28 +46,47 @@ def wait_for_server(process, timeout=30):
 def main():
     environment = os.environ.copy()
     environment["FLASK_SECRET_KEY"] = "browser-test-only-secret-key"
-    server = subprocess.Popen(
-        [sys.executable, str(ROOT / "app.py")],
-        cwd=ROOT,
-        env=environment,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.STDOUT,
+    temporary_database = tempfile.TemporaryDirectory(
+        prefix="hrjh-browser-smoke-"
     )
-
+    database_path = Path(temporary_database.name) / "jobs.db"
+    environment["HR_JOB_HUNTER_DB_PATH"] = str(database_path)
+    server = None
     failures = []
     try:
+        server = subprocess.Popen(
+            [sys.executable, str(ROOT / "app.py")],
+            cwd=ROOT,
+            env=environment,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.STDOUT,
+        )
         wait_for_server(server)
-        with sqlite3.connect(ROOT / "jobs.db") as connection:
+        with closing(sqlite3.connect(database_path)) as connection, connection:
             cursor = connection.execute(
                 """INSERT INTO jobs
-                   (title, company, location, score, decision, salary_status)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
+                   (title, company, location, score, decision, salary_status,
+                    posted_date, url)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     "Browser Timeline Test Role", "Browser Test Employer",
-                    "Michigan", 85, "strong_match", "pass"
+                    "Michigan", 85, "strong_match", "pass",
+                    date.today().isoformat(),
+                    "https://careers.example.com/jobs/browser-timeline-test"
                 )
             )
             timeline_job_id = cursor.lastrowid
+            connection.execute(
+                """INSERT INTO jobs
+                   (title, company, location, score, decision, salary_status,
+                    posted_date, url)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    "Browser Unsafe URL Test Role", "Browser Unsafe Test Employer",
+                    "Michigan", 80, "strong_match", "pass",
+                    date.today().isoformat(), "javascript:alert(1)"
+                )
+            )
             cursor = connection.execute(
                 """INSERT INTO application_events
                    (job_id, event_type, title, notes, event_date,
@@ -162,6 +183,57 @@ def main():
                             )
 
                         if path == "/":
+                            # The original employer posting must be a visible,
+                            # safe, direct action on a job card, not buried in
+                            # the expandable secondary-details section.
+                            page.goto(
+                                BASE_URL + "/?queue=all",
+                                wait_until="networkidle",
+                                timeout=30000,
+                            )
+                            card = page.locator(
+                                f'article[data-job-id="{timeline_job_id}"]'
+                            )
+                            posting_link = card.get_by_role(
+                                "link", name="Open original posting"
+                            )
+                            if posting_link.count() != 1 or not posting_link.is_visible():
+                                failures.append(
+                                    f"{viewport['name']} dashboard: missing visible original-posting action"
+                                )
+                            elif (
+                                posting_link.get_attribute("href")
+                                != "https://careers.example.com/jobs/browser-timeline-test"
+                                or posting_link.get_attribute("target") != "_blank"
+                                or "noopener" not in (posting_link.get_attribute("rel") or "")
+                            ):
+                                failures.append(
+                                    f"{viewport['name']} dashboard: original-posting action has incorrect destination or window safety attributes"
+                                )
+                            unsafe_card = page.locator(
+                                'article').filter(has_text="Browser Unsafe URL Test Role"
+                            )
+                            if unsafe_card.count() != 1 or unsafe_card.locator(
+                                ".job-open-posting"
+                            ).count() != 0:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: unsafe javascript URL was rendered as a posting action"
+                                )
+                            if viewport["name"] == "mobile" and posting_link.count() == 1:
+                                card_box = card.bounding_box()
+                                link_box = posting_link.bounding_box()
+                                if (
+                                    card_box is None or link_box is None
+                                    or link_box["width"] < card_box["width"] - 40
+                                ):
+                                    failures.append(
+                                        f"{viewport['name']} dashboard: primary posting action is not full-width on its own row"
+                                    )
+                            page.goto(
+                                BASE_URL + "/",
+                                wait_until="networkidle",
+                                timeout=30000,
+                            )
                             shell = page.locator("main.dashboard-shell")
                             header = page.locator("header.dashboard-header")
                             tabs = page.locator(".dashboard-quick-nav [data-tab-link]")
@@ -683,12 +755,14 @@ def main():
             finally:
                 browser.close()
     finally:
-        server.terminate()
-        try:
-            server.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            server.kill()
-            server.wait(timeout=5)
+        if server is not None:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait(timeout=5)
+        temporary_database.cleanup()
 
     if failures:
         print("Browser smoke checks failed:")

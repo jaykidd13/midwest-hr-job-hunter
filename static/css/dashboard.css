@@ -776,3 +776,25 @@ body#top { max-width:none; margin:0; padding:0; }
 @media(max-width:760px) {
   .dashboard-quick-nav { top: 96px; }
 }
+
+
+/* Make the employer's original application page a first-class job-card action. */
+.job-card-primary-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.job-open-posting {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  min-height:42px; padding:9px 14px; border-radius:8px;
+  background:var(--primary, #1f4e79); color:#fff; font-weight:700;
+  text-decoration:none;
+}
+.job-open-posting:hover { filter:brightness(.94); text-decoration:underline; }
+.job-card-primary-actions .job-save-form { margin:0; }
+@media(max-width:650px) {
+  /* Put the primary actions on their own row instead of squeezing them beside details. */
+  .job-card-footer { flex-direction:column; align-items:stretch; }
+  .job-card-details, .job-card-primary-actions { width:100%; }
+  .job-card-primary-actions { flex-direction:column; align-items:stretch; }
+  .job-card-primary-actions, .job-open-posting,
+  .job-card-primary-actions .job-save-form,
+  .job-card-primary-actions .job-save-form button { width:100%; box-sizing:border-box; }
+  .job-open-posting { min-height:46px; }
+}
