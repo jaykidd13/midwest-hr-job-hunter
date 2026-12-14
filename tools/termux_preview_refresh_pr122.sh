@@ -88,6 +88,9 @@ PY
   fi
   curl -fsS "http://127.0.0.1:$PORT/" >/dev/null
 
+  echo "=== FLASK STARTUP LOG ==="
+  cat "$LOG"
+  echo
   echo "PREVIEW_STATUS=RUNNING"
   echo "PREVIEW_URL=http://127.0.0.1:$PORT/"
   echo "PREVIEW_DB=$PREVIEW_DB"
