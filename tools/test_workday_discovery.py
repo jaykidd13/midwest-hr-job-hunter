@@ -276,5 +276,38 @@ class WorkdayDiscoveryTests(unittest.TestCase):
         self.assertIn("unknown encoding", result["board_results"][0]["error"])
 
 
+    def test_fetch_json_uses_optional_opener_without_changing_default(self):
+        class FakeInfo:
+            def get(self, key, default=None):
+                return default
+            def get_content_charset(self, default="utf-8"):
+                return default
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def info(self):
+                return FakeInfo()
+            def read(self, limit=-1):
+                return b'{"ok": true}'
+
+        class FakeOpener:
+            def __init__(self):
+                self.calls = []
+            def open(self, request, timeout):
+                self.calls.append((request, timeout))
+                return FakeResponse()
+
+        opener = FakeOpener()
+        with patch("discovery.urlopen") as default_urlopen:
+            result = discovery.fetch_json("https://example.com/feed.json", opener=opener)
+        self.assertEqual(result, {"ok": True})
+        self.assertEqual(len(opener.calls), 1)
+        self.assertEqual(opener.calls[0][1], discovery.TIMEOUT_SECONDS)
+        default_urlopen.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
