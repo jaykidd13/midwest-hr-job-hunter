@@ -85,8 +85,9 @@ PY
 
   echo
   echo "=== START MOBILE PREVIEW ON PORT 5059 ==="
-  LOG="$CACHE/flask-$.log"
-  PIDFILE="$CACHE/app-$.pid"
+  RUN_ID="$(date +%Y%m%d-%H%M%S)-$"
+  LOG="$CACHE/flask-${RUN_ID}.log"
+  PIDFILE="$CACHE/app-${RUN_ID}.pid"
   (
     cd "$WORKTREE"
     HR_JOB_HUNTER_DB_PATH="$PREVIEW_DB" \
