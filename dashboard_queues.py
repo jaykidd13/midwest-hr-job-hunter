@@ -86,9 +86,14 @@ def reconcile_queue_with_stage(queue, application_filter):
 
 
 def calendar_age_days(posted_datetime, now):
-    """Whole calendar days between the posting date and today."""
+    """Whole calendar days between the posting date and today.
+
+    A posting dated in the future is unverifiable rather than zero days old.
+    A future time on today's calendar date still has age zero.
+    """
     posted_day = posted_datetime.astimezone(now.tzinfo).date()
-    return max(0, (now.date() - posted_day).days)
+    age_days = (now.date() - posted_day).days
+    return age_days if age_days >= 0 else None
 
 
 def _gaps(job):
