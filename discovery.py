@@ -411,10 +411,12 @@ def fetch_workable(board):
         if isinstance(department, dict):
             department = department.get("name") or department.get("label") or ""
         employment_type = str(item.get("employment_type") or "").strip()
+        description = clean_html(item.get("description", ""))
         if department:
-            employment_type = (
-                (employment_type + " · " + str(department).strip()).strip(" ·")
-            )
+            department_label = str(department).strip()
+            description = (
+                "Department: " + department_label + "\\n\\n" + description
+            ).strip()
 
         published_on = item.get("published_on")
         jobs.append({
@@ -426,7 +428,7 @@ def fetch_workable(board):
             "source": "Workable: " + board["company"],
             "source_type": "Direct employer API",
             "url": job_url,
-            "description": clean_html(item.get("description", "")),
+            "description": description,
             "posted_date": normalize_date(published_on),
             "posted_at": normalize_timestamp(published_on),
         })
