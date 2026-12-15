@@ -197,6 +197,17 @@ class WorkdayDiscoveryTests(unittest.TestCase):
         self.assertEqual(jobs[0]["location"], "Lansing, MI")
         self.assertNotIn("_workday_external_path", jobs[0])
 
+    def test_detail_priority_prefers_michigan_then_us_remote_then_other_locations(self):
+        priority = discovery._workday_detail_priority
+        self.assertLess(priority("HR Generalist", "Lansing, MI"),
+                        priority("HR Generalist", "Remote - United States"))
+        self.assertLess(priority("HR Generalist", "Remote - United States"),
+                        priority("HR Generalist", "Chicago, IL"))
+        self.assertLess(priority("HR Generalist", "Chicago, IL"),
+                        priority("HR Generalist", "Sydney, Australia"))
+        self.assertLess(priority("HR Generalist", "Sydney, Australia"),
+                        priority("HR Generalist", ""))
+
     def test_rejects_host_tenant_mismatch(self):
         invalid = dict(self.board, host="other.wd5.myworkdayjobs.com")
         with self.assertRaisesRegex(ValueError, "does not match"):

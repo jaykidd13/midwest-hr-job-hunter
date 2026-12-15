@@ -1008,7 +1008,7 @@ def fetch_workday(board):
         job for job in jobs
         if job.get("_workday_external_path") and is_relevant_job(job)
     ]
-    detail_candidates.sort(key=lambda job: _workday_detail_priority(job.get("title", "")))
+    detail_candidates.sort(key=lambda job: _workday_detail_priority(\n        job.get("title", ""), job.get("location", "")\n    ))
 
     for job in jobs:
         job.pop("_workday_external_path", None)
@@ -1042,8 +1042,31 @@ def fetch_workday(board):
     return jobs
 
 
-def _workday_detail_priority(title):
-    """Prefer specific employee and HR roles when the detail-request budget is tight."""
+def _workday_detail_priority(title, location=""):
+    """Prioritize Michigan and US-remote HR listings before global results.
+
+    Geography is used only to allocate the bounded detail-request budget. It
+    does not discard international listings or assert work authorization.
+    """
+    place = str(location or "").strip().lower()
+    if re.search(r"\bmichigan\b|,\s*mi\b", place):
+        geography = 0
+    elif (
+        "united states" in place
+        or "u.s." in place
+        or (re.search(r"\busa\b|\bus remote\b|remote - any state", place)
+            and "remote" in place)
+    ):
+        geography = 1
+    elif re.search(r",\s*(?:al|ak|az|ar|ca|co|ct|de|fl|ga|hi|id|il|in|ia|ks|ky|la|me|md|ma|mn|ms|mo|mt|ne|nv|nh|nj|nm|ny|nc|nd|oh|ok|or|pa|ri|sc|sd|tn|tx|ut|vt|va|wa|wv|wi|wy)\b", place):
+        geography = 2
+    elif "remote" in place:
+        geography = 3
+    elif place:
+        geography = 5
+    else:
+        geography = 4
+
     value = str(title or "").lower()
     priorities = (
         (0, ("employee relations", "labor relations", "labour relations")),
@@ -1052,10 +1075,12 @@ def _workday_detail_priority(title):
         (3, ("payroll", "benefits", "compensation", "hris")),
     )
     padded = " " + value + " "
-    for priority, terms in priorities:
-        if any(term in padded for term in terms):
-            return priority
-    return 4
+    role = next(
+        (priority for priority, terms in priorities
+         if any(term in padded for term in terms)),
+        4,
+    )
+    return geography, role
 
 
 def verify_board_feed(board):
