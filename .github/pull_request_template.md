@@ -23,3 +23,12 @@
 
 ## Reviewer notes
 <!-- Risks, limitations, screenshots, or follow-up work -->
+
+
+## Agent contribution evidence
+- [ ] Linked issue or explicitly authorized task.
+- [ ] Exact test commands and results are recorded; unrun tests are identified.
+- [ ] Independent reviewer inspected the diff; author did not approve their own PR.
+- [ ] Data migration, security, dependency, and regression risks are described.
+- [ ] No automatic merge, release, deployment, or production mutation is included.
+- [ ] Remaining manual verification is listed.

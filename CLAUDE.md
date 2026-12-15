@@ -38,3 +38,8 @@ Separate verified facts, assumptions, and recommendations. Prefer the smallest d
 ## Product priorities
 
 Follow PROJECT_OBJECTIVES.md for qualification rules, geography, expansion intelligence, HR resources, relocation evidence, employer discovery, and user experience. If documentation conflicts, identify the conflict rather than silently choosing an outdated rule.
+
+
+## Shared AI contributor contract
+
+Also read and follow [AGENTS.md](AGENTS.md). It defines the shared multi-agent workflow, security boundaries, PR requirements, and independent-review expectations. If these instructions conflict, stop and report the conflict.
