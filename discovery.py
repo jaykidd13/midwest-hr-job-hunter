@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 from urllib.parse import urlparse
 from urllib.error import URLError, HTTPError
+from http.client import IncompleteRead
 
 BASE = Path(__file__).resolve().parent
 CONFIG = BASE / "job_boards.json"
@@ -165,7 +166,7 @@ def fetch_json(url, payload=None):
             exc.close()
             time.sleep(min(delay, 15.0))
 
-        except (URLError, TimeoutError, ConnectionError, OSError):
+        except (IncompleteRead, URLError, TimeoutError, ConnectionError, OSError):
             if attempt == max_attempts - 1:
                 raise
             time.sleep(min(0.75 * (2 ** attempt), 8.0))
@@ -1280,7 +1281,7 @@ def scan_boards():
                 "error": ""
             })
 
-        except (HTTPError, URLError, TimeoutError, ValueError,
+        except (HTTPError, IncompleteRead, URLError, TimeoutError, ValueError,
                 KeyError, OSError, json.JSONDecodeError) as exc:
             error = str(exc)[:200]
             result["errors"].append(name + ": " + error)
