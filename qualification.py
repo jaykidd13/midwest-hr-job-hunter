@@ -483,7 +483,7 @@ def evaluate_job(job):
              'hris senior analyst', 'hris manager', 'hr systems specialist',
              'hr systems analyst', 'human resources information systems',
              'hr technology specialist', 'hr technology manager'),
-            20, 'HRIS and HR technology role'
+            22, 'HRIS and HR technology role'
         ),
         (
             ('hr specialist', 'human resources specialist'),
