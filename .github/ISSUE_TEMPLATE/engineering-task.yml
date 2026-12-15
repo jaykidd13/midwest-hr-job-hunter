@@ -1,0 +1,56 @@
+name: Engineering task (human or AI agent)
+description: A scoped, testable task suitable for implementation and independent review.
+title: "[Task] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Keep this task focused. Do not include credentials, tokens, private user data, or sensitive production records.
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective and user impact
+      description: What outcome is needed, and why does it matter?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: List observable conditions that determine completion.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What should change? Identify relevant files, interfaces, or workflows if known.
+    validations:
+      required: true
+  - type: textarea
+    id: exclusions
+    attributes:
+      label: Out of scope and constraints
+      description: What must not change? Include data, compatibility, privacy, and dependency constraints.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Tests and verification
+      description: Required test commands, fixtures, and manual checks.
+    validations:
+      required: true
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Risk level
+      options:
+        - Low (isolated documentation or test-only change)
+        - Medium (application behavior or dependency change)
+        - High (security, credentials, migrations, production data, deployment)
+    validations:
+      required: true
