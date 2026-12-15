@@ -25,7 +25,12 @@ class MichiganWorkdayCatalogTests(unittest.TestCase):
                 self.assertEqual(board["host"], host)
                 self.assertEqual(board["site"], site)
                 self.assertEqual(board["search_text"], "human resources")
-                self.assertEqual(board["search_terms"], [\n                    "human resources Michigan", "employee relations Michigan",\n                    "talent acquisition Michigan", "recruiter Michigan",\n                    "human resources United States remote",\n                    "human resources United States",\n                ])
+                self.assertEqual(board["search_terms"], [
+                    "human resources Michigan", "employee relations Michigan",
+                    "talent acquisition Michigan", "recruiter Michigan",
+                    "human resources United States remote",
+                    "human resources United States",
+                ])
                 self.assertEqual(discovery._workday_config(board), (host, tenant, site, "en-US"))
 
 if __name__ == "__main__":
