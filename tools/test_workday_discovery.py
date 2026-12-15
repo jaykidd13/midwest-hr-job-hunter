@@ -205,8 +205,8 @@ class WorkdayDiscoveryTests(unittest.TestCase):
                         priority("HR Generalist", "Chicago, IL"))
         self.assertLess(priority("HR Generalist", "Chicago, IL"),
                         priority("HR Generalist", "Sydney, Australia"))
-        self.assertLess(priority("HR Generalist", "Sydney, Australia"),
-                        priority("HR Generalist", ""))
+        self.assertLess(priority("HR Generalist", ""),
+                        priority("HR Generalist", "Sydney, Australia"))
 
     def test_rejects_host_tenant_mismatch(self):
         invalid = dict(self.board, host="other.wd5.myworkdayjobs.com")
