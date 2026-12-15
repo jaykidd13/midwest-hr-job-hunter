@@ -14,7 +14,23 @@ trap 'rm -f "$OUT"' EXIT
   CACHE="$HOME/.cache/hrjh-mobile-preview-pr125-20261214"
   SOURCE_DB="${HR_JOB_HUNTER_DB_PATH:-$REPO/jobs.db}"
   PREVIEW_DB="$WORKTREE/jobs.refresh.db"
-  PORT=5059
+  # Find an unused loopback TCP port without touching any existing service.
+  PORT="$(python - <<'PY'
+import socket
+for port in range(5059, 5160):
+    sock = socket.socket()
+    try:
+        sock.bind(("127.0.0.1", port))
+    except OSError:
+        continue
+    else:
+        print(port)
+        sock.close()
+        break
+else:
+    raise SystemExit("BLOCKED: no free preview port in 5059-5159.")
+PY
+)"
   RUN_ID="$(date +%Y%m%d-%H%M%S)-$$"
   LOG="$CACHE/flask-pr129-$RUN_ID.log"
   PIDFILE="$CACHE/app-pr129-$RUN_ID.pid"
@@ -29,11 +45,6 @@ trap 'rm -f "$OUT"' EXIT
     echo "BLOCKED: local jobs.db not found at $SOURCE_DB"
     exit 2
   }
-  if curl -fsS "http://127.0.0.1:$PORT/" >/dev/null 2>&1; then
-    echo "BLOCKED: port $PORT already has an HTTP service; preserving it."
-    exit 2
-  fi
-
   mkdir -p "$CACHE"
   echo "=== FETCH PR #129 ==="
   git -C "$REPO" fetch origin pull/129/head:refs/remotes/origin/pr-129
@@ -130,8 +141,8 @@ PY
   echo "=== START PR #129 PREVIEW ON PORT $PORT ==="
   (
     cd "$WORKTREE"
-    HR_JOB_HUNTER_DB_PATH="$PREVIEW_DB" \
-      python -c 'import app; app.init_db(); app.app.run(host="127.0.0.1", port=5059, debug=False)' \
+    HR_JOB_HUNTER_DB_PATH="$PREVIEW_DB" HR_JOB_HUNTER_PREVIEW_PORT="$PORT" \
+      python -c 'import os, app; app.init_db(); app.app.run(host="127.0.0.1", port=int(os.environ["HR_JOB_HUNTER_PREVIEW_PORT"]), debug=False)' \
       >"$LOG" 2>&1
   ) &
   APP_PID=$!
