@@ -47,6 +47,9 @@ jobs:
       - name: Validate corrected PR 123 preview launcher
         run: bash -n tools/termux_preview_refresh_pr123.sh
 
+      - name: Validate one-command PR 129 live-scan launcher
+        run: bash -n tools/termux_preview_scan_pr129.sh
+
       - name: Run test suite
         run: python -m unittest discover -s tools -p 'test_*.py' -v
 

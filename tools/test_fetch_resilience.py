@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from email.message import Message
+from http.client import IncompleteRead
 from urllib.error import HTTPError, URLError
 from unittest.mock import patch
 
@@ -54,6 +55,32 @@ class FetchResilienceTests(unittest.TestCase):
             with self.assertRaises(HTTPError):
                 discovery.fetch_json("https://example.com")
             self.assertEqual(fetch.call_count, 1)
+
+    def test_retries_truncated_chunked_response(self):
+        response = FakeResponse()
+        response.read = lambda limit=-1: (_ for _ in ()).throw(
+            IncompleteRead(b"", None)
+        )
+        with patch(
+            "discovery.urlopen",
+            side_effect=[response, FakeResponse()],
+        ) as fetch:
+            with patch("time.sleep"):
+                self.assertEqual(
+                    discovery.fetch_json("https://example.com"), {"ok": True}
+                )
+            self.assertEqual(fetch.call_count, 2)
+
+    def test_truncated_response_is_reported_after_retry_exhaustion(self):
+        response = FakeResponse()
+        response.read = lambda limit=-1: (_ for _ in ()).throw(
+            IncompleteRead(b"", None)
+        )
+        with patch("discovery.urlopen", return_value=response) as fetch:
+            with patch("time.sleep"):
+                with self.assertRaises(IncompleteRead):
+                    discovery.fetch_json("https://example.com")
+            self.assertEqual(fetch.call_count, 3)
 
     def test_retries_temporary_network_error(self):
         with patch(

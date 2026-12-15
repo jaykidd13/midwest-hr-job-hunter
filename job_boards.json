@@ -136,5 +136,69 @@
     "platform": "greenhouse",
     "token": "ajboggs",
     "active": true
+  },
+  {
+    "company": "BorgWarner",
+    "platform": "workday",
+    "token": "borgwarner",
+    "tenant": "borgwarner",
+    "host": "borgwarner.wd5.myworkdayjobs.com",
+    "data_center": "wd5",
+    "site": "BorgWarner_Careers",
+    "locale": "en-US",
+    "active": true,
+    "search_text": "human resources",
+    "search_terms": [
+      "employee relations",
+      "talent acquisition"
+    ]
+  },
+  {
+    "company": "Stryker",
+    "platform": "workday",
+    "token": "stryker",
+    "tenant": "stryker",
+    "host": "stryker.wd1.myworkdayjobs.com",
+    "data_center": "wd1",
+    "site": "StrykerCareers",
+    "locale": "en-US",
+    "active": true,
+    "search_text": "human resources",
+    "search_terms": [
+      "employee relations",
+      "talent acquisition"
+    ]
+  },
+  {
+    "company": "Stellantis",
+    "platform": "workday",
+    "token": "stellantis",
+    "tenant": "stellantis",
+    "host": "stellantis.wd3.myworkdayjobs.com",
+    "data_center": "wd3",
+    "site": "External_Career_Site_ID01",
+    "locale": "en-US",
+    "active": true,
+    "search_text": "human resources",
+    "search_terms": [
+      "employee relations",
+      "talent acquisition"
+    ]
+  },
+  {
+    "company": "Stoneridge",
+    "platform": "workday",
+    "token": "stoneridge",
+    "tenant": "stoneridge",
+    "host": "stoneridge.wd5.myworkdayjobs.com",
+    "data_center": "wd5",
+    "site": "Careers",
+    "locale": "en-US",
+    "active": true,
+    "search_text": "human resources",
+    "search_terms": [
+      "employee relations",
+      "talent acquisition"
+    ]
   }
 ]
