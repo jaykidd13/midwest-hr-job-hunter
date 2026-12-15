@@ -42,3 +42,17 @@ Potential gaps to investigate include ADP, isolved Hire, iCIMS, BambooHR, JazzHR
 ## Decision
 
 First ship the coverage report and use it to select one missing connector based on the actual Michigan employer target list. The likely next candidate should be chosen from employer ATS evidence, not popularity alone.
+
+
+## Reuse applied: Michigan Workday employer boards
+
+The MIT-licensed [Job Hunter Toolkit](https://github.com/job-hunter-toolkit/job-hunter-toolkit) maintains a broad, fixture-tested public ATS connector registry. Its Workday registry at commit `06626f6f285ee2404676ea3aa39320a4b1bbdc4e` identifies these Michigan-relevant employer board URLs:
+
+- BorgWarner — `borgwarner.wd5.myworkdayjobs.com/BorgWarner_Careers`
+- Stryker — `stryker.wd1.myworkdayjobs.com/StrykerCareers`
+- Stellantis — `stellantis.wd3.myworkdayjobs.com/External_Career_Site_ID01`
+- Stoneridge — `stoneridge.wd5.myworkdayjobs.com/Careers`
+
+These public board identifiers are reused as configuration, not copied connector code. The existing local Workday adapter remains the runtime implementation. The entries are enabled so the next bounded scan can verify them through the public CXS endpoint. Their current availability and listing counts are **not yet live-verified**; a failed or empty response must be reported as such, not represented as successful discovery.
+
+The upstream project is MIT-licensed; see its [LICENSE](https://github.com/job-hunter-toolkit/job-hunter-toolkit/blob/06626f6f285ee2404676ea3aa39320a4b1bbdc4e/LICENSE).
