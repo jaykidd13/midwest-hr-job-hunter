@@ -478,6 +478,14 @@ def evaluate_job(job):
             15, 'HR coordination role'
         ),
         (
+            ('hris specialist', 'senior hris specialist',
+             'hris senior specialist', 'hris analyst', 'senior hris analyst',
+             'hris senior analyst', 'hris manager', 'hr systems specialist',
+             'hr systems analyst', 'human resources information systems',
+             'hr technology specialist', 'hr technology manager'),
+            20, 'HRIS and HR technology role'
+        ),
+        (
             ('hr specialist', 'human resources specialist'),
             15, 'HR specialist role'
         ),
@@ -747,7 +755,7 @@ def evaluate_job(job):
             'hr technology', 'system implementation',
             'data integrity', 'hr reporting'
         ),
-        7, 'HRIS and recruiting systems', reasons
+        16, 'HRIS and recruiting systems', reasons
     )
 
     # Compensation, reporting and workforce analysis.
