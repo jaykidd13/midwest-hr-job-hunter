@@ -1008,7 +1008,9 @@ def fetch_workday(board):
         job for job in jobs
         if job.get("_workday_external_path") and is_relevant_job(job)
     ]
-    detail_candidates.sort(key=lambda job: _workday_detail_priority(\n        job.get("title", ""), job.get("location", "")\n    ))
+    detail_candidates.sort(key=lambda job: _workday_detail_priority(
+        job.get("title", ""), job.get("location", "")
+    ))
 
     for job in jobs:
         job.pop("_workday_external_path", None)
@@ -1045,8 +1047,8 @@ def fetch_workday(board):
 def _workday_detail_priority(title, location=""):
     """Prioritize Michigan and US-remote HR listings before global results.
 
-    Geography is used only to allocate the bounded detail-request budget. It
-    does not discard international listings or assert work authorization.
+    Geography allocates the bounded detail-request budget only. It does not
+    discard international listings or assert work authorization.
     """
     place = str(location or "").strip().lower()
     if re.search(r"\bmichigan\b|,\s*mi\b", place):
@@ -1054,8 +1056,7 @@ def _workday_detail_priority(title, location=""):
     elif (
         "united states" in place
         or "u.s." in place
-        or (re.search(r"\busa\b|\bus remote\b|remote - any state", place)
-            and "remote" in place)
+        or ("remote" in place and re.search(r"\busa\b|\bus remote\b|remote - any state", place))
     ):
         geography = 1
     elif re.search(r",\s*(?:al|ak|az|ar|ca|co|ct|de|fl|ga|hi|id|il|in|ia|ks|ky|la|me|md|ma|mn|ms|mo|mt|ne|nv|nh|nj|nm|ny|nc|nd|oh|ok|or|pa|ri|sc|sd|tn|tx|ut|vt|va|wa|wv|wi|wy)\b", place):
@@ -1081,7 +1082,6 @@ def _workday_detail_priority(title, location=""):
         4,
     )
     return geography, role
-
 
 def verify_board_feed(board):
     """
