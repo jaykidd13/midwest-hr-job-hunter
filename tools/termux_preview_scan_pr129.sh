@@ -14,10 +14,11 @@ trap 'rm -f "$OUT"' EXIT
   CACHE="$HOME/.cache/hrjh-mobile-preview-pr125-20261214"
   SOURCE_DB="${HR_JOB_HUNTER_DB_PATH:-$REPO/jobs.db}"
   PREVIEW_DB="$WORKTREE/jobs.refresh.db"
-  # Find an unused loopback TCP port without touching any existing service.
+  # Find an unused loopback TCP port in a browser-safe range.
+  # Chrome blocks several otherwise-valid ports (including 5061).
   PORT="$(python - <<'PY'
 import socket
-for port in range(5059, 5160):
+for port in range(8000, 8100):
     sock = socket.socket()
     try:
         sock.bind(("127.0.0.1", port))
@@ -28,7 +29,7 @@ for port in range(5059, 5160):
         sock.close()
         break
 else:
-    raise SystemExit("BLOCKED: no free preview port in 5059-5159.")
+    raise SystemExit("BLOCKED: no free browser-safe preview port in 8000-8099.")
 PY
 )"
   RUN_ID="$(date +%Y%m%d-%H%M%S)-$$"
