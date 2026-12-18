@@ -423,6 +423,8 @@ def evaluate_job(job):
          'Finance analysis is outside the target HR job families.'),
         (r'\b(?:staff|senior )?accountant\b',
          'Accounting is outside the target HR job families.'),
+        (r'\bit systems specialist\b',
+         'General IT systems administration is outside the target HR job families.'),
         (r'\bwarehouse (?:manager|supervisor|coordinator|lead)\b',
          'Warehouse operations is outside the target HR job families.'),
     )
