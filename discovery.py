@@ -3,12 +3,16 @@
 import json
 import re
 import html
+import time
+import uuid
 from pathlib import Path
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 from urllib.parse import urlparse
 from urllib.error import URLError, HTTPError
 from http.client import IncompleteRead
+
+from scan_accounting import classify_error, determine_scan_state, sanitize_error_detail
 
 BASE = Path(__file__).resolve().parent
 CONFIG = BASE / "job_boards.json"
@@ -31,17 +35,33 @@ WORKDAY_SEARCH_TERMS = (
 MAX_WORKDAY_DETAIL_REQUESTS = 30
 
 
-def load_boards():
+def _load_configured_boards():
     with CONFIG.open("r", encoding="utf-8") as f:
         boards = json.load(f)
 
     if not isinstance(boards, list):
         raise ValueError("job_boards.json must contain a list.")
 
+    return [b for b in boards if isinstance(b, dict)]
+
+
+def _load_active_boards():
     return [
-        b for b in boards
-        if isinstance(b, dict) and b.get("active", True)
+        b for b in _load_configured_boards() if b.get("active", True)
+    ]
+
+
+def load_boards(include_inactive=False):
+    configured = _load_configured_boards()
+    active = [
+        b for b in configured if b.get("active", True)
     ][:MAX_BOARDS_PER_SCAN]
+    if not include_inactive:
+        return active
+    skipped = [
+        b for b in configured if not b.get("active", True)
+    ]
+    return active + skipped
 
 
 def clean_html(value):
@@ -1267,10 +1287,59 @@ def fetch_board(board):
     )
 
 
-def scan_boards():
-    boards = load_boards()
+def _scan_now():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def scan_boards(boards=None):
+    """Scan configured boards and return scan-level and per-board accounting."""
+    if boards is None:
+        boards = load_boards(include_inactive=True)
+    else:
+        boards = list(boards or [])
+
+    scan_id = "scan-" + uuid.uuid4().hex
+    started_at = _scan_now()
+    scan_started_monotonic = time.monotonic()
+
+    configured_boards = []
+    board_index_by_key = {}
+    for board in boards:
+        if not isinstance(board, dict):
+            continue
+        key = (
+            str(board.get("platform", "")).strip().lower(),
+            str(board.get("token", "")).strip(),
+        )
+        if key in board_index_by_key:
+            existing_index = board_index_by_key[key]
+            existing = configured_boards[existing_index]
+            if not existing.get("active", True) and board.get("active", True):
+                configured_boards[existing_index] = board
+            continue
+        board_index_by_key[key] = len(configured_boards)
+        configured_boards.append(board)
+
+    skipped_boards = [
+        b for b in configured_boards if not b.get("active", True)
+    ]
+    attempt_boards = [
+        b for b in configured_boards if b.get("active", True)
+    ]
 
     result = {
+        "scan_id": scan_id,
+        "started_at": started_at,
+        "finished_at": None,
+        "duration_ms": None,
+        "state": None,
+        "boards_configured": len(configured_boards),
+        "boards_attempted": 0,
+        "boards_succeeded": 0,
+        "boards_empty": 0,
+        "boards_failed": 0,
+        "boards_skipped": len(skipped_boards),
+        "listings_received": None,
         "boards_checked": 0,
         "listings_found": 0,
         "jobs": [],
@@ -1278,46 +1347,120 @@ def scan_boards():
         "board_results": []
     }
 
-    for board in boards:
+    for board in skipped_boards:
+        result["board_results"].append({
+            "company": str(board.get("company", "Unknown employer")),
+            "platform": str(board.get("platform", "")).strip().lower(),
+            "token": str(board.get("token", "")).strip(),
+            "status": "skipped",
+            "outcome": "skipped",
+            "attempted": 0,
+            "started_at": None,
+            "finished_at": None,
+            "duration_ms": None,
+            "listings_found": 0,
+            "listings_received": None,
+            "error": "",
+            "error_code": None,
+            "error_detail": ""
+        })
+
+    for board in attempt_boards:
         discovered_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        board_started_at = _scan_now()
+        board_started_monotonic = time.monotonic()
         name = str(board.get("company", "Unknown employer"))
-        platform = str(board.get("platform", "")).lower()
-        token = str(board.get("token", ""))
+        platform = str(board.get("platform", "")).strip().lower()
+        token = str(board.get("token", "")).strip()
 
         result["boards_checked"] += 1
+        result["boards_attempted"] += 1
 
         try:
             jobs = fetch_board(board)
+            if not isinstance(jobs, list):
+                raise ValueError("Board fetch did not return a listing list.")
 
             for listing in jobs:
                 listing["_discovered_at"] = discovered_at
                 listing["_discovery_platform"] = platform
                 listing["_discovery_token"] = token
 
+            duration_ms = max(0, round(
+                (time.monotonic() - board_started_monotonic) * 1000
+            ))
+            board_finished_at = _scan_now()
+            outcome = "success" if jobs else "empty"
+
             result["listings_found"] += len(jobs)
             result["jobs"].extend(jobs)
+            if outcome == "success":
+                result["boards_succeeded"] += 1
+            else:
+                result["boards_empty"] += 1
 
             result["board_results"].append({
                 "company": name,
                 "platform": platform,
                 "token": token,
                 "status": "success",
+                "outcome": outcome,
+                "attempted": 1,
+                "started_at": board_started_at,
+                "finished_at": board_finished_at,
+                "duration_ms": duration_ms,
                 "listings_found": len(jobs),
-                "error": ""
+                "listings_received": len(jobs),
+                "error": "",
+                "error_code": None,
+                "error_detail": ""
             })
 
         except (HTTPError, IncompleteRead, URLError, TimeoutError, ValueError,
-                KeyError, OSError, json.JSONDecodeError) as exc:
-            error = str(exc)[:200]
+                KeyError, TypeError, OSError, json.JSONDecodeError) as exc:
+            duration_ms = max(0, round(
+                (time.monotonic() - board_started_monotonic) * 1000
+            ))
+            board_finished_at = _scan_now()
+            error_code, error_detail = classify_error(exc)
+            error = sanitize_error_detail(exc)
             result["errors"].append(name + ": " + error)
+            result["boards_failed"] += 1
 
             result["board_results"].append({
                 "company": name,
                 "platform": platform,
                 "token": token,
                 "status": "error",
+                "outcome": "failure",
+                "attempted": 1,
+                "started_at": board_started_at,
+                "finished_at": board_finished_at,
+                "duration_ms": duration_ms,
                 "listings_found": 0,
-                "error": error
+                "listings_received": None,
+                "error": error,
+                "error_code": error_code,
+                "error_detail": error_detail
             })
 
+    completed = [
+        item for item in result["board_results"]
+        if item.get("outcome") in ("success", "empty")
+    ]
+    if completed:
+        result["listings_received"] = sum(
+            int(item.get("listings_received") or 0) for item in completed
+        )
+
+    result["finished_at"] = _scan_now()
+    result["duration_ms"] = max(0, round(
+        (time.monotonic() - scan_started_monotonic) * 1000
+    ))
+    result["state"] = determine_scan_state(
+        result["boards_configured"],
+        result["boards_attempted"],
+        result["boards_failed"],
+        result["boards_skipped"],
+    )
     return result

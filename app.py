@@ -26,6 +26,10 @@ from dashboard_queues import (
     queue_definitions, queue_labels, reconcile_queue_with_stage,
 )
 from job_lifecycle import reconcile_successful_board_scan
+from scan_accounting import (
+    determine_scan_state, init_scan_accounting_schema, save_scan_accounting,
+    bounded_error_code, bounded_error_detail,
+)
 from expansion_intelligence import expansion_bp, init_expansion_schema
 from pypdf import PdfReader
 from docx import Document
@@ -502,6 +506,8 @@ def init_db():
             listings_found INTEGER NOT NULL DEFAULT 0,
             error TEXT
         )""")
+
+        init_scan_accounting_schema(c)
 
         existing = {r['name'] for r in c.execute("PRAGMA table_info(jobs)")}
         for name, definition in [
@@ -1845,11 +1851,50 @@ def index():
         history_rows = c.execute(
             'SELECT * FROM employer_scan_history'
         ).fetchall()
+        latest_scan_row = None
+        latest_scan_board_rows = []
+        try:
+            latest_scan_row = c.execute(
+                'SELECT * FROM scan_runs ORDER BY id DESC LIMIT 1'
+            ).fetchone()
+            if latest_scan_row:
+                latest_scan_board_rows = c.execute(
+                    """SELECT * FROM scan_board_results
+                       WHERE scan_id=?
+                       ORDER BY company COLLATE NOCASE, platform, token, id""",
+                    (latest_scan_row['scan_id'],)
+                ).fetchall()
+        except sqlite3.OperationalError:
+            latest_scan_row = None
+            latest_scan_board_rows = []
 
     history = {
-        (row['platform'], row['token']): dict(row)
+        (
+            str(row['platform']).strip().lower(),
+            str(row['token']).strip(),
+        ): dict(row)
         for row in history_rows
     }
+
+    latest_scan = None
+    latest_scan_boards = {}
+    if latest_scan_row:
+        latest_scan = dict(latest_scan_row)
+        latest_scan["board_results"] = [
+            dict(row) for row in latest_scan_board_rows
+        ]
+        latest_scan["state_label"] = {
+            "success": "Success",
+            "partial_failure": "Partial failure",
+            "failure": "Failure",
+        }.get(latest_scan.get("state"), "Unknown")
+        latest_scan_boards = {
+            (
+                str(row["platform"]).strip().lower(),
+                str(row["token"]).strip(),
+            ): row
+            for row in latest_scan["board_results"]
+        }
 
     with db() as c:
         successful_rows = c.execute(
@@ -1861,21 +1906,27 @@ def index():
 
     recent_successes = {}
     for row in successful_rows:
-        key = (str(row['platform']).lower(), str(row['token']))
+        key = (
+            str(row['platform']).strip().lower(),
+            str(row['token']).strip(),
+        )
         values = recent_successes.setdefault(key, [])
         if len(values) < 2:
             values.append(int(row['listings_found'] or 0))
 
     for board in employer_boards:
-        record = history.get((
-            str(board.get('platform', '')).lower(),
-            str(board.get('token', ''))
-        ), {})
+        board_platform = str(board.get('platform', '')).strip().lower()
+        board_token = str(board.get('token', '')).strip()
+        record = history.get((board_platform, board_token), {})
 
         board['last_checked'] = record.get('last_checked')
         board['scan_status'] = record.get('status')
         board['listings_found'] = record.get('listings_found', 0)
         board['scan_error'] = record.get('error')
+        latest_board = latest_scan_boards.get((board_platform, board_token))
+        board['latest_scan_status'] = (
+            latest_board.get('status') if latest_board else None
+        )
 
         error_text = str(board.get('scan_error') or '').lower()
 
@@ -1897,10 +1948,7 @@ def index():
 
         board['scan_drop_percent'] = None
         board['previous_listings_found'] = None
-        key = (
-            str(board.get('platform', '')).lower(),
-            str(board.get('token', ''))
-        )
+        key = (board_platform, board_token)
         previous = recent_successes.get(key, [])
 
         if board['scan_status'] == 'success' and len(previous) >= 2:
@@ -1967,7 +2015,8 @@ def index():
         sources=SOURCE_CATALOG,
         role_searches=ROLE_SEARCHES,
         employer_boards=employer_boards,
-        scan_diagnostics=scan_diagnostics
+        scan_diagnostics=scan_diagnostics,
+        latest_scan=latest_scan
     )
 
 
@@ -2769,25 +2818,297 @@ def remove_discovery_board():
     return redirect(url_for('index'))
 
 
+def _scan_board_key(platform, token):
+    return (
+        str(platform or "").strip().lower(),
+        str(token or "").strip(),
+    )
+
+
+def _board_outcome(board_result):
+    board_result = board_result or {}
+    outcome = str(board_result.get("outcome") or "").strip().lower()
+    if outcome in {
+        "success", "empty", "partial_failure", "failure", "skipped"
+    }:
+        return outcome
+
+    status = str(board_result.get("status") or "").strip().lower()
+    if status == "skipped":
+        return "skipped"
+    if status == "success":
+        return "success" if int(board_result.get("listings_found") or 0) else "empty"
+    if status == "empty":
+        return "empty"
+    if status == "partial_failure":
+        return "partial_failure"
+    return "failure"
+
+
+def _legacy_board_status(board_result, outcome):
+    if outcome in {"success", "empty"}:
+        return "success"
+    if outcome == "skipped":
+        return "skipped"
+    if outcome in {"failure", "partial_failure"}:
+        return "error"
+    status = str((board_result or {}).get("status") or "").strip().lower()
+    if status in {"success", "error"}:
+        return status
+    return "error"
+
+
+def _previous_board_scan_facts(connection, board_results):
+    facts = {}
+    for board_result in board_results:
+        platform, token = _scan_board_key(
+            board_result.get("platform"), board_result.get("token")
+        )
+        if (platform, token) in facts:
+            continue
+        accounting_row = connection.execute(
+            """SELECT COALESCE(b.finished_at, s.finished_at) AS last_success
+               FROM scan_board_results b
+               JOIN scan_runs s ON s.scan_id=b.scan_id
+               WHERE lower(trim(b.platform))=? AND trim(b.token)=?
+                 AND b.status IN ('success', 'empty')
+               ORDER BY b.id DESC LIMIT 1""",
+            (platform, token),
+        ).fetchone()
+        last_success = accounting_row["last_success"] if accounting_row else None
+        if not last_success:
+            success_row = connection.execute(
+                """SELECT checked_at FROM employer_scan_runs
+                   WHERE lower(trim(platform))=? AND trim(token)=?
+                     AND status='success'
+                   ORDER BY id DESC LIMIT 1""",
+                (platform, token),
+            ).fetchone()
+            last_success = success_row["checked_at"] if success_row else None
+
+        attempt_row = connection.execute(
+            """SELECT COALESCE(last_attempt_at, finished_at, started_at)
+                      AS last_attempt
+               FROM scan_board_results
+               WHERE lower(trim(platform))=? AND trim(token)=?
+                 AND attempted=1
+               ORDER BY id DESC LIMIT 1""",
+            (platform, token),
+        ).fetchone()
+        last_attempt = attempt_row["last_attempt"] if attempt_row else None
+        if not last_attempt:
+            history_row = connection.execute(
+                """SELECT last_checked FROM employer_scan_history
+                   WHERE lower(trim(platform))=? AND trim(token)=?
+                   LIMIT 1""",
+                (platform, token),
+            ).fetchone()
+            last_attempt = (
+                history_row["last_checked"] if history_row else None
+            )
+        facts[(platform, token)] = {
+            "last_success_at": last_success,
+            "last_attempt_at": last_attempt,
+        }
+    return facts
+
+
 @app.route('/discover/scan', methods=['POST'])
 def run_live_discovery():
-    result = scan_boards()
+    result = scan_boards() or {}
     checked_at = datetime.now().astimezone().isoformat(timespec='seconds')
+    scan_id = str(result.get("scan_id") or ("scan-" + uuid.uuid4().hex))
+    board_results = []
+    seen_board_keys = set()
+    for item in (result.get("board_results") or []):
+        if not isinstance(item, dict):
+            continue
+        key = _scan_board_key(item.get("platform"), item.get("token"))
+        if key in seen_board_keys:
+            continue
+        seen_board_keys.add(key)
+        board_results.append(dict(item))
 
     with db() as c:
-        for board_result in result.get('board_results', []):
+        previous_facts = _previous_board_scan_facts(c, board_results)
+
+    if (
+        not board_results
+        and not result.get("errors")
+        and not any(int(result.get(field) or 0) for field in (
+            "boards_configured", "boards_attempted", "boards_checked",
+            "boards_skipped",
+        ))
+    ):
+        flash('No active employer boards are configured. Add a supported Greenhouse, Lever, Ashby, or SmartRecruiters careers-page URL first.')
+        return redirect(url_for('index'))
+
+    counts = {
+        'saved': 0,
+        'updated': 0,
+        'duplicate': 0,
+        'blocked': 0,
+        'internship': 0,
+        'other': 0,
+        'irrelevant': 0
+    }
+
+    board_rows = []
+    board_row_by_key = {}
+    for board_result in board_results:
+        outcome = _board_outcome(board_result)
+        platform, token = _scan_board_key(
+            board_result.get("platform"), board_result.get("token")
+        )
+        previous = previous_facts.get((platform, token), {})
+
+        listings_received = board_result.get("listings_received")
+        if listings_received is None and outcome in {"success", "empty"}:
+            listings_received = int(board_result.get("listings_found") or 0)
+        if listings_received is not None:
+            listings_received = max(0, int(listings_received))
+
+        attempted = 0 if outcome == "skipped" else 1
+        finished_at = board_result.get("finished_at")
+        if finished_at is None and attempted:
+            finished_at = checked_at
+
+        if outcome in {"success", "empty"}:
+            last_success_at = board_result.get("finished_at") or checked_at
+        else:
+            last_success_at = previous.get("last_success_at")
+
+        error_code = board_result.get("error_code")
+        error_detail = board_result.get("error_detail")
+        if outcome in {"failure", "partial_failure"}:
+            error_code = bounded_error_code(error_code)
+            error_detail = bounded_error_detail(error_detail)
+            if not error_code:
+                error_code = "BOARD_ERROR"
+            if not error_detail:
+                error_detail = bounded_error_detail(
+                    board_result.get("error")
+                ) or None
+        else:
+            error_code = None
+            error_detail = None
+
+        row = {
+            "scan_id": scan_id,
+            "platform": platform,
+            "token": token,
+            "company": board_result.get("company"),
+            "status": outcome,
+            "attempted": attempted,
+            "started_at": board_result.get("started_at"),
+            "finished_at": finished_at,
+            "duration_ms": board_result.get("duration_ms"),
+            "listings_received": listings_received,
+            "eligible_after_normalization": (
+                0 if outcome in {"success", "empty"} else None
+            ),
+            "relevance_accepted": 0,
+            "rejected_relevance": 0,
+            "rejected_validation": 0,
+            "missing_required_fields": 0,
+            "inserted_new": 0,
+            "updated_existing": 0,
+            "unchanged_duplicate": 0,
+            "lifecycle_deactivated": None,
+            "error_code": error_code,
+            "error_detail": error_detail,
+            "last_success_at": last_success_at,
+            "last_attempt_at": (
+                finished_at if attempted else previous.get("last_attempt_at")
+            ),
+        }
+        board_rows.append(row)
+        board_row_by_key.setdefault((platform, token), row)
+
+    scan_totals = {
+        "eligible_after_normalization": 0,
+        "relevance_accepted": 0,
+        "rejected_relevance": 0,
+        "rejected_validation": 0,
+        "missing_required_fields": 0,
+        "inserted_new": 0,
+        "updated_existing": 0,
+        "unchanged_duplicate": 0,
+    }
+
+    for job in result.get('jobs', []):
+        platform = str(job.get("_discovery_platform") or "").strip().lower()
+        token = str(job.get("_discovery_token") or "").strip()
+        row = board_row_by_key.get((platform, token))
+        if (
+            row is None
+            and len(board_rows) == 1
+            and board_rows[0].get("attempted")
+        ):
+            row = board_rows[0]
+
+        def record(field):
+            scan_totals[field] += 1
+            if row is not None:
+                if field == "eligible_after_normalization" and row.get(field) is None:
+                    row[field] = 0
+                row[field] = int(row.get(field) or 0) + 1
+
+        if not job.get('title') or not job.get('url'):
+            counts['other'] += 1
+            record("missing_required_fields")
+            continue
+
+        if not is_relevant_job(job):
+            counts['irrelevant'] += 1
+            record("rejected_relevance")
+            continue
+
+        record("relevance_accepted")
+        outcome = save_job(job)
+
+        if outcome in counts:
+            counts[outcome] += 1
+        else:
+            counts['other'] += 1
+
+        if outcome == "saved":
+            record("inserted_new")
+            record("eligible_after_normalization")
+        elif outcome == "updated":
+            record("updated_existing")
+            record("eligible_after_normalization")
+        elif outcome == "duplicate":
+            record("unchanged_duplicate")
+            record("eligible_after_normalization")
+        elif outcome in {"blocked", "internship"}:
+            record("rejected_validation")
+
+    lifecycle_deactivated = 0
+    lifecycle_boards_checked = 0
+    lifecycle_checked_at = datetime.now().astimezone().isoformat(timespec='seconds')
+
+    with db() as c:
+        for board_result in board_results:
+            outcome = _board_outcome(board_result)
+            if outcome == "skipped":
+                continue
+            platform, token = _scan_board_key(
+                board_result.get("platform"), board_result.get("token")
+            )
+            legacy_status = _legacy_board_status(board_result, outcome)
+            listings_found = max(
+                0, int(board_result.get("listings_found") or 0)
+            )
+            error = bounded_error_detail(board_result.get("error")) or ""
+            company = board_result.get("company")
             c.execute(
                 """INSERT INTO employer_scan_runs
                    (platform, token, company, checked_at, status, listings_found, error)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (
-                    board_result['platform'],
-                    board_result['token'],
-                    board_result['company'],
-                    checked_at,
-                    board_result['status'],
-                    board_result['listings_found'],
-                    board_result['error']
+                    platform, token, company, checked_at,
+                    legacy_status, listings_found, error
                 )
             )
             c.execute(
@@ -2802,79 +3123,189 @@ def run_live_discovery():
                        listings_found=excluded.listings_found,
                        error=excluded.error""",
                 (
-                    board_result['platform'],
-                    board_result['token'],
-                    board_result['company'],
-                    checked_at,
-                    board_result['status'],
-                    board_result['listings_found'],
-                    board_result['error']
+                    platform, token, company, checked_at,
+                    legacy_status, listings_found, error
                 )
             )
 
-    if result['boards_checked'] == 0 and not result['errors']:
-        flash('No active employer boards are configured. Add a supported Greenhouse, Lever, Ashby, or SmartRecruiters careers-page URL first.')
-        return redirect(url_for('index'))
-
-    counts = {
-        'saved': 0,
-        'updated': 0,
-        'duplicate': 0,
-        'blocked': 0,
-        'internship': 0,
-        'other': 0,
-        'irrelevant': 0
-    }
-
-    for job in result['jobs']:
-        if not job.get('title') or not job.get('url'):
-            counts['other'] += 1
-            continue
-
-        if not is_relevant_job(job):
-            counts['irrelevant'] += 1
-            continue
-
-        outcome = save_job(job)
-
-        if outcome in counts:
-            counts[outcome] += 1
-        else:
-            counts['other'] += 1
-
-    checked_at = datetime.now().astimezone().isoformat(timespec='seconds')
-
-    with db() as c:
-        for board_result in result.get('board_results', []):
-            if board_result.get('status') != 'success':
+        for board_result in board_results:
+            outcome = _board_outcome(board_result)
+            if outcome != 'success':
                 continue
 
             # An empty response is not reliable evidence that all jobs closed.
-            if not board_result.get('listings_found'):
+            if not int(board_result.get('listings_found') or 0):
                 continue
 
-            platform = board_result['platform']
-            token = board_result['token']
+            platform, token = _scan_board_key(
+                board_result.get("platform"), board_result.get("token")
+            )
 
             seen_urls = {
                 canonical_job_url(job.get('url'))
-                for job in result['jobs']
-                if job.get('_discovery_platform') == platform
-                and job.get('_discovery_token') == token
+                for job in result.get('jobs', [])
+                if str(job.get('_discovery_platform') or '').strip().lower() == platform
+                and str(job.get('_discovery_token') or '').strip() == token
                 and canonical_job_url(job.get('url'))
             }
 
-            reconcile_successful_board_scan(
-                c, platform, token, seen_urls, checked_at
+            lifecycle = reconcile_successful_board_scan(
+                c, platform, token, seen_urls, lifecycle_checked_at
+            )
+            newly_inactive = int(lifecycle.get("newly_inactive") or 0)
+            lifecycle_deactivated += newly_inactive
+            lifecycle_boards_checked += 1
+            row = board_row_by_key.get((platform, token))
+            if row is not None:
+                row["lifecycle_deactivated"] = newly_inactive
+
+        boards_configured = int(result.get("boards_configured") or 0)
+        if not boards_configured:
+            boards_configured = len(board_rows)
+        if not board_rows:
+            boards_configured = max(
+                boards_configured,
+                int(result.get("boards_attempted")
+                    or result.get("boards_checked") or 0),
             )
 
+        boards_attempted = sum(
+            1 for row in board_rows if row.get("attempted")
+        )
+        boards_succeeded = sum(
+            1 for row in board_rows if row.get("status") == "success"
+        )
+        boards_empty = sum(
+            1 for row in board_rows if row.get("status") == "empty"
+        )
+        boards_failed = sum(
+            1 for row in board_rows
+            if row.get("status") in {"failure", "partial_failure"}
+        )
+        boards_skipped = sum(
+            1 for row in board_rows if row.get("status") == "skipped"
+        )
+        if not board_rows:
+            boards_attempted = int(
+                result.get("boards_attempted")
+                or result.get("boards_checked") or 0
+            )
+            boards_succeeded = int(result.get("boards_succeeded") or 0)
+            boards_empty = int(result.get("boards_empty") or 0)
+            boards_failed = int(
+                result.get("boards_failed")
+                or len(result.get("errors") or []) or 0
+            )
+            boards_skipped = int(result.get("boards_skipped") or 0)
+            boards_configured = max(
+                boards_configured, boards_attempted + boards_skipped
+            )
+
+        state = determine_scan_state(
+            boards_configured, boards_attempted, boards_failed, boards_skipped
+        )
+
+        if board_rows:
+            completed_rows = [
+                row for row in board_rows
+                if row.get("status") in {"success", "empty"}
+            ]
+            if completed_rows and all(
+                row.get("listings_received") is not None
+                for row in completed_rows
+            ):
+                listings_received = sum(
+                    int(row.get("listings_received") or 0)
+                    for row in completed_rows
+                )
+            else:
+                listings_received = None
+        else:
+            listings_received = result.get("listings_received")
+
+        eligible_total = (
+            None if listings_received is None
+            else scan_totals["eligible_after_normalization"]
+        )
+
+        error_code = None
+        error_detail = None
+        if state == "partial_failure":
+            error_code = "PARTIAL_FAILURE"
+            error_detail = (
+                f"{boards_failed} of {boards_attempted} attempted boards failed; "
+                f"{boards_skipped} skipped."
+            )[:200]
+        elif state == "failure":
+            failed_rows = [
+                row for row in board_rows
+                if row.get("status") in {"failure", "partial_failure"}
+                and row.get("error_code")
+            ]
+            if failed_rows:
+                error_code = failed_rows[0]["error_code"]
+                error_detail = failed_rows[0].get("error_detail")
+            else:
+                error_code = "SCAN_FAILURE"
+                error_detail = (
+                    f"{boards_failed} of {boards_attempted} attempted boards failed."
+                )[:200]
+
+        started_at = result.get("started_at")
+        if started_at is None:
+            starts = [
+                row.get("started_at") for row in board_rows
+                if row.get("started_at")
+            ]
+            started_at = min(starts) if starts else None
+
+        scan_summary = {
+            "scan_id": scan_id,
+            "started_at": started_at,
+            "finished_at": result.get("finished_at") or checked_at,
+            "duration_ms": result.get("duration_ms"),
+            "state": state,
+            "boards_configured": boards_configured,
+            "boards_attempted": boards_attempted,
+            "boards_succeeded": boards_succeeded,
+            "boards_empty": boards_empty,
+            "boards_failed": boards_failed,
+            "boards_skipped": boards_skipped,
+            "listings_received": listings_received,
+            "eligible_after_normalization": eligible_total,
+            "relevance_accepted": scan_totals["relevance_accepted"],
+            "rejected_relevance": scan_totals["rejected_relevance"],
+            "rejected_validation": scan_totals["rejected_validation"],
+            "missing_required_fields": scan_totals["missing_required_fields"],
+            "inserted_new": scan_totals["inserted_new"],
+            "updated_existing": scan_totals["updated_existing"],
+            "unchanged_duplicate": scan_totals["unchanged_duplicate"],
+            "lifecycle_deactivated": lifecycle_deactivated,
+            "lifecycle_boards_checked": lifecycle_boards_checked,
+            "error_code": error_code,
+            "error_detail": error_detail,
+        }
+        save_scan_accounting(c, scan_summary, board_rows)
+
+    if state == "partial_failure":
+        prefix = "Live scan completed with partial failures."
+    elif state == "failure":
+        prefix = "Live scan failed for all attempted boards."
+    else:
+        prefix = "Live scan complete."
+
+    listings_found_text = (
+        str(result.get('listings_found', 0))
+        if scan_summary.get("listings_received") is not None
+        else "Unknown"
+    )
     flash(
-        'Live scan complete. Boards checked: '
-        + str(result['boards_checked'])
+        prefix + ' Boards checked: '
+        + str(result.get('boards_checked', 0))
         + '. Total listings found: '
-        + str(result['listings_found'])
+        + listings_found_text
         + '. Relevant HR listings: '
-        + str(len(result['jobs']) - counts['irrelevant'] - counts['other'])
+        + str(len(result.get('jobs', [])) - counts['irrelevant'] - counts['other'])
         + '. Irrelevant listings skipped: '
         + str(counts['irrelevant'])
         + '. New jobs saved: '
@@ -2888,8 +3319,8 @@ def run_live_discovery():
         + '.'
     )
 
-    for error in result['errors'][:3]:
-        flash('Discovery issue: ' + error)
+    for error in result.get('errors', [])[:3]:
+        flash('Discovery issue: ' + (bounded_error_detail(error) or ''))
 
     return redirect(url_for('index'))
 

@@ -553,6 +553,75 @@ required>
 <button type="submit">Add employer board</button>
 </form>
 
+{% if latest_scan %}
+<div class="source" id="latest-scan-summary">
+<b>Latest scan summary</b>
+<small>Scan {{ latest_scan.scan_id }} · {{ latest_scan.state_label }} · Started {{ latest_scan.started_at or 'Unknown' }}{% if latest_scan.finished_at %} · Finished {{ latest_scan.finished_at }}{% endif %} · Duration {% if latest_scan.duration_ms is not none %}{{ latest_scan.duration_ms }} ms{% else %}Unknown{% endif %}</small>
+{% if latest_scan.state == 'success' %}
+<p><span class="tag good">Success</span> All attempted employer boards completed successfully.</p>
+{% elif latest_scan.state == 'partial_failure' %}
+<p><span class="tag bad">Partial failure</span> Some employer boards failed or were skipped. This scan is not a full success.</p>
+{% elif latest_scan.state == 'failure' %}
+<p><span class="tag bad">Failure</span> No attempted employer board completed successfully.</p>
+{% else %}
+<p><span class="tag bad">Unknown</span> The scan state is unknown or was not recorded. Do not treat this scan as a full success.</p>
+{% endif %}
+<p class="muted"><b>Source activity:</b>
+Boards configured {{ latest_scan.boards_configured }} ·
+Attempted {{ latest_scan.boards_attempted }} ·
+Succeeded {{ latest_scan.boards_succeeded }} ·
+Empty {{ latest_scan.boards_empty }} ·
+Failed {{ latest_scan.boards_failed }} ·
+Skipped {{ latest_scan.boards_skipped }}
+</p>
+<p class="muted"><b>Listings received from sources:</b>
+{% if latest_scan.listings_received is not none %}{{ latest_scan.listings_received }}{% else %}Unknown (no successful board response){% endif %}
+</p>
+<p class="muted"><b>Eligibility processing:</b>
+Eligible after normalization {% if latest_scan.eligible_after_normalization is not none %}{{ latest_scan.eligible_after_normalization }}{% else %}Unknown{% endif %} ·
+Relevance accepted {{ latest_scan.relevance_accepted }} ·
+Relevance rejected {{ latest_scan.rejected_relevance }} ·
+Validation rejected {{ latest_scan.rejected_validation }} ·
+Missing required fields {{ latest_scan.missing_required_fields }}
+</p>
+<p class="muted"><b>Changes saved to job tracker:</b>
+New jobs added {{ latest_scan.inserted_new }} ·
+Existing jobs updated {{ latest_scan.updated_existing }} ·
+Duplicates skipped {{ latest_scan.unchanged_duplicate }} ·
+Listings deactivated by lifecycle reconciliation {{ latest_scan.lifecycle_deactivated }}
+</p>
+<p class="muted">Source listing totals are not newly saved jobs. Only the job tracker changes line counts listings added or updated.</p>
+{% if latest_scan.error_code %}
+<p class="muted"><span class="tag bad">{{ latest_scan.error_code }}</span> {{ latest_scan.error_detail or '' }}</p>
+{% endif %}
+<h3>Latest scan per-board health</h3>
+{% for board in latest_scan.board_results %}
+<div class="source">
+<b>{{ board.company or board.token }}</b>
+<small>{{ board.platform }} · {{ board.token }}</small>
+<small>Status:
+{% if board.status == 'success' %}<span class="tag good">Success</span>
+{% elif board.status == 'empty' %}<span class="tag bad">Empty</span>
+{% elif board.status == 'partial_failure' %}<span class="tag bad">Partial failure</span>
+{% elif board.status == 'failure' %}<span class="tag bad">Failure</span>
+{% elif board.status == 'skipped' %}<span class="tag bad">Skipped</span>
+{% else %}<span class="tag bad">Unknown</span>{% endif %}
+</small>
+<small>Listings received: {% if board.listings_received is not none %}{{ board.listings_received }}{% else %}Unknown{% endif %} ·
+Eligible after normalization: {% if board.eligible_after_normalization is not none %}{{ board.eligible_after_normalization }}{% else %}Unknown{% endif %} ·
+Relevance accepted: {{ board.relevance_accepted }}</small>
+<small>Tracker changes: {{ board.inserted_new }} new · {{ board.updated_existing }} updated · {{ board.unchanged_duplicate }} duplicates</small>
+<small>Rejected: {{ board.rejected_relevance }} relevance · {{ board.rejected_validation }} validation · {{ board.missing_required_fields }} missing required fields</small>
+{% if board.lifecycle_deactivated is not none %}<small>Lifecycle deactivations: {{ board.lifecycle_deactivated }}</small>{% endif %}
+{% if board.error_code %}<small><span class="tag bad">{{ board.error_code }}</span> {{ board.error_detail or '' }}</small>{% endif %}
+<small>Last attempt: {{ board.last_attempt_at or 'Unknown' }} · Last success: {{ board.last_success_at or 'Never' }}</small>
+</div>
+{% else %}
+<p class="muted">No per-board results were recorded for this scan.</p>
+{% endfor %}
+</div>
+{% endif %}
+
 {% if employer_boards %}
 <div class="source">
 <b>Scan diagnostics</b>
