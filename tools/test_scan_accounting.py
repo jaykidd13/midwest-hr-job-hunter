@@ -415,6 +415,38 @@ class ScanAccountingRouteTests(unittest.TestCase):
             [("success", 1), ("success", 1)],
         )
 
+    def test_normalization_funnel_counts_valid_listings_before_later_gates(self):
+        board = make_board(
+            "greenhouse", "funnel", "Funnel Co",
+            listings_found=5, listings_received=5,
+        )
+        jobs = [
+            make_job("greenhouse", "funnel", title="Valid HR role"),
+            make_job("greenhouse", "funnel", title="Irrelevant role",
+                     url="https://jobs.example/funnel/irrelevant"),
+            make_job("greenhouse", "funnel", title="Blocked role",
+                     url="https://jobs.example/funnel/blocked"),
+            make_job("greenhouse", "funnel", title="Internship",
+                     url="https://jobs.example/funnel/internship"),
+            make_job("greenhouse", "funnel", title="Missing URL", url=""),
+        ]
+        relevance = [True, False, True, True]
+        outcomes = ["saved", "blocked", "internship"]
+        with patch.object(app_module, "is_relevant_job", side_effect=relevance), \\
+             patch.object(app_module, "save_job", side_effect=outcomes):
+            self.run_scan(make_scan_result("scan-funnel", [board], jobs))
+
+        scan = self.scan_runs()[0]
+        self.assertEqual(scan["listings_received"], 5)
+        self.assertEqual(scan["eligible_after_normalization"], 4)
+        self.assertEqual(scan["relevance_accepted"], 3)
+        self.assertEqual(scan["rejected_relevance"], 1)
+        self.assertEqual(scan["missing_required_fields"], 1)
+        self.assertEqual(scan["inserted_new"], 1)
+        self.assertEqual(scan["rejected_validation"], 2)
+        board_row = self.board_results("scan-funnel")[0]
+        self.assertEqual(board_row["eligible_after_normalization"], 4)
+
     def test_successful_empty_board_recorded_as_empty(self):
         boards = [make_board(
             "greenhouse", "empty", "Empty Co", outcome="empty",
