@@ -3088,6 +3088,10 @@ def run_live_discovery():
             record("missing_required_fields")
             continue
 
+        # Count structurally valid normalized listings before relevance and
+        # persistence gates; this is a funnel stage, not a save outcome.
+        record("eligible_after_normalization")
+
         if not is_relevant_job(job):
             counts['irrelevant'] += 1
             record("rejected_relevance")
@@ -3103,13 +3107,10 @@ def run_live_discovery():
 
         if outcome == "saved":
             record("inserted_new")
-            record("eligible_after_normalization")
         elif outcome == "updated":
             record("updated_existing")
-            record("eligible_after_normalization")
         elif outcome == "duplicate":
             record("unchanged_duplicate")
-            record("eligible_after_normalization")
         elif outcome in {"blocked", "internship"}:
             record("rejected_validation")
 
