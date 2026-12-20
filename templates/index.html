@@ -21,6 +21,14 @@
 .job-queue-badge.queue-stale,.job-queue-badge.queue-inactive{background:#eceff1;color:#455a64}
 .job-queue-badge.queue-rejected{background:#fde2e1;color:#8a1c14}
 .job-board-presence{color:#5f6b7a;flex-basis:100%}
+.today-focus{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.65rem;margin:1rem 0}
+.today-focus a{display:flex;flex-direction:column;gap:.3rem;padding:.85rem 1rem;border:1px solid #d7dee7;border-radius:.7rem;text-decoration:none;color:inherit;background:#fff;min-width:0}
+.today-focus a:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+.today-focus strong{font-size:1.45rem;font-variant-numeric:tabular-nums}
+.today-focus span{font-weight:650}
+.today-focus small{color:#536273;line-height:1.35}
+.today-focus .focus-primary{border-color:#9ac7a5;background:#f2faf4}
+@media(max-width:520px){.today-focus{grid-template-columns:1fr 1fr}.today-focus a{padding:.7rem}.today-focus strong{font-size:1.25rem}}
 </style>
 </head>
 <body id="top">
@@ -64,6 +72,28 @@
 <div class="stat"><b>{{ counts.get('review',0) }}</b><span>Fit review</span></div>
 <div class="stat"><b>{{ counts.get('reject',0) }}</b><span>Rejected</span></div>
 </div>
+<section class="today-focus" aria-label="Today's job search priorities">
+  <a class="focus-primary" href="{{ url_for('index', queue='actionable', sort='recommended', page_size=page_size) }}">
+    <strong>{{ queue_counts.get('actionable', 0) }}</strong>
+    <span>Ready to review</span>
+    <small>Fresh roles meeting current salary, location and qualification checks.</small>
+  </a>
+  <a href="{{ url_for('index', queue='salary', sort='newest', page_size=page_size) }}">
+    <strong>{{ queue_counts.get('salary', 0) }}</strong>
+    <span>Verify compensation</span>
+    <small>Potential matches that need salary confirmation before applying.</small>
+  </a>
+  <a href="{{ url_for('index', queue='review', sort='recommended', page_size=page_size) }}">
+    <strong>{{ queue_counts.get('review', 0) }}</strong>
+    <span>Needs a closer look</span>
+    <small>Roles with qualification or eligibility details to resolve.</small>
+  </a>
+  <a href="{{ url_for('index', queue='unverified', sort='newest', page_size=page_size) }}">
+    <strong>{{ queue_counts.get('unverified', 0) }}</strong>
+    <span>Check posting dates</span>
+    <small>Listings whose freshness cannot yet be confirmed.</small>
+  </a>
+</section>
 <section class="job-search-metrics" aria-label="Job search performance">
   <div class="job-search-metrics-heading">
     <h2>Job search results</h2>
