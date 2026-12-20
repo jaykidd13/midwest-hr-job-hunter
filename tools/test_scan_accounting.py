@@ -428,8 +428,9 @@ class ScanAccountingRouteTests(unittest.TestCase):
                      url="https://jobs.example/funnel/blocked"),
             make_job("greenhouse", "funnel", title="Internship",
                      url="https://jobs.example/funnel/internship"),
-            make_job("greenhouse", "funnel", title="Missing URL", url=""),
+            make_job("greenhouse", "funnel", title="Missing URL"),
         ]
+        jobs[-1]["url"] = ""
         relevance = [True, False, True, True]
         outcomes = ["saved", "blocked", "internship"]
         with patch.object(app_module, "is_relevant_job", side_effect=relevance), \\
