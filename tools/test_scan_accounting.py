@@ -433,8 +433,10 @@ class ScanAccountingRouteTests(unittest.TestCase):
         jobs[-1]["url"] = ""
         relevance = [True, False, True, True]
         outcomes = ["saved", "blocked", "internship"]
-        with patch.object(app_module, "is_relevant_job", side_effect=relevance), \\
-             patch.object(app_module, "save_job", side_effect=outcomes):
+        with (
+            patch.object(app_module, "is_relevant_job", side_effect=relevance),
+            patch.object(app_module, "save_job", side_effect=outcomes),
+        ):
             self.run_scan(make_scan_result("scan-funnel", [board], jobs))
 
         scan = self.scan_runs()[0]
