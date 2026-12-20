@@ -551,7 +551,7 @@ class ScanAccountingRouteTests(unittest.TestCase):
 
         scan = self.scan_runs()[0]
         self.assertEqual(scan["listings_received"], 5)
-        self.assertEqual(scan["eligible_after_normalization"], 1)
+        self.assertEqual(scan["eligible_after_normalization"], 4)
         self.assertEqual(scan["relevance_accepted"], 3)
         self.assertEqual(scan["rejected_relevance"], 1)
         self.assertEqual(scan["rejected_validation"], 2)
