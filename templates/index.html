@@ -649,6 +649,15 @@ Never scanned: {{scan_diagnostics.never}}
 <small>{{board.platform|capitalize}} · {{board.token}}</small>
 {% if board.last_checked %}
 <small>Last checked: {{board.last_checked}}</small>
+{% if board.latest_scan_status %}
+<small>Latest scan: {{board.latest_scan_status|replace('_', ' ')|title }}
+{% if board.latest_listings_received is not none %} · {{board.latest_listings_received}} received{% endif %}
+{% if board.latest_relevance_accepted is not none %} · {{board.latest_relevance_accepted}} relevance accepted{% endif %}
+</small>
+{% if board.latest_inserted_new is not none or board.latest_updated_existing is not none %}
+<small><span class="tag good">{{board.latest_inserted_new or 0}} new · {{board.latest_updated_existing or 0}} updated</span> · {{board.latest_duplicates or 0}} unchanged duplicates</small>
+{% endif %}
+{% endif %}
 {% if board.scan_issue_type == 'drop' %}
 <small><span class="tag bad">Major decline</span> {{board.scan_diagnostic}}</small>
 {% elif board.scan_status == 'success' and board.listings_found == 0 %}
