@@ -1927,6 +1927,24 @@ def index():
         board['latest_scan_status'] = (
             latest_board.get('status') if latest_board else None
         )
+        board['latest_listings_received'] = (
+            latest_board.get('listings_received') if latest_board else None
+        )
+        board['latest_eligible'] = (
+            latest_board.get('eligible_after_normalization') if latest_board else None
+        )
+        board['latest_relevance_accepted'] = (
+            int(latest_board.get('relevance_accepted') or 0) if latest_board else None
+        )
+        board['latest_inserted_new'] = (
+            int(latest_board.get('inserted_new') or 0) if latest_board else None
+        )
+        board['latest_updated_existing'] = (
+            int(latest_board.get('updated_existing') or 0) if latest_board else None
+        )
+        board['latest_duplicates'] = (
+            int(latest_board.get('unchanged_duplicate') or 0) if latest_board else None
+        )
 
         error_text = str(board.get('scan_error') or '').lower()
 
@@ -1983,6 +2001,17 @@ def index():
         'timeouts': sum(1 for b in employer_boards if b['scan_issue_type'] == 'timeout'),
         'never': sum(1 for b in employer_boards if b['scan_issue_type'] == 'never')
     }
+
+    # Put actionable problems first, then boards that produced tracker value.
+    # Keep this presentation-only: scan diagnostics above still count every board.
+    issue_rank = {'error': 0, 'timeout': 0, 'never': 1, 'empty': 2, 'drop': 3, 'success': 4}
+    employer_boards.sort(key=lambda board: (
+        issue_rank.get(board.get('scan_issue_type'), 5),
+        -(int(board.get('latest_inserted_new') or 0) +
+          int(board.get('latest_updated_existing') or 0)),
+        -(int(board.get('latest_listings_received') or 0)),
+        str(board.get('company') or '').casefold(),
+    ))
 
     return render_template(
         'index.html', jobs=jobs, counts=counts,
