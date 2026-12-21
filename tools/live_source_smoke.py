@@ -5,9 +5,14 @@ scan-accounting persistence without reading or writing a user's jobs.db.
 """
 import os
 import sqlite3
+import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
+
+# Make repository-root modules importable when Python runs this file by path.
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPOSITORY_ROOT))
 
 # Set a disposable database before importing the Flask application.
 with tempfile.TemporaryDirectory(prefix="hr-live-source-") as temp_dir:
