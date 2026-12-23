@@ -423,6 +423,8 @@ def evaluate_job(job):
          'Finance analysis is outside the target HR job families.'),
         (r'\b(?:staff|senior )?accountant\b',
          'Accounting is outside the target HR job families.'),
+        (r'\bit systems specialist\b',
+         'General IT systems administration is outside the target HR job families.'),
         (r'\bwarehouse (?:manager|supervisor|coordinator|lead)\b',
          'Warehouse operations is outside the target HR job families.'),
     )
@@ -476,6 +478,14 @@ def evaluate_job(job):
             ('hr coordinator', 'human resources coordinator',
              'people coordinator', 'personnel coordinator'),
             15, 'HR coordination role'
+        ),
+        (
+            ('hris specialist', 'senior hris specialist',
+             'hris senior specialist', 'hris analyst', 'senior hris analyst',
+             'hris senior analyst', 'hris manager', 'hr systems specialist',
+             'hr systems analyst', 'human resources information systems',
+             'hr technology specialist', 'hr technology manager'),
+            22, 'HRIS and HR technology role'
         ),
         (
             ('hr specialist', 'human resources specialist'),
@@ -747,7 +757,7 @@ def evaluate_job(job):
             'hr technology', 'system implementation',
             'data integrity', 'hr reporting'
         ),
-        7, 'HRIS and recruiting systems', reasons
+        16, 'HRIS and recruiting systems', reasons
     )
 
     # Compensation, reporting and workforce analysis.
