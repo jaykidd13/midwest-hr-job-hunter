@@ -466,7 +466,7 @@ class ScanAccountingRouteTests(unittest.TestCase):
     def test_invalid_listing_fields_are_rejected_before_normalization(self):
         board = make_board(
             "greenhouse", "invalid-fields", "Invalid Fields Co",
-            listings_found=6, listings_received=6,
+            listings_found=7, listings_received=7,
         )
         jobs = [
             make_job("greenhouse", "invalid-fields", title="   "),
@@ -487,20 +487,24 @@ class ScanAccountingRouteTests(unittest.TestCase):
                 "greenhouse", "invalid-fields",
                 url="https://jobs.example:99999/out-of-range-port",
             ),
+            make_job(
+                "greenhouse", "invalid-fields",
+                url="https://%%%/invalid-host",
+            ),
         ]
         self.run_scan(make_scan_result("scan-invalid-fields", [board], jobs))
 
         scan = self.scan_runs()[0]
-        self.assertEqual(scan["listings_received"], 6)
+        self.assertEqual(scan["listings_received"], 7)
         self.assertEqual(scan["eligible_after_normalization"], 0)
         self.assertEqual(scan["missing_required_fields"], 2)
-        self.assertEqual(scan["rejected_validation"], 4)
+        self.assertEqual(scan["rejected_validation"], 5)
         self.assertEqual(scan["relevance_accepted"], 0)
         self.assertEqual(scan["inserted_new"], 0)
         board_row = self.board_results("scan-invalid-fields")[0]
         self.assertEqual(board_row["eligible_after_normalization"], 0)
         self.assertEqual(board_row["missing_required_fields"], 2)
-        self.assertEqual(board_row["rejected_validation"], 4)
+        self.assertEqual(board_row["rejected_validation"], 5)
         with app_module.db() as connection:
             self.assertEqual(
                 connection.execute("SELECT COUNT(*) FROM jobs").fetchone()[0],
@@ -513,6 +517,7 @@ class ScanAccountingRouteTests(unittest.TestCase):
             make_job("greenhouse", "persist", url="javascript:alert(1)"),
             make_job("greenhouse", "persist", url="https:///missing-host"),
             make_job("greenhouse", "persist", url="https://jobs.example:99999/job"),
+            make_job("greenhouse", "persist", url="https://%%%/invalid-host"),
             make_job("greenhouse", "persist", url="http://[invalid-ipv6"),
         ]
         for job in invalid_jobs:
