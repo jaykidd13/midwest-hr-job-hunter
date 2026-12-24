@@ -415,6 +415,19 @@ class ScanAccountingRouteTests(unittest.TestCase):
             [("success", 1), ("success", 1)],
         )
 
+    def test_discovery_trims_shared_listing_fields(self):
+        board = {"company": "Acme", "platform": "greenhouse", "token": "acme"}
+        listing = make_job(
+            "greenhouse", "acme",
+            title="  HR Generalist  ",
+            url="  https://jobs.example/acme/1  ",
+        )
+        with patch("discovery.fetch_board", return_value=[listing]):
+            result = discovery.scan_boards(boards=[board])
+
+        self.assertEqual(result["jobs"][0]["title"], "HR Generalist")
+        self.assertEqual(result["jobs"][0]["url"], "https://jobs.example/acme/1")
+
     def test_normalization_funnel_counts_valid_listings_before_later_gates(self):
         board = make_board(
             "greenhouse", "funnel", "Funnel Co",
@@ -449,6 +462,69 @@ class ScanAccountingRouteTests(unittest.TestCase):
         self.assertEqual(scan["rejected_validation"], 2)
         board_row = self.board_results("scan-funnel")[0]
         self.assertEqual(board_row["eligible_after_normalization"], 4)
+
+    def test_invalid_listing_fields_are_rejected_before_normalization(self):
+        board = make_board(
+            "greenhouse", "invalid-fields", "Invalid Fields Co",
+            listings_found=6, listings_received=6,
+        )
+        jobs = [
+            make_job("greenhouse", "invalid-fields", title="   "),
+            make_job("greenhouse", "invalid-fields", url=" \t "),
+            make_job(
+                "greenhouse", "invalid-fields",
+                url="ftp://jobs.example/unsupported-scheme",
+            ),
+            make_job(
+                "greenhouse", "invalid-fields",
+                url="https:///missing-host",
+            ),
+            make_job(
+                "greenhouse", "invalid-fields",
+                url="http://[invalid-ipv6",
+            ),
+            make_job(
+                "greenhouse", "invalid-fields",
+                url="https://jobs.example:99999/out-of-range-port",
+            ),
+        ]
+        self.run_scan(make_scan_result("scan-invalid-fields", [board], jobs))
+
+        scan = self.scan_runs()[0]
+        self.assertEqual(scan["listings_received"], 6)
+        self.assertEqual(scan["eligible_after_normalization"], 0)
+        self.assertEqual(scan["missing_required_fields"], 2)
+        self.assertEqual(scan["rejected_validation"], 4)
+        self.assertEqual(scan["relevance_accepted"], 0)
+        self.assertEqual(scan["inserted_new"], 0)
+        board_row = self.board_results("scan-invalid-fields")[0]
+        self.assertEqual(board_row["eligible_after_normalization"], 0)
+        self.assertEqual(board_row["missing_required_fields"], 2)
+        self.assertEqual(board_row["rejected_validation"], 4)
+        with app_module.db() as connection:
+            self.assertEqual(
+                connection.execute("SELECT COUNT(*) FROM jobs").fetchone()[0],
+                0,
+            )
+
+    def test_save_job_rejects_invalid_title_and_urls_at_persistence_boundary(self):
+        invalid_jobs = [
+            make_job("greenhouse", "persist", title="   "),
+            make_job("greenhouse", "persist", url="javascript:alert(1)"),
+            make_job("greenhouse", "persist", url="https:///missing-host"),
+            make_job("greenhouse", "persist", url="https://jobs.example:99999/job"),
+            make_job("greenhouse", "persist", url="http://[invalid-ipv6"),
+        ]
+        for job in invalid_jobs:
+            with self.subTest(title=job["title"], url=job["url"]):
+                self.assertEqual(app_module.save_job(job), "invalid")
+                self.assertEqual(app_module.canonical_job_url(job["url"]), "")
+
+        with app_module.db() as connection:
+            self.assertEqual(
+                connection.execute("SELECT COUNT(*) FROM jobs").fetchone()[0],
+                0,
+            )
 
     def test_successful_empty_board_recorded_as_empty(self):
         boards = [make_board(
