@@ -1,5 +1,7 @@
 """Shared validation for externally sourced and imported job listings."""
 
+import ipaddress
+import re
 from urllib.parse import urlparse
 
 
@@ -36,8 +38,27 @@ def is_valid_http_url(value):
         return False
     if any(character.isspace() for character in hostname):
         return False
-    if hostname in {".", ".."} or ".." in hostname:
-        return False
     if port is not None and not 1 <= port <= 65535:
         return False
+
+    try:
+        ipaddress.ip_address(hostname)
+    except ValueError:
+        try:
+            ascii_hostname = hostname.encode("idna").decode("ascii")
+        except UnicodeError:
+            return False
+        if len(ascii_hostname) > 253:
+            return False
+        labels = ascii_hostname.rstrip(".").split(".")
+        if any(
+            not label
+            or len(label) > 63
+            or not re.fullmatch(
+                r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?",
+                label,
+            )
+            for label in labels
+        ):
+            return False
     return True
