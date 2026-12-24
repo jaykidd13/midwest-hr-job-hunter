@@ -56,6 +56,9 @@ jobs:
       - name: Validate one-command PR 129 live-scan launcher
         run: bash -n tools/termux_preview_scan_pr129.sh
 
+      - name: Run focused scan-accounting regressions
+        run: python -m unittest discover -s tools -p 'test_scan_accounting.py' -v
+
       - name: Run test suite
         run: python -m unittest discover -s tools -p 'test_*.py' -v
 
