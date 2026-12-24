@@ -21,6 +21,7 @@ from qualification import (
 )
 from sources import SOURCE_CATALOG, BLOCKED_DOMAINS, ROLE_SEARCHES
 from discovery import load_boards, scan_boards, is_relevant_job
+from listing_validation import normalized_listing_fields, is_valid_http_url
 from dashboard_queues import (
     ALL_QUEUE_KEYS, board_presence_label, calendar_age_days, classify_job,
     queue_definitions, queue_labels, reconcile_queue_with_stage,
@@ -113,9 +114,9 @@ def record_application_event(
 def canonical_job_url(url):
     """Remove tracking noise while preserving meaningful job identifiers."""
     try:
-        parsed = urlparse(str(url or "").strip())
-        if not parsed.hostname:
+        if not is_valid_http_url(url):
             return ""
+        parsed = urlparse(str(url or "").strip())
 
         host = parsed.hostname.lower()
         if host.startswith("www."):
@@ -1087,8 +1088,14 @@ def contract_estimates(job):
     }
 
 def save_job(job):
+    title, url = normalized_listing_fields(job)
+    if not title or not is_valid_http_url(url):
+        return 'invalid'
+
+    job = dict(job)
+    job['title'] = title
+    job['url'] = url
     source = job.get('source', 'CSV import')
-    url = job.get('url', '')
 
     if blocked_source(source, url):
         return 'blocked'
@@ -3083,9 +3090,18 @@ def run_live_discovery():
                     row[field] = 0
                 row[field] = int(row.get(field) or 0) + 1
 
-        if not job.get('title') or not job.get('url'):
+        title, url = normalized_listing_fields(job)
+        if not title or not url:
             counts['other'] += 1
             record("missing_required_fields")
+            continue
+
+        job = dict(job)
+        job['title'] = title
+        job['url'] = url
+        if not is_valid_http_url(url):
+            counts['other'] += 1
+            record("rejected_validation")
             continue
 
         # Count structurally valid normalized listings before relevance and
