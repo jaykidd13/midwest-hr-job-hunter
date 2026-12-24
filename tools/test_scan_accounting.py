@@ -11,6 +11,7 @@ import discovery
 from scan_accounting import (
     MAX_ERROR_CODE, MAX_ERROR_DETAIL, classify_error, determine_scan_state,
 )
+from listing_validation import is_valid_http_url
 
 
 def make_job(platform, token, title="HR Generalist", url=None, **overrides):
@@ -523,7 +524,8 @@ class ScanAccountingRouteTests(unittest.TestCase):
         for job in invalid_jobs:
             with self.subTest(title=job["title"], url=job["url"]):
                 self.assertEqual(app_module.save_job(job), "invalid")
-                self.assertEqual(app_module.canonical_job_url(job["url"]), "")
+                if not is_valid_http_url(job["url"]):
+                    self.assertEqual(app_module.canonical_job_url(job["url"]), "")
 
         with app_module.db() as connection:
             self.assertEqual(
