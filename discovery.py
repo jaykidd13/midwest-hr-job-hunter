@@ -13,6 +13,7 @@ from urllib.error import URLError, HTTPError
 from http.client import IncompleteRead
 
 from scan_accounting import classify_error, determine_scan_state, sanitize_error_detail
+from listing_validation import normalized_listing_fields
 
 BASE = Path(__file__).resolve().parent
 CONFIG = BASE / "job_boards.json"
@@ -1382,6 +1383,8 @@ def scan_boards(boards=None):
                 raise ValueError("Board fetch did not return a listing list.")
 
             for listing in jobs:
+                if isinstance(listing, dict):
+                    listing["title"], listing["url"] = normalized_listing_fields(listing)
                 listing["_discovered_at"] = discovered_at
                 listing["_discovery_platform"] = platform
                 listing["_discovery_token"] = token
