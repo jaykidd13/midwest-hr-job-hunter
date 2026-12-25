@@ -21,6 +21,14 @@
 .job-queue-badge.queue-stale,.job-queue-badge.queue-inactive{background:#eceff1;color:#455a64}
 .job-queue-badge.queue-rejected{background:#fde2e1;color:#8a1c14}
 .job-board-presence{color:#5f6b7a;flex-basis:100%}
+.today-focus{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.65rem;margin:1rem 0}
+.today-focus a{display:flex;flex-direction:column;gap:.3rem;padding:.85rem 1rem;border:1px solid #d7dee7;border-radius:.7rem;text-decoration:none;color:inherit;background:#fff;min-width:0}
+.today-focus a:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+.today-focus strong{font-size:1.45rem;font-variant-numeric:tabular-nums}
+.today-focus span{font-weight:650}
+.today-focus small{color:#536273;line-height:1.35}
+.today-focus .focus-primary{border-color:#9ac7a5;background:#f2faf4}
+@media(max-width:520px){.today-focus{grid-template-columns:1fr 1fr}.today-focus a{padding:.7rem}.today-focus strong{font-size:1.25rem}}
 </style>
 </head>
 <body id="top">
@@ -64,6 +72,28 @@
 <div class="stat"><b>{{ counts.get('review',0) }}</b><span>Fit review</span></div>
 <div class="stat"><b>{{ counts.get('reject',0) }}</b><span>Rejected</span></div>
 </div>
+<section class="today-focus" aria-label="Today's job search priorities">
+  <a class="focus-primary" href="{{ url_for('index', queue='actionable', sort='recommended', page_size=page_size) }}">
+    <strong>{{ queue_counts.get('actionable', 0) }}</strong>
+    <span>Ready to review</span>
+    <small>Fresh roles meeting current salary, location and qualification checks.</small>
+  </a>
+  <a href="{{ url_for('index', queue='salary', sort='newest', page_size=page_size) }}">
+    <strong>{{ queue_counts.get('salary', 0) }}</strong>
+    <span>Verify compensation</span>
+    <small>Potential matches that need salary confirmation before applying.</small>
+  </a>
+  <a href="{{ url_for('index', queue='review', sort='recommended', page_size=page_size) }}">
+    <strong>{{ queue_counts.get('review', 0) }}</strong>
+    <span>Needs a closer look</span>
+    <small>Roles with qualification or eligibility details to resolve.</small>
+  </a>
+  <a href="{{ url_for('index', queue='unverified', sort='newest', page_size=page_size) }}">
+    <strong>{{ queue_counts.get('unverified', 0) }}</strong>
+    <span>Check posting dates</span>
+    <small>Listings whose freshness cannot yet be confirmed.</small>
+  </a>
+</section>
 <section class="job-search-metrics" aria-label="Job search performance">
   <div class="job-search-metrics-heading">
     <h2>Job search results</h2>
@@ -553,6 +583,75 @@ required>
 <button type="submit">Add employer board</button>
 </form>
 
+{% if latest_scan %}
+<div class="source" id="latest-scan-summary">
+<b>Latest scan summary</b>
+<small>Scan {{ latest_scan.scan_id }} · {{ latest_scan.state_label }} · Started {{ latest_scan.started_at or 'Unknown' }}{% if latest_scan.finished_at %} · Finished {{ latest_scan.finished_at }}{% endif %} · Duration {% if latest_scan.duration_ms is not none %}{{ latest_scan.duration_ms }} ms{% else %}Unknown{% endif %}</small>
+{% if latest_scan.state == 'success' %}
+<p><span class="tag good">Success</span> All attempted employer boards completed successfully.</p>
+{% elif latest_scan.state == 'partial_failure' %}
+<p><span class="tag bad">Partial failure</span> Some employer boards failed or were skipped. This scan is not a full success.</p>
+{% elif latest_scan.state == 'failure' %}
+<p><span class="tag bad">Failure</span> No attempted employer board completed successfully.</p>
+{% else %}
+<p><span class="tag bad">Unknown</span> The scan state is unknown or was not recorded. Do not treat this scan as a full success.</p>
+{% endif %}
+<p class="muted"><b>Source activity:</b>
+Boards configured {{ latest_scan.boards_configured }} ·
+Attempted {{ latest_scan.boards_attempted }} ·
+Succeeded {{ latest_scan.boards_succeeded }} ·
+Empty {{ latest_scan.boards_empty }} ·
+Failed {{ latest_scan.boards_failed }} ·
+Skipped {{ latest_scan.boards_skipped }}
+</p>
+<p class="muted"><b>Listings received from sources:</b>
+{% if latest_scan.listings_received is not none %}{{ latest_scan.listings_received }}{% else %}Unknown (no successful board response){% endif %}
+</p>
+<p class="muted"><b>Eligibility processing:</b>
+Eligible after normalization {% if latest_scan.eligible_after_normalization is not none %}{{ latest_scan.eligible_after_normalization }}{% else %}Unknown{% endif %} ·
+Relevance accepted {{ latest_scan.relevance_accepted }} ·
+Relevance rejected {{ latest_scan.rejected_relevance }} ·
+Validation rejected {{ latest_scan.rejected_validation }} ·
+Missing required fields {{ latest_scan.missing_required_fields }}
+</p>
+<p class="muted"><b>Changes saved to job tracker:</b>
+New jobs added {{ latest_scan.inserted_new }} ·
+Existing jobs updated {{ latest_scan.updated_existing }} ·
+Duplicates skipped {{ latest_scan.unchanged_duplicate }} ·
+Listings deactivated by lifecycle reconciliation {{ latest_scan.lifecycle_deactivated }}
+</p>
+<p class="muted">Source listing totals are not newly saved jobs. Only the job tracker changes line counts listings added or updated.</p>
+{% if latest_scan.error_code %}
+<p class="muted"><span class="tag bad">{{ latest_scan.error_code }}</span> {{ latest_scan.error_detail or '' }}</p>
+{% endif %}
+<h3>Latest scan per-board health</h3>
+{% for board in latest_scan.board_results %}
+<div class="source">
+<b>{{ board.company or board.token }}</b>
+<small>{{ board.platform }} · {{ board.token }}</small>
+<small>Status:
+{% if board.status == 'success' %}<span class="tag good">Success</span>
+{% elif board.status == 'empty' %}<span class="tag bad">Empty</span>
+{% elif board.status == 'partial_failure' %}<span class="tag bad">Partial failure</span>
+{% elif board.status == 'failure' %}<span class="tag bad">Failure</span>
+{% elif board.status == 'skipped' %}<span class="tag bad">Skipped</span>
+{% else %}<span class="tag bad">Unknown</span>{% endif %}
+</small>
+<small>Listings received: {% if board.listings_received is not none %}{{ board.listings_received }}{% else %}Unknown{% endif %} ·
+Eligible after normalization: {% if board.eligible_after_normalization is not none %}{{ board.eligible_after_normalization }}{% else %}Unknown{% endif %} ·
+Relevance accepted: {{ board.relevance_accepted }}</small>
+<small>Tracker changes: {{ board.inserted_new }} new · {{ board.updated_existing }} updated · {{ board.unchanged_duplicate }} duplicates</small>
+<small>Rejected: {{ board.rejected_relevance }} relevance · {{ board.rejected_validation }} validation · {{ board.missing_required_fields }} missing required fields</small>
+{% if board.lifecycle_deactivated is not none %}<small>Lifecycle deactivations: {{ board.lifecycle_deactivated }}</small>{% endif %}
+{% if board.error_code %}<small><span class="tag bad">{{ board.error_code }}</span> {{ board.error_detail or '' }}</small>{% endif %}
+<small>Last attempt: {{ board.last_attempt_at or 'Unknown' }} · Last success: {{ board.last_success_at or 'Never' }}</small>
+</div>
+{% else %}
+<p class="muted">No per-board results were recorded for this scan.</p>
+{% endfor %}
+</div>
+{% endif %}
+
 {% if employer_boards %}
 <div class="source">
 <b>Scan diagnostics</b>
@@ -580,6 +679,15 @@ Never scanned: {{scan_diagnostics.never}}
 <small>{{board.platform|capitalize}} · {{board.token}}</small>
 {% if board.last_checked %}
 <small>Last checked: {{board.last_checked}}</small>
+{% if board.latest_scan_status %}
+<small>Latest scan: {{board.latest_scan_status|replace('_', ' ')|title }}
+{% if board.latest_listings_received is not none %} · {{board.latest_listings_received}} received{% endif %}
+{% if board.latest_relevance_accepted is not none %} · {{board.latest_relevance_accepted}} relevance accepted{% endif %}
+</small>
+{% if board.latest_inserted_new is not none or board.latest_updated_existing is not none %}
+<small><span class="tag good">{{board.latest_inserted_new or 0}} new · {{board.latest_updated_existing or 0}} updated</span> · {{board.latest_duplicates or 0}} unchanged duplicates</small>
+{% endif %}
+{% endif %}
 {% if board.scan_issue_type == 'drop' %}
 <small><span class="tag bad">Major decline</span> {{board.scan_diagnostic}}</small>
 {% elif board.scan_status == 'success' and board.listings_found == 0 %}
