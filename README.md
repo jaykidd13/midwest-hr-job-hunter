@@ -1,38 +1,58 @@
-# Midwest HR Job Hunter (foundation build)
+# Midwest HR Job Hunter
 
-This is the first working foundation: a local Flask dashboard, CSV ingestion, duplicate prevention, compensation screening, and an initial HR qualification score. It does not scrape job boards or submit applications. Those require separate, permitted source integrations and an application workflow with safeguards.
+A mobile-first Flask application for discovering, screening, saving, and tracking HR opportunities. It also keeps employer research, HR professional resources, and expansion intelligence in separate workflows. Job-board availability varies by source. Scanning is user-triggered; the application does not submit job applications automatically.
 
-## Run in Termux
+## Install on Android (Termux)
+
+Install Git and Python, then clone the repository:
 
 ```bash
 pkg update -y
-pkg install python -y
-mkdir -p ~/Midwest-HR-Job-Hunter
-# Copy the project files into that folder, then:
-cd ~/Midwest-HR-Job-Hunter
+pkg install git python -y
+git clone https://github.com/jaykidd13/midwest-hr-job-hunter.git
+cd midwest-hr-job-hunter
 python -m pip install -r requirements.txt
 python app.py
 ```
 
-Open http://127.0.0.1:5055 on the phone.
+Open **http://127.0.0.1:5055** in the phone's browser. Keep the Termux session running while using the app.
 
-## CSV columns
-Required: `title,company,location,salary,description,url`
-Optional: `employment_type,source`
+## Update an existing installation safely
 
-A range overlapping $70,000 is flagged for review. An undisclosed salary is held for verification. A maximum below $70,000 is rejected. Hourly pay is compared with $33.65/hour (approximately $70,000 annually at 2,080 hours).
+Stop the running app first. The default database is `jobs.db` in the repository directory; it contains saved jobs and application-tracking data. Back it up before updating:
 
-## Important
-The initial scoring rules are transparent heuristics, not a validated hiring prediction model. Review the score and job description before applying. Never let the system invent answers about work authorization, credentials, dates, or experience.
+```bash
+cd ~/midwest-hr-job-hunter
+cp jobs.db "$HOME/jobs.db.backup.$(date +%Y%m%d-%H%M%S)"
+git pull --ff-only
+python -m pip install -r requirements.txt
+python app.py
+```
 
-## Expansion Intelligence
+If your database is stored elsewhere, back up that file instead. The application initializes and upgrades its SQLite schema at startup. Keep the backup until you have confirmed that saved jobs and tracking information are present after the update. Do not delete or replace `jobs.db` as part of an update.
 
-Open `/expansion-intelligence` from the application navigation to track company expansions, new facilities, acquisitions, production changes, project stages, and source-backed evidence. This is a separate discovery channel and does not create job listings. Its transparent priority score is a research heuristic, not a prediction that an HR vacancy exists.
+To use a separate database intentionally, set `HR_JOB_HUNTER_DB_PATH` to its full path before starting the app.
 
-The expansion dashboard includes a curated regional source directory, manual evidence capture, a bounded HTTPS source scanner, duplicate-aware candidate extraction, and a human review queue. A reviewed candidate can be prepared as a project record, with its original source link and extracted summary carried into the evidence record; the user must confirm the company and project details before saving. Scanning is user-triggered and candidate extraction never creates a job or expansion project automatically. A saved project can be explicitly handed to the regional employer research queue, where career-page and ATS discovery remain separate from job creation. See [regional source research](docs/EXPANSION_INTELLIGENCE_SOURCE_RESEARCH.md).
+## Job qualification
 
-## Current project specification
+The qualification rules and geography are maintained in [PROJECT_OBJECTIVES.md](PROJECT_OBJECTIVES.md). The dashboard uses transparent screening heuristics; review the job description, compensation evidence, location, and requirements before deciding to apply. Missing information is not proof that a requirement is satisfied.
 
-- Read [PROJECT_OBJECTIVES.md](PROJECT_OBJECTIVES.md) for authoritative product goals, qualification rules, geography, discovery strategy, and roadmap.
-- Read [CLAUDE.md](CLAUDE.md) for engineering and independent-audit instructions.
-- `LLM_HANDOFF_2026-11-08.txt` is historical context, not the current source of truth. Its outdated requirements must not override the two documents above.
+## CSV import
+
+Required columns: `title,company,location,salary,description,url`
+
+Optional columns: `employment_type,source`
+
+## Separate research workflows
+
+- **Employer research:** employer career pages and ATS discovery, separate from job listings.
+- **HR resources:** associations, certifications, chapters, and professional development.
+- **Expansion intelligence:** source-backed company growth and project signals. An expansion record is not a job listing and does not automatically create one.
+
+Scans and candidate review are user-triggered. Verify source evidence before relying on it.
+
+## Engineering and validation
+
+- [Project objectives](PROJECT_OBJECTIVES.md) are the authoritative product requirements.
+- [Engineering guidance](CLAUDE.md) defines safe implementation and review expectations.
+- Automated tests use isolated temporary databases. Never point test runs at a personal `jobs.db`.

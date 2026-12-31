@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: ["**"]
   workflow_dispatch:
+    inputs:
+      run_live_source_smoke:
+        description: "Explicitly authorize the public live-source smoke test"
+        required: true
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -50,6 +56,9 @@ jobs:
       - name: Validate one-command PR 129 live-scan launcher
         run: bash -n tools/termux_preview_scan_pr129.sh
 
+      - name: Run focused scan-accounting regressions
+        run: python -m unittest discover -s tools -p 'test_scan_accounting.py' -v
+
       - name: Run test suite
         run: python -m unittest discover -s tools -p 'test_*.py' -v
 
@@ -76,3 +85,23 @@ jobs:
 
       - name: Run desktop and mobile browser checks
         run: python tools/browser_smoke.py
+
+  live-source-smoke:
+    name: Live source and disposable database smoke
+    if: github.event_name == 'workflow_dispatch' && inputs.run_live_source_smoke == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install application dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Scan one public source and verify disposable SQLite accounting
+        run: python tools/live_source_smoke.py
