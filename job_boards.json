@@ -124,5 +124,18 @@
     "platform": "smartrecruiters",
     "token": "SteelcaseInc",
     "active": true
+  },
+  {
+    "company": "Franklin Electric",
+    "platform": "pinpoint",
+    "token": "franklin-electric",
+    "active": false
+  },
+  {
+    "company": "Shambaugh & Son",
+    "platform": "icims",
+    "token": "careers-emcorgroup.icims.com",
+    "company_filter": "-625856116",
+    "active": false
   }
 ]
