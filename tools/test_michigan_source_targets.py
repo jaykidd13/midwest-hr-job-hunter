@@ -69,6 +69,44 @@ class MichiganSourceTargetTests(unittest.TestCase):
                 )
 
 
+    def test_new_michigan_workday_employer_candidates_are_not_feed_verified(self):
+        by_name = {x["company"]: x for x in self.targets}
+        expected = {
+            "Challenge Manufacturing": (
+                "challenge-mfg.wd503.myworkdayjobs.com",
+                "challenge-mfg",
+                "challenge-mfg_careers",
+            ),
+            "Nidec": (
+                "nidec.wd1.myworkdayjobs.com",
+                "nidec",
+                "Nidec",
+            ),
+            "IDEX Corporation": (
+                "idexcorp.wd5.myworkdayjobs.com",
+                "idexcorp",
+                "IDEX_Careers",
+            ),
+            "Menasha Corporation": (
+                "menasha.wd12.myworkdayjobs.com",
+                "menasha",
+                "MenashaCorp",
+            ),
+        }
+        for name, (host, tenant, site) in expected.items():
+            with self.subTest(company=name):
+                target = by_name[name]
+                self.assertEqual(target["state"], "MI")
+                self.assertEqual(target["group"], "regional_150_mile")
+                self.assertEqual(target["status"], "ats_identified")
+                self.assertEqual(target["ats_platform"], "Workday")
+                self.assertEqual(target["ats_host"], host)
+                self.assertEqual(target["ats_tenant"], tenant)
+                self.assertEqual(target["ats_site"], site)
+                self.assertTrue(target["evidence_posting_url"].startswith("https://"))
+                self.assertEqual(target["public_feed_url"], "")
+                self.assertEqual(target["career_discovery_checked_at"], "2026-12-14")
+
     def test_new_lansing_and_ann_arbor_employers_are_present(self):
         by_name = {x["company"]: x for x in self.targets}
         expected = {
