@@ -68,6 +68,10 @@ with tempfile.TemporaryDirectory(prefix="hr-live-source-") as temp_dir:
         raise SystemExit("Scan and per-board normalization totals do not reconcile.")
     if scan["inserted_new"] != board_row["inserted_new"]:
         raise SystemExit("Scan and per-board insert totals do not reconcile.")
+    if saved_jobs != scan["inserted_new"]:
+        raise SystemExit(
+            "Disposable database job count does not reconcile with scan insert totals."
+        )
 
     print("LIVE_SOURCE_SMOKE=PASS")
     print(f"SOURCE=Greenhouse/HexArmor")
