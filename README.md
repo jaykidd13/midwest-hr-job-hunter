@@ -56,3 +56,8 @@ Scans and candidate review are user-triggered. Verify source evidence before rel
 - [Project objectives](PROJECT_OBJECTIVES.md) are the authoritative product requirements.
 - [Engineering guidance](CLAUDE.md) defines safe implementation and review expectations.
 - Automated tests use isolated temporary databases. Never point test runs at a personal `jobs.db`.
+
+
+## Bounded live-source verification
+
+The GitHub Actions workflow includes a deliberately bounded live-source smoke test for the Michigan quality feature branch. It requests one public Greenhouse board (HexArmor), exercises the Flask scan route, and verifies scan accounting in a temporary SQLite database. It does not read or write the local application database. The test is enabled for that feature PR so source transport and persistence are verified alongside the unit and browser suites.
