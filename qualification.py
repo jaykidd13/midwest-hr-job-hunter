@@ -532,8 +532,9 @@ def evaluate_job(job):
         'adp workforce now administration', 'applicant tracking system administration',
     )
     hris_duty_count = sum(term in text for term in hris_duty_signals)
+    hris_role_matched = has_any(title, hris_title_terms) and hris_duty_count >= 2
     title_matched = False
-    if has_any(title, hris_title_terms) and hris_duty_count >= 2:
+    if hris_role_matched:
         score += 18
         reasons.append(
             f'HRIS role with {hris_duty_count} concrete HR systems responsibilities (18 points)'
@@ -1005,6 +1006,10 @@ def evaluate_job(job):
     # A 7+ year required HR experience threshold is a hard rejection.
     if hard_hr_experience_reject or standalone_payroll_reject:
         decision = 'reject'
+    elif hris_role_matched and score >= 25:
+        # Keep a systems-specialist role visible for human review without
+        # lowering the general qualification threshold or auto-promoting it.
+        decision = 'review'
     elif gaps:
         decision = 'review'
     elif salary_status == 'overlap':
