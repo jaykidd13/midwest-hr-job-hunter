@@ -69,6 +69,33 @@ class RemainingTargetRoleTests(unittest.TestCase):
                 self.assertTrue(any("outside the target" in reason or "outside the target HR" in reason
                                     for reason in result.reasons), result)
 
+    def test_hris_specialist_with_real_systems_duties_is_qualified(self):
+        result = evaluate_job({
+            "title": "HRIS Senior Specialist",
+            "description": (
+                "Own HRIS implementation and configuration, maintain employee data integrity, "
+                "and deliver HR reporting for workforce decisions."
+            ),
+            "salary": "$90,000",
+            "employment_type": "Full-time",
+        })
+        self.assertNotEqual(result.decision, "reject", result)
+        self.assertTrue(any("HRIS role with" in reason for reason in result.reasons), result)
+
+    def test_hris_title_alone_does_not_promote_generic_it_helpdesk_work(self):
+        result = evaluate_job({
+            "title": "HRIS Support Analyst",
+            "description": (
+                "Resolve password resets, troubleshoot laptops, manage network tickets, "
+                "and provide general IT help-desk support."
+            ),
+            "salary": "$90,000",
+            "employment_type": "Full-time",
+        })
+        self.assertEqual(result.decision, "review", result)
+        self.assertLess(result.score, 58, result)
+        self.assertFalse(any("HRIS role with" in reason for reason in result.reasons), result)
+
     def test_hr_benefits_specialist_remains_reviewable(self):
         result = evaluate_job({
             "title": "HR Benefits Specialist",
