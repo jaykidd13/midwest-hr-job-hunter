@@ -5,7 +5,7 @@ import org.junit.Test
 
 class NativeFoundationTest {
     @Test
-    fun initialVersionIsStable() {
-        assertEquals("0.1.0", "0.1.0")
+    fun releaseVersionMatchesGradleConfiguration() {
+        assertEquals("0.1.0", BuildConfig.VERSION_NAME)
     }
 }
