@@ -15,6 +15,11 @@ class SalaryExtractionSafetyTests(unittest.TestCase):
         )
         self.assertEqual(extract_description_salary(description), "")
 
+    def test_bare_401k_is_not_misread_as_401_thousand_salary(self):
+        self.assertEqual(salary_check("401K")[0], "verify")
+        self.assertEqual(salary_check("401(k) match")[0], "verify")
+        self.assertEqual(salary_check("$401K")[0], "reject")
+
     def test_experience_requirement_is_not_extracted_as_salary(self):
         description = "Salary: DOE; must have 5 years of HR experience."
         self.assertEqual(extract_description_salary(description), "")

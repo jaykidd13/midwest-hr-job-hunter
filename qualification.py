@@ -198,6 +198,14 @@ def salary_check(salary, employment_type='', description=''):
     employment = str(employment_type or '').lower()
     combined = employment + ' ' + str(description or '').lower()
 
+    # Bare 401K is commonly a retirement benefit, not compensation.
+    if (
+        re.search(r'\b401\s*\(?k\)?\b', text)
+        and '$' not in text
+        and not re.search(r'\b(?:salary|base pay|base salary|compensation)\b', text)
+    ):
+        return 'verify', '401(k) reference is ambiguous and cannot be treated as salary.'
+
     if re.search(r'\b(?:eur|gbp|cad|aud|nzd|sgd)\b|[€£]', text):
         return 'verify', 'Foreign currency detected; convert and verify compensation.'
 
