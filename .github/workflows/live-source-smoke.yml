@@ -1,0 +1,30 @@
+name: Bounded live-source smoke
+
+on:
+  push:
+    branches:
+      - feat/michigan-first-job-quality-20261215
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-source-smoke:
+    name: One public source + disposable SQLite
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install application dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Scan one public source and verify disposable SQLite accounting
+        run: python tools/live_source_smoke.py
