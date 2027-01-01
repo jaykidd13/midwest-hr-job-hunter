@@ -240,7 +240,7 @@ There is no dedicated AI Collaboration OS repository at this audit date. Keep th
   - `apps/e2e/tests/cli/agent.spec.ts`
   - `apps/e2e/features/projects/agents.feature`
   - `.github/workflows/ci.yml`
-  - `AGENT-REFERENCE-MODULES.md`
+  - `AGENTS.md`
 - Test status: latest visible CI and PR-evidence workflows passed on 2027-01-01; extensive CLI and E2E tests.
 - Dependency/maintenance risk: large multi-service Go/TypeScript agent platform. Do not deploy it as our project manager.
 - Port: explicit permission boundaries, human approval for consequential actions, session-scoped context, evidence artifacts, and independent verification patterns.
