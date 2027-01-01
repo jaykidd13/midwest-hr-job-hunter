@@ -282,3 +282,10 @@ There is no dedicated AI Collaboration OS repository at this audit date. Keep th
 6. **AI OS — P1:** formalize the shared audit template, approval gates, and evidence record. Do not add a new automation platform.
 
 Every port must be a separate, reviewable commit/PR on the receiving project's existing branch. No project merges to `main` without explicit approval.
+
+
+## Implementation log
+
+- **2027-01-01 — HR retry behavior:** [PR #156](https://github.com/jaykidd13/midwest-hr-job-hunter/pull/156) adds focused 429/Retry-After regression tests inspired by the ATS Scrapers fixture corpus. Python tests, browser smoke tests, and Python security checks passed. No runtime dependency or copied upstream code was added.
+- **2027-01-01 — HR Android build repair:** commit `15fb45b70c5e1ee904faebe3f1a1a6d0a2fce31e` aligns Java and Kotlin targets at JVM 17 on the existing Android branch. Debug APK job passed and uploaded `midwest-hr-job-hunter-debug-apk` (9,046,231 bytes). Draft PR #154 remains unmerged.
+- **2027-01-01 — IPTV Android build repair:** commit `448c650a658bfc76282c17ade9db475c26fea977` applies the same Java/Kotlin JVM 17 alignment on the existing Android branch. Python validation passed on 3.11, 3.12, and 3.13; Android APK build was still running at the time of this log update. Draft PR #30 remains unmerged.
