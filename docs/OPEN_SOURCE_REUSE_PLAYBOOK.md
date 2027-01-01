@@ -1,5 +1,7 @@
 # Open-Source Reuse Playbook
 
+> Portfolio-wide source selection, license/security review, and porting rules now live in [PORTFOLIO_REUSE_PROCESS.md](PORTFOLIO_REUSE_PROCESS.md). The current cross-project candidate audit and ranked backlog are in [PORTFOLIO_REUSE_AUDIT_2027-01-01.md](PORTFOLIO_REUSE_AUDIT_2027-01-01.md). This file retains the HR-specific ATS reuse decisions.
+
 Date: 2026-12-09
 
 ## Purpose
