@@ -88,7 +88,7 @@ jobs:
 
   live-source-smoke:
     name: Live source and disposable database smoke
-    if: (github.event_name == 'workflow_dispatch' && inputs.run_live_source_smoke == true) || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/michigan-first-job-quality-20261215' || github.event.pull_request.head.ref == 'test/reconcile-live-scan-database-count')
+    if: (github.event_name == 'workflow_dispatch' && inputs.run_live_source_smoke == true) || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'feat/michigan-first-job-quality-20261215' || github.event.pull_request.head.ref == 'test/reconcile-live-scan-database-count')) || (github.event_name == 'push' && (github.ref_name == 'feat/michigan-first-job-quality-20261215' || github.ref_name == 'test/reconcile-live-scan-database-count'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
