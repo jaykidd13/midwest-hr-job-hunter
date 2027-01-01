@@ -1,13 +1,16 @@
 """Real-browser smoke and responsive-layout checks for the Flask application."""
 
 import json
+import re
 import os
 import sqlite3
 import subprocess
 import sys
 import time
 import socket
-from datetime import date, timedelta
+import tempfile
+from contextlib import closing
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -44,28 +47,49 @@ def wait_for_server(process, timeout=30):
 def main():
     environment = os.environ.copy()
     environment["FLASK_SECRET_KEY"] = "browser-test-only-secret-key"
-    server = subprocess.Popen(
-        [sys.executable, str(ROOT / "app.py")],
-        cwd=ROOT,
-        env=environment,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.STDOUT,
+    temporary_database = tempfile.TemporaryDirectory(
+        prefix="hrjh-browser-smoke-"
     )
-
+    database_path = Path(temporary_database.name) / "jobs.db"
+    environment["HR_JOB_HUNTER_DB_PATH"] = str(database_path)
+    server = None
     failures = []
     try:
+        server = subprocess.Popen(
+            [sys.executable, str(ROOT / "app.py")],
+            cwd=ROOT,
+            env=environment,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.STDOUT,
+        )
         wait_for_server(server)
-        with sqlite3.connect(ROOT / "jobs.db") as connection:
+        with closing(sqlite3.connect(database_path)) as connection, connection:
             cursor = connection.execute(
                 """INSERT INTO jobs
-                   (title, company, location, score, decision, salary_status)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
+                   (title, company, location, score, decision, salary_status,
+                    posted_date, posted_at, discovered_at, url)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     "Browser Timeline Test Role", "Browser Test Employer",
-                    "Michigan", 85, "strong_match", "pass"
+                    "Lansing, MI", 85, "strong_match", "pass",
+                    date.today().isoformat(),
+                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "https://careers.example.com/jobs/browser-timeline-test"
                 )
             )
             timeline_job_id = cursor.lastrowid
+            connection.execute(
+                """INSERT INTO jobs
+                   (title, company, location, score, decision, salary_status,
+                    posted_date, url)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    "Browser Unsafe URL Test Role", "Browser Unsafe Test Employer",
+                    "Michigan", 80, "strong_match", "pass",
+                    date.today().isoformat(), "javascript:alert(1)"
+                )
+            )
             cursor = connection.execute(
                 """INSERT INTO application_events
                    (job_id, event_type, title, notes, event_date,
@@ -95,6 +119,7 @@ def main():
                 for viewport in (
                     {"name": "desktop", "width": 1365, "height": 900},
                     {"name": "mobile", "width": 390, "height": 844},
+                    {"name": "mobile-narrow", "width": 360, "height": 800},
                 ):
                     page = browser.new_page(
                         viewport={
@@ -162,6 +187,89 @@ def main():
                             )
 
                         if path == "/":
+                            # The original employer posting must be a visible,
+                            # safe, direct action on a job card, not buried in
+                            # the expandable secondary-details section.
+                            page.goto(
+                                BASE_URL + "/?queue=all",
+                                wait_until="networkidle",
+                                timeout=30000,
+                            )
+                            card = page.locator(
+                                f'article[data-job-id="{timeline_job_id}"]'
+                            )
+                            posting_link = card.get_by_role(
+                                "link", name="Open original posting"
+                            )
+                            if card.get_by_text(
+                                re.compile("First found")
+                            ).count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: first-discovery age is missing from job card"
+                                )
+                            if posting_link.count() != 1 or not posting_link.is_visible():
+                                failures.append(
+                                    f"{viewport['name']} dashboard: missing visible original-posting action"
+                                )
+                            elif (
+                                posting_link.get_attribute("href")
+                                != "https://careers.example.com/jobs/browser-timeline-test"
+                                or posting_link.get_attribute("target") != "_blank"
+                                or "noopener" not in (posting_link.get_attribute("rel") or "")
+                            ):
+                                failures.append(
+                                    f"{viewport['name']} dashboard: original-posting action has incorrect destination or window safety attributes"
+                                )
+                            unsafe_card = page.locator(
+                                'article').filter(has_text="Browser Unsafe URL Test Role"
+                            )
+                            if unsafe_card.count() != 1 or unsafe_card.locator(
+                                ".job-open-posting"
+                            ).count() != 0:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: unsafe javascript URL was rendered as a posting action"
+                                )
+                            fast_track_card = page.locator(
+                                f'article[data-job-id="{timeline_job_id}"]'
+                            )
+                            fast_track_badge = fast_track_card.get_by_text(
+                                "FAST TRACK · posted within 24h"
+                            )
+                            if fast_track_badge.count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: fresh strong-match job did not receive Fast Track badge"
+                                )
+                            fast_track_link = page.get_by_role(
+                                "link", name=re.compile("Fast Track")
+                            )
+                            if fast_track_link.count() != 1:
+                                failures.append(
+                                    f"{viewport['name']} dashboard: Fast Track filter is missing"
+                                )
+                            else:
+                                fast_track_link.click()
+                                page.wait_for_load_state("networkidle")
+                                if page.locator(
+                                    f'article[data-job-id="{timeline_job_id}"]'
+                                ).count() != 1:
+                                    failures.append(
+                                        f"{viewport['name']} dashboard: Fast Track filter did not retain the qualifying fresh job"
+                                    )
+                            if viewport["name"] == "mobile" and posting_link.count() == 1:
+                                card_box = card.bounding_box()
+                                link_box = posting_link.bounding_box()
+                                if (
+                                    card_box is None or link_box is None
+                                    or link_box["width"] < card_box["width"] - 40
+                                ):
+                                    failures.append(
+                                        f"{viewport['name']} dashboard: primary posting action is not full-width on its own row"
+                                    )
+                            page.goto(
+                                BASE_URL + "/",
+                                wait_until="networkidle",
+                                timeout=30000,
+                            )
                             shell = page.locator("main.dashboard-shell")
                             header = page.locator("header.dashboard-header")
                             tabs = page.locator(".dashboard-quick-nav [data-tab-link]")
@@ -186,7 +294,7 @@ def main():
                                 tab_nav_style = tab_nav.evaluate(
                                     "(element) => ({position: getComputedStyle(element).position, top: getComputedStyle(element).top, background: getComputedStyle(element).backgroundColor})"
                                 )
-                                expected_tab_top = "96px" if viewport["name"] == "mobile" else "68px"
+                                expected_tab_top = "96px" if viewport["name"] in ("mobile", "mobile-narrow") else "68px"
                                 if (
                                     tab_nav_style["position"] != "sticky"
                                     or tab_nav_style["top"] != expected_tab_top
@@ -506,7 +614,7 @@ def main():
                             )
 
                         page.locator("#timeline_event_type").select_option("interview")
-                        page.locator("#timeline_event_date").fill((date.today() + timedelta(days=2)).isoformat())
+                        page.locator("#timeline_event_date").fill((date.today() + timedelta(days=7)).isoformat())
                         page.locator("#timeline_event_time").fill("14:30")
                         page.locator("#timeline_event_format").select_option("Video")
                         page.locator("#timeline_event_location").fill("Microsoft Teams")
@@ -683,12 +791,14 @@ def main():
             finally:
                 browser.close()
     finally:
-        server.terminate()
-        try:
-            server.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            server.kill()
-            server.wait(timeout=5)
+        if server is not None:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait(timeout=5)
+        temporary_database.cleanup()
 
     if failures:
         print("Browser smoke checks failed:")

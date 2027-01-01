@@ -124,5 +124,97 @@
     "platform": "smartrecruiters",
     "token": "SteelcaseInc",
     "active": true
+  },
+  {
+    "company": "AdvisaCare",
+    "platform": "workable",
+    "token": "advisacare-2",
+    "active": true
+  },
+  {
+    "company": "AJ Boggs/ProPower",
+    "platform": "greenhouse",
+    "token": "ajboggs",
+    "active": true
+  },
+  {
+    "company": "BorgWarner",
+    "platform": "workday",
+    "token": "borgwarner",
+    "tenant": "borgwarner",
+    "host": "borgwarner.wd5.myworkdayjobs.com",
+    "data_center": "wd5",
+    "site": "BorgWarner_Careers",
+    "locale": "en-US",
+    "active": true,
+    "search_text": "human resources",
+    "search_terms": [
+      "human resources Michigan",
+      "employee relations Michigan",
+      "talent acquisition Michigan",
+      "recruiter Michigan",
+      "human resources United States remote",
+      "human resources United States"
+    ]
+  },
+  {
+    "company": "Stryker",
+    "platform": "workday",
+    "token": "stryker",
+    "tenant": "stryker",
+    "host": "stryker.wd1.myworkdayjobs.com",
+    "data_center": "wd1",
+    "site": "StrykerCareers",
+    "locale": "en-US",
+    "active": true,
+    "search_text": "human resources",
+    "search_terms": [
+      "human resources Michigan",
+      "employee relations Michigan",
+      "talent acquisition Michigan",
+      "recruiter Michigan",
+      "human resources United States remote",
+      "human resources United States"
+    ]
+  },
+  {
+    "company": "Stellantis",
+    "platform": "workday",
+    "token": "stellantis",
+    "tenant": "stellantis",
+    "host": "stellantis.wd3.myworkdayjobs.com",
+    "data_center": "wd3",
+    "site": "External_Career_Site_ID01",
+    "locale": "en-US",
+    "active": true,
+    "search_text": "human resources",
+    "search_terms": [
+      "human resources Michigan",
+      "employee relations Michigan",
+      "talent acquisition Michigan",
+      "recruiter Michigan",
+      "human resources United States remote",
+      "human resources United States"
+    ]
+  },
+  {
+    "company": "Stoneridge",
+    "platform": "workday",
+    "token": "stoneridge",
+    "tenant": "stoneridge",
+    "host": "stoneridge.wd5.myworkdayjobs.com",
+    "data_center": "wd5",
+    "site": "Careers",
+    "locale": "en-US",
+    "active": true,
+    "search_text": "human resources",
+    "search_terms": [
+      "human resources Michigan",
+      "employee relations Michigan",
+      "talent acquisition Michigan",
+      "recruiter Michigan",
+      "human resources United States remote",
+      "human resources United States"
+    ]
   }
 ]

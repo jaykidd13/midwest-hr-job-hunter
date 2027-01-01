@@ -485,7 +485,7 @@ class ApplicationTimelineTests(unittest.TestCase):
         self.assertEqual(len(events), 1)
         self.assertEqual(events[0]["previous_value"], date.today().isoformat())
         self.assertEqual(events[0]["new_value"], reminder)
-        dashboard = self.client.get("/").get_data(as_text=True)
+        dashboard = self.client.get("/?queue=all").get_data(as_text=True)
         self.assertIn("Example Employer", dashboard)
         self.assertIn(reminder, dashboard)
 

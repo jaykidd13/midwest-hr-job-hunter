@@ -1,13 +1,19 @@
-"""Read-only discovery from public Greenhouse, Lever, Ashby, SmartRecruiters, and Workday job boards."""
+"""Read-only discovery from public Greenhouse, Lever, Ashby, SmartRecruiters, Workable, and Workday job boards."""
 
 import json
 import re
 import html
+import time
+import uuid
 from pathlib import Path
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 from urllib.parse import urlparse
 from urllib.error import URLError, HTTPError
+from http.client import IncompleteRead
+
+from scan_accounting import classify_error, determine_scan_state, sanitize_error_detail
+from listing_validation import normalized_listing_fields
 
 BASE = Path(__file__).resolve().parent
 CONFIG = BASE / "job_boards.json"
@@ -30,17 +36,33 @@ WORKDAY_SEARCH_TERMS = (
 MAX_WORKDAY_DETAIL_REQUESTS = 30
 
 
-def load_boards():
+def _load_configured_boards():
     with CONFIG.open("r", encoding="utf-8") as f:
         boards = json.load(f)
 
     if not isinstance(boards, list):
         raise ValueError("job_boards.json must contain a list.")
 
+    return [b for b in boards if isinstance(b, dict)]
+
+
+def _load_active_boards():
     return [
-        b for b in boards
-        if isinstance(b, dict) and b.get("active", True)
+        b for b in _load_configured_boards() if b.get("active", True)
+    ]
+
+
+def load_boards(include_inactive=False):
+    configured = _load_configured_boards()
+    active = [
+        b for b in configured if b.get("active", True)
     ][:MAX_BOARDS_PER_SCAN]
+    if not include_inactive:
+        return active
+    skipped = [
+        b for b in configured if not b.get("active", True)
+    ]
+    return active + skipped
 
 
 def clean_html(value):
@@ -66,6 +88,29 @@ def normalize_date(value, milliseconds=False):
             )
 
         return dt.date().isoformat()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return ""
+
+
+def normalize_timestamp(value, milliseconds=False):
+    """Preserve a source-provided publication timestamp, including its offset.
+
+    Date-only and relative labels are deliberately not promoted to precise
+    timestamps; callers should retain those in posted_date/posted_label.
+    """
+    if value in (None, ""):
+        return ""
+    try:
+        if milliseconds:
+            parsed = datetime.fromtimestamp(float(value) / 1000, tz=timezone.utc)
+        else:
+            raw = str(value).strip()
+            if not re.search(r"[Tt ]\d{2}:\d{2}", raw):
+                return ""
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            return ""
+        return parsed.isoformat(timespec="seconds")
     except (TypeError, ValueError, OverflowError, OSError):
         return ""
 
@@ -142,7 +187,7 @@ def fetch_json(url, payload=None):
             exc.close()
             time.sleep(min(delay, 15.0))
 
-        except (URLError, TimeoutError, ConnectionError, OSError):
+        except (IncompleteRead, URLError, TimeoutError, ConnectionError, OSError):
             if attempt == max_attempts - 1:
                 raise
             time.sleep(min(0.75 * (2 ** attempt), 8.0))
@@ -159,7 +204,7 @@ def fetch_greenhouse(board):
 
     url = (
         "https://boards-api.greenhouse.io/v1/boards/"
-        + token + "/jobs?content=true"
+        + token + "/jobs?content=true&pay_transparency=true"
     )
 
     data = fetch_json(url)
@@ -167,18 +212,39 @@ def fetch_greenhouse(board):
 
     for item in data.get("jobs", []):
         location = item.get("location") or {}
+        published = item.get("first_published") or item.get("first_published_at")
+        salary = ""
+        pay_ranges = item.get("pay_input_ranges") or []
+        if isinstance(pay_ranges, list):
+            for pay_range in pay_ranges:
+                if not isinstance(pay_range, dict):
+                    continue
+                currency = str(pay_range.get("currency_type") or "USD").upper()
+                try:
+                    low_cents = int(pay_range.get("min_cents"))
+                    high_cents = int(pay_range.get("max_cents"))
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                if currency != "USD" or low_cents <= 0 or high_cents < low_cents:
+                    continue
+                salary = f"${low_cents // 100:,}-${high_cents // 100:,}"
+                pay_label = str(pay_range.get("title") or "").lower()
+                if "hour" in pay_label:
+                    salary += " per hour"
+                break
 
         jobs.append({
             "title": item.get("title", ""),
             "company": board["company"],
             "location": location.get("name", ""),
-            "salary": "",
+            "salary": salary,
             "employment_type": "",
             "source": "Greenhouse: " + board["company"],
             "source_type": "Direct employer API",
             "url": item.get("absolute_url", ""),
             "description": clean_html(item.get("content", "")),
-            "posted_date": ""
+            "posted_date": normalize_date(published),
+            "posted_at": normalize_timestamp(published),
         })
 
     return jobs
@@ -249,7 +315,8 @@ def fetch_lever(board):
             "posted_date": normalize_date(
                 item.get("createdAt"),
                 milliseconds=True
-            )
+            ),
+            "posted_at": normalize_timestamp(item.get("createdAt"), milliseconds=True)
         })
 
     return jobs
@@ -305,7 +372,108 @@ def fetch_ashby(board):
                 item.get("descriptionPlain")
                 or clean_html(item.get("descriptionHtml", ""))
             ),
-            "posted_date": normalize_date(item.get("publishedAt"))
+            "posted_date": normalize_date(item.get("publishedAt")),
+            "posted_at": normalize_timestamp(item.get("publishedAt"))
+        })
+
+    return jobs
+
+
+def _workable_job_url(item):
+    """Return only a Workable-hosted HTTPS posting URL."""
+    shortcode = str(item.get("shortcode") or "").strip()
+    if shortcode and re.fullmatch(r"[A-Za-z0-9_-]+", shortcode):
+        return "https://apply.workable.com/j/" + shortcode + "/"
+
+    candidate = str(item.get("url") or item.get("application_url") or "").strip()
+    parsed = urlparse(candidate)
+    if (
+        parsed.scheme == "https"
+        and parsed.hostname == "apply.workable.com"
+        and not parsed.username
+        and not parsed.password
+        and re.search(r"/j/[A-Za-z0-9_-]+/?$", parsed.path)
+    ):
+        return candidate
+    return ""
+
+
+def fetch_workable(board):
+    """Read a company's public Workable job-widget feed."""
+    token = str(board.get("token", "")).strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", token):
+        raise ValueError("Invalid Workable account identifier.")
+
+    url = (
+        "https://apply.workable.com/api/v1/widget/accounts/"
+        + token + "?details=true"
+    )
+    data = fetch_json(url)
+    if not isinstance(data, dict) or not isinstance(data.get("jobs"), list):
+        raise ValueError("Workable response did not contain a jobs list.")
+
+    jobs = []
+    for item in data["jobs"]:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        job_url = _workable_job_url(item)
+        if not title or not job_url:
+            continue
+
+        location_parts = []
+        locations = item.get("locations")
+        if isinstance(locations, list):
+            for place in locations:
+                if isinstance(place, dict):
+                    parts = [
+                        place.get("city"), place.get("state"),
+                        place.get("country")
+                    ]
+                    label = ", ".join(
+                        str(part).strip() for part in parts if part
+                    )
+                else:
+                    label = str(place or "").strip()
+                if label and label not in location_parts:
+                    location_parts.append(label)
+
+        if not location_parts:
+            parts = [item.get("city"), item.get("state"), item.get("country")]
+            label = ", ".join(
+                str(part).strip() for part in parts if part
+            )
+            if label:
+                location_parts.append(label)
+
+        location = "; ".join(location_parts)
+        if item.get("telecommuting") is True:
+            location = (location + " Remote").strip()
+
+        department = item.get("department") or ""
+        if isinstance(department, dict):
+            department = department.get("name") or department.get("label") or ""
+        employment_type = str(item.get("employment_type") or "").strip()
+        description = re.sub(r"\s+([,.;:!?])", r"\1", clean_html(item.get("description", "")))
+        if department:
+            department_label = str(department).strip()
+            description = (
+                "Department: " + department_label + "\n\n" + description
+            ).strip()
+
+        published_on = item.get("published_on")
+        jobs.append({
+            "title": title,
+            "company": board["company"],
+            "location": location,
+            "salary": "",
+            "employment_type": employment_type,
+            "source": "Workable: " + board["company"],
+            "source_type": "Direct employer API",
+            "url": job_url,
+            "description": description,
+            "posted_date": normalize_date(published_on),
+            "posted_at": normalize_timestamp(published_on),
         })
 
     return jobs
@@ -442,7 +610,8 @@ def fetch_smartrecruiters(board):
             "source_type": "Direct employer API",
             "url": apply_url,
             "description": clean_html("\n\n".join(description_parts)),
-            "posted_date": normalize_date(item.get("releasedDate"))
+            "posted_date": normalize_date(item.get("releasedDate")),
+            "posted_at": normalize_timestamp(item.get("releasedDate"))
         })
 
     return jobs
@@ -574,7 +743,8 @@ def fetch_phenom(board):
                 "url": apply_url,
                 "work_location": work_location,
                 "description": clean_html("\n\n".join(description_parts)),
-                "posted_date": normalize_date(item.get("postedDate"))
+                "posted_date": normalize_date(item.get("postedDate")),
+                "posted_at": normalize_timestamp(item.get("postedDate"))
             })
 
         if len(jobs) >= total_hits:
@@ -859,7 +1029,9 @@ def fetch_workday(board):
         job for job in jobs
         if job.get("_workday_external_path") and is_relevant_job(job)
     ]
-    detail_candidates.sort(key=lambda job: _workday_detail_priority(job.get("title", "")))
+    detail_candidates.sort(key=lambda job: _workday_detail_priority(
+        job.get("title", ""), job.get("location", "")
+    ))
 
     for job in jobs:
         job.pop("_workday_external_path", None)
@@ -893,8 +1065,30 @@ def fetch_workday(board):
     return jobs
 
 
-def _workday_detail_priority(title):
-    """Prefer specific employee and HR roles when the detail-request budget is tight."""
+def _workday_detail_priority(title, location=""):
+    """Prioritize Michigan and US-remote HR listings before global results.
+
+    Geography allocates the bounded detail-request budget only. It does not
+    discard international listings or assert work authorization.
+    """
+    place = str(location or "").strip().lower()
+    if re.search(r"\bmichigan\b|,\s*mi\b", place):
+        geography = 0
+    elif (
+        "united states" in place
+        or "u.s." in place
+        or ("remote" in place and re.search(r"\busa\b|\bus remote\b|remote - any state", place))
+    ):
+        geography = 1
+    elif re.search(r",\s*(?:al|ak|az|ar|ca|co|ct|de|fl|ga|hi|id|il|in|ia|ks|ky|la|me|md|ma|mn|ms|mo|mt|ne|nv|nh|nj|nm|ny|nc|nd|oh|ok|or|pa|ri|sc|sd|tn|tx|ut|vt|va|wa|wv|wi|wy)\b", place):
+        geography = 2
+    elif "remote" in place:
+        geography = 3
+    elif place:
+        geography = 5
+    else:
+        geography = 4
+
     value = str(title or "").lower()
     priorities = (
         (0, ("employee relations", "labor relations", "labour relations")),
@@ -903,11 +1097,12 @@ def _workday_detail_priority(title):
         (3, ("payroll", "benefits", "compensation", "hris")),
     )
     padded = " " + value + " "
-    for priority, terms in priorities:
-        if any(term in padded for term in terms):
-            return priority
-    return 4
-
+    role = next(
+        (priority for priority, terms in priorities
+         if any(term in padded for term in terms)),
+        4,
+    )
+    return geography, role
 
 def verify_board_feed(board):
     """
@@ -980,6 +1175,10 @@ def verify_board_feed(board):
         "smartrecruiters": (
             "https://api.smartrecruiters.com/v1/companies/{token}/postings?limit=1&offset=0",
             "content"
+        ),
+        "workable": (
+            "https://apply.workable.com/api/v1/widget/accounts/{token}?details=true",
+            "jobs"
         )
     }
 
@@ -1077,18 +1276,71 @@ def fetch_board(board):
     if platform == "smartrecruiters":
         return fetch_smartrecruiters(board)
 
+    if platform == "workable":
+        return fetch_workable(board)
+
     if platform == "phenom":
         return fetch_phenom(board)
 
     raise ValueError(
-        "Platform must be greenhouse, lever, ashby, smartrecruiters, phenom, or workday."
+        "Platform must be greenhouse, lever, ashby, smartrecruiters, "
+        "workable, phenom, or workday."
     )
 
 
-def scan_boards():
-    boards = load_boards()
+def _scan_now():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def scan_boards(boards=None):
+    """Scan configured boards and return scan-level and per-board accounting."""
+    if boards is None:
+        boards = load_boards(include_inactive=True)
+    else:
+        boards = list(boards or [])
+
+    scan_id = "scan-" + uuid.uuid4().hex
+    started_at = _scan_now()
+    scan_started_monotonic = time.monotonic()
+
+    configured_boards = []
+    board_index_by_key = {}
+    for board in boards:
+        if not isinstance(board, dict):
+            continue
+        key = (
+            str(board.get("platform", "")).strip().lower(),
+            str(board.get("token", "")).strip(),
+        )
+        if key in board_index_by_key:
+            existing_index = board_index_by_key[key]
+            existing = configured_boards[existing_index]
+            if not existing.get("active", True) and board.get("active", True):
+                configured_boards[existing_index] = board
+            continue
+        board_index_by_key[key] = len(configured_boards)
+        configured_boards.append(board)
+
+    skipped_boards = [
+        b for b in configured_boards if not b.get("active", True)
+    ]
+    attempt_boards = [
+        b for b in configured_boards if b.get("active", True)
+    ]
 
     result = {
+        "scan_id": scan_id,
+        "started_at": started_at,
+        "finished_at": None,
+        "duration_ms": None,
+        "state": None,
+        "boards_configured": len(configured_boards),
+        "boards_attempted": 0,
+        "boards_succeeded": 0,
+        "boards_empty": 0,
+        "boards_failed": 0,
+        "boards_skipped": len(skipped_boards),
+        "listings_received": None,
         "boards_checked": 0,
         "listings_found": 0,
         "jobs": [],
@@ -1096,44 +1348,122 @@ def scan_boards():
         "board_results": []
     }
 
-    for board in boards:
+    for board in skipped_boards:
+        result["board_results"].append({
+            "company": str(board.get("company", "Unknown employer")),
+            "platform": str(board.get("platform", "")).strip().lower(),
+            "token": str(board.get("token", "")).strip(),
+            "status": "skipped",
+            "outcome": "skipped",
+            "attempted": 0,
+            "started_at": None,
+            "finished_at": None,
+            "duration_ms": None,
+            "listings_found": 0,
+            "listings_received": None,
+            "error": "",
+            "error_code": None,
+            "error_detail": ""
+        })
+
+    for board in attempt_boards:
+        discovered_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        board_started_at = _scan_now()
+        board_started_monotonic = time.monotonic()
         name = str(board.get("company", "Unknown employer"))
-        platform = str(board.get("platform", "")).lower()
-        token = str(board.get("token", ""))
+        platform = str(board.get("platform", "")).strip().lower()
+        token = str(board.get("token", "")).strip()
 
         result["boards_checked"] += 1
+        result["boards_attempted"] += 1
 
         try:
             jobs = fetch_board(board)
+            if not isinstance(jobs, list):
+                raise ValueError("Board fetch did not return a listing list.")
 
             for listing in jobs:
+                if isinstance(listing, dict):
+                    listing["title"], listing["url"] = normalized_listing_fields(listing)
+                listing["_discovered_at"] = discovered_at
                 listing["_discovery_platform"] = platform
                 listing["_discovery_token"] = token
 
+            duration_ms = max(0, round(
+                (time.monotonic() - board_started_monotonic) * 1000
+            ))
+            board_finished_at = _scan_now()
+            outcome = "success" if jobs else "empty"
+
             result["listings_found"] += len(jobs)
             result["jobs"].extend(jobs)
+            if outcome == "success":
+                result["boards_succeeded"] += 1
+            else:
+                result["boards_empty"] += 1
 
             result["board_results"].append({
                 "company": name,
                 "platform": platform,
                 "token": token,
                 "status": "success",
+                "outcome": outcome,
+                "attempted": 1,
+                "started_at": board_started_at,
+                "finished_at": board_finished_at,
+                "duration_ms": duration_ms,
                 "listings_found": len(jobs),
-                "error": ""
+                "listings_received": len(jobs),
+                "error": "",
+                "error_code": None,
+                "error_detail": ""
             })
 
-        except (HTTPError, URLError, TimeoutError, ValueError,
-                KeyError, OSError, json.JSONDecodeError) as exc:
-            error = str(exc)[:200]
+        except (HTTPError, IncompleteRead, URLError, TimeoutError, ValueError,
+                KeyError, TypeError, OSError, json.JSONDecodeError) as exc:
+            duration_ms = max(0, round(
+                (time.monotonic() - board_started_monotonic) * 1000
+            ))
+            board_finished_at = _scan_now()
+            error_code, error_detail = classify_error(exc)
+            error = sanitize_error_detail(exc)
             result["errors"].append(name + ": " + error)
+            result["boards_failed"] += 1
 
             result["board_results"].append({
                 "company": name,
                 "platform": platform,
                 "token": token,
                 "status": "error",
+                "outcome": "failure",
+                "attempted": 1,
+                "started_at": board_started_at,
+                "finished_at": board_finished_at,
+                "duration_ms": duration_ms,
                 "listings_found": 0,
-                "error": error
+                "listings_received": None,
+                "error": error,
+                "error_code": error_code,
+                "error_detail": error_detail
             })
 
+    completed = [
+        item for item in result["board_results"]
+        if item.get("outcome") in ("success", "empty")
+    ]
+    if completed:
+        result["listings_received"] = sum(
+            int(item.get("listings_received") or 0) for item in completed
+        )
+
+    result["finished_at"] = _scan_now()
+    result["duration_ms"] = max(0, round(
+        (time.monotonic() - scan_started_monotonic) * 1000
+    ))
+    result["state"] = determine_scan_state(
+        result["boards_configured"],
+        result["boards_attempted"],
+        result["boards_failed"],
+        result["boards_skipped"],
+    )
     return result

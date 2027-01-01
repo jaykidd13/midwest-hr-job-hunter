@@ -126,6 +126,64 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         }, [{"confidence": "high", "evidence_summary": "Hiring HR manager"}])
         self.assertEqual(capped["score"], 100)
 
+    def test_existing_project_schema_adds_missing_region_before_indexes_and_seeding(self):
+        import sqlite3
+
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.execute(
+            """CREATE TABLE expansion_projects (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                company TEXT NOT NULL,
+                parent_company TEXT,
+                operating_name TEXT,
+                project_name TEXT NOT NULL,
+                project_type TEXT NOT NULL,
+                lifecycle_stage TEXT NOT NULL DEFAULT 'announcement',
+                announcement_date TEXT,
+                expected_construction_date TEXT,
+                expected_opening_date TEXT,
+                expected_hiring_start_date TEXT,
+                investment_amount REAL,
+                investment_qualifier TEXT NOT NULL DEFAULT 'exact',
+                projected_jobs INTEGER,
+                description TEXT,
+                career_url TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )"""
+        )
+        connection.execute(
+            """INSERT INTO expansion_projects
+               (company, project_name, project_type, lifecycle_stage)
+               VALUES (?, ?, ?, ?)""",
+            ("Legacy Employer", "Legacy Facility", "Manufacturing", "announcement"),
+        )
+
+        init_expansion_schema(connection)
+
+        columns = {
+            row["name"] for row in connection.execute(
+                "PRAGMA table_info(expansion_projects)"
+            )
+        }
+        self.assertTrue({
+            "city", "region", "state", "hiring_priority_score",
+            "hiring_priority_label", "hiring_priority_reasons",
+        }.issubset(columns))
+        legacy = connection.execute(
+            "SELECT company, project_name, region FROM expansion_projects "
+            "WHERE company='Legacy Employer'"
+        ).fetchone()
+        self.assertIsNotNone(legacy)
+        self.assertEqual(legacy["project_name"], "Legacy Facility")
+        self.assertIsNone(legacy["region"])
+        self.assertIsNotNone(connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='index' "
+            "AND name='idx_expansion_projects_identity'"
+        ).fetchone())
+        connection.close()
+
     def test_existing_source_directory_schema_is_migrated_additively(self):
         import sqlite3
 
@@ -167,6 +225,47 @@ class ExpansionIntelligenceTests(unittest.TestCase):
             "SELECT name FROM sqlite_master WHERE type='table' AND name='expansion_candidates'"
         ).fetchone())
         connection.close()
+
+
+    def test_seed_reuses_legacy_project_when_stricter_unique_constraint_ignores_insert(self):
+        import sqlite3
+        from expansion_intelligence import STARTER_PROJECTS
+
+        item = STARTER_PROJECTS[0]
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        # Some pre-feature databases used a stricter identity constraint than
+        # the current company/project/city/state index.
+        connection.execute("""
+            CREATE TABLE expansion_projects (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                company TEXT NOT NULL,
+                project_name TEXT NOT NULL,
+                UNIQUE(company, project_name)
+            )
+        """)
+        connection.execute(
+            "INSERT INTO expansion_projects (company, project_name) VALUES (?, ?)",
+            (item["company"], item["project_name"]),
+        )
+
+        init_expansion_schema(connection)
+
+        rows = connection.execute(
+            "SELECT id, city FROM expansion_projects WHERE company=? AND project_name=?",
+            (item["company"], item["project_name"]),
+        ).fetchall()
+        self.assertEqual(len(rows), 1)
+        self.assertIsNone(rows[0]["city"])
+        self.assertGreaterEqual(connection.execute(
+            "SELECT COUNT(*) FROM expansion_evidence WHERE project_id=?",
+            (rows[0]["id"],),
+        ).fetchone()[0], 1)
+        connection.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
 
     def test_schema_is_separate_additive_and_repeatable(self):
         with app_module.db() as connection:
@@ -776,6 +875,67 @@ class ExpansionIntelligenceTests(unittest.TestCase):
         self.assertEqual(project["lifecycle_stage"], "construction")
         self.assertEqual(project["investment_amount"], 4935646)
         self.assertEqual(project["projected_jobs"], 42)
+
+
+    def test_legacy_project_table_adds_priority_and_location_columns_before_indexes(self):
+        import sqlite3
+
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        # Model the sparse pre-feature table found in real local databases:
+        # seed, date, location, investment, and priority columns are absent.
+        connection.execute("""
+            CREATE TABLE expansion_projects (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                company TEXT NOT NULL,
+                project_name TEXT NOT NULL
+            )
+        """)
+        connection.execute(
+            """INSERT INTO expansion_projects
+               (company, project_name, project_type, lifecycle_stage)
+               VALUES (?, ?, ?, ?)""",
+            ("Legacy Manufacturing", "Plant expansion", "Facility expansion",
+             "construction"),
+        )
+
+        init_expansion_schema(connection)
+
+        columns = {
+            row["name"] for row in connection.execute(
+                "PRAGMA table_info(expansion_projects)"
+            )
+        }
+        self.assertTrue({
+            "parent_company", "operating_name", "project_type", "lifecycle_stage",
+            "announcement_date", "expected_construction_date",
+            "expected_opening_date", "expected_hiring_start_date",
+            "investment_amount", "investment_qualifier", "projected_jobs",
+            "description", "career_url", "hiring_priority_score",
+            "hiring_priority_label", "hiring_priority_reasons",
+            "city", "region", "state", "created_at", "updated_at",
+        }.issubset(columns))
+        legacy = connection.execute(
+            """SELECT company, project_name, hiring_priority_score,
+                      hiring_priority_label, hiring_priority_reasons
+               FROM expansion_projects
+               WHERE company='Legacy Manufacturing'"""
+        ).fetchone()
+        self.assertIsNotNone(legacy)
+        self.assertEqual(legacy["project_name"], "Plant expansion")
+        self.assertEqual(legacy["hiring_priority_score"], 0)
+        self.assertEqual(legacy["hiring_priority_label"], "Watch")
+        self.assertEqual(legacy["hiring_priority_reasons"], "[]")
+        self.assertIsNotNone(connection.execute(
+            """SELECT name FROM sqlite_master
+               WHERE type='index' AND name='idx_expansion_projects_stage'"""
+        ).fetchone())
+
+        init_expansion_schema(connection)
+        self.assertEqual(connection.execute(
+            "SELECT COUNT(*) FROM expansion_projects WHERE company='Legacy Manufacturing'"
+        ).fetchone()[0], 1)
+        connection.close()
 
 
 if __name__ == "__main__":

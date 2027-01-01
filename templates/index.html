@@ -6,6 +6,30 @@
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/shortlist-refresh.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-dashboard-repair.css') }}">
+<style>
+.shortlist-queues{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0 .5rem}
+.queue-chip{display:inline-flex;align-items:center;gap:.4rem;padding:.4rem .75rem;border:1px solid #c9d1d9;border-radius:999px;text-decoration:none;color:inherit;font-size:.9rem}
+.queue-chip strong{font-variant-numeric:tabular-nums}
+.queue-chip.is-active{background:#1f4e79;border-color:#1f4e79;color:#fff}
+.queue-description{margin:.25rem 0 1rem;color:#4a5568;font-size:.9rem}
+.job-card-queue{display:flex;flex-wrap:wrap;gap:.35rem .75rem;align-items:center;margin:.5rem 0;font-size:.85rem}
+.job-queue-badge{padding:.1rem .55rem;border-radius:999px;background:#e8eef5;font-weight:600}
+.job-queue-badge.queue-actionable{background:#dff3e4;color:#1b5e20}
+.job-queue-badge.queue-salary,.job-queue-badge.queue-review,.job-queue-badge.queue-unverified{background:#fff3cd;color:#7a5b00}
+.job-queue-badge.queue-stale,.job-queue-badge.queue-inactive{background:#eceff1;color:#455a64}
+.job-queue-badge.queue-rejected{background:#fde2e1;color:#8a1c14}
+.job-board-presence{color:#5f6b7a;flex-basis:100%}
+.today-focus{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.65rem;margin:1rem 0}
+.today-focus a{display:flex;flex-direction:column;gap:.3rem;padding:.85rem 1rem;border:1px solid #d7dee7;border-radius:.7rem;text-decoration:none;color:inherit;background:#fff;min-width:0}
+.today-focus a:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+.today-focus strong{font-size:1.45rem;font-variant-numeric:tabular-nums}
+.today-focus span{font-weight:650}
+.today-focus small{color:#536273;line-height:1.35}
+.today-focus .focus-primary{border-color:#9ac7a5;background:#f2faf4}
+@media(max-width:520px){.today-focus{grid-template-columns:1fr 1fr}.today-focus a{padding:.7rem}.today-focus strong{font-size:1.25rem}}
+</style>
 </head>
 <body id="top">
 
@@ -43,11 +67,33 @@
 </nav>
 <section id="shortlist-panel" role="tabpanel" aria-labelledby="tab-shortlist" tabindex="0" data-dashboard-tab="shortlist">
 <div class="stats">
-<div class="stat"><b>{{ total_jobs }}</b><span>Tracked jobs</span></div>
+<div class="stat"><b>{{ total_jobs }}</b><span>Jobs in current view</span></div>
 <div class="stat"><b>{{ counts.get('strong_match',0) }}</b><span>Strong matches</span></div>
 <div class="stat"><b>{{ counts.get('review',0) }}</b><span>Fit review</span></div>
 <div class="stat"><b>{{ counts.get('reject',0) }}</b><span>Rejected</span></div>
 </div>
+<section class="today-focus" aria-label="Today's job search priorities">
+  <a class="focus-primary" href="{{ url_for('index', queue='actionable', sort='recommended', page_size=page_size) }}">
+    <strong>{{ queue_counts.get('actionable', 0) }}</strong>
+    <span>Ready to review</span>
+    <small>Fresh roles meeting current salary, location and qualification checks.</small>
+  </a>
+  <a href="{{ url_for('index', queue='salary', sort='newest', page_size=page_size) }}">
+    <strong>{{ queue_counts.get('salary', 0) }}</strong>
+    <span>Verify compensation</span>
+    <small>Potential matches that need salary confirmation before applying.</small>
+  </a>
+  <a href="{{ url_for('index', queue='review', sort='recommended', page_size=page_size) }}">
+    <strong>{{ queue_counts.get('review', 0) }}</strong>
+    <span>Needs a closer look</span>
+    <small>Roles with qualification or eligibility details to resolve.</small>
+  </a>
+  <a href="{{ url_for('index', queue='unverified', sort='newest', page_size=page_size) }}">
+    <strong>{{ queue_counts.get('unverified', 0) }}</strong>
+    <span>Check posting dates</span>
+    <small>Listings whose freshness cannot yet be confirmed.</small>
+  </a>
+</section>
 <section class="job-search-metrics" aria-label="Job search performance">
   <div class="job-search-metrics-heading">
     <h2>Job search results</h2>
@@ -71,7 +117,7 @@
   <div class="pipeline-stages">
     {% for stage in ['Interested', 'Preparing Application', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] %}
     <a class="pipeline-stage {% if selected_application == stage %}is-active{% endif %}"
-       href="{{ url_for('index', sort=sort_order, decision=selected or None, application=stage, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size) }}"
+       href="{{ url_for('index', sort=sort_order, decision=selected or None, application=stage, queue=(('tracked' if stage in ['Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'] else 'all') if selected_queue else None), q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size) }}"
        aria-current="{% if selected_application == stage %}true{% else %}false{% endif %}">
       <span>{{stage}}</span>
       <strong>{{application_counts.get(stage, 0)}}</strong>
@@ -80,12 +126,39 @@
   </div>
 </section>
 <div class="filters" id="saved-job-shortcut"><b>Saved jobs:</b>
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, page_size=page_size) }}">All jobs</a>
-<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved='1', page_size=page_size) }}">Saved (<span data-saved-count>{{ saved_count }}</span>)</a>
+<a href="{{ url_for('index', queue='all', sort=sort_order, page_size=page_size) }}">All jobs</a>
+<a href="{{ url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, queue=('saved' if selected_queue else None), saved='1', page_size=page_size) }}">Saved (<span data-saved-count>{{ saved_count }}</span>)</a>
 </div>
+<nav class="shortlist-queues" aria-label="Job queues">
+  {% for q in queue_definitions %}
+  <a class="queue-chip{% if selected_queue == q.key %} is-active{% endif %}" href="{{ url_for('index', queue=q.key, sort=sort_order, page_size=page_size) }}" data-queue="{{ q.key }}" data-count="{{ queue_counts[q.key] }}"{% if selected_queue == q.key %} aria-current="true"{% endif %}><span>{{ q.label }}</span><strong>{{ queue_counts[q.key] }}</strong></a>
+  {% endfor %}
+</nav>
+<nav class="shortlist-queues" aria-label="Fresh opportunity filters">
+  <a class="queue-chip{% if first_look_filter %} is-active{% endif %}"
+     href="{{ url_for('index', queue=selected_queue or 'actionable', first_look=('' if first_look_filter else '1'), sort='newest', page_size=page_size) }}"
+     aria-current="{% if first_look_filter %}true{% else %}false{% endif %}">
+    <span>First Look · verified strong matches posted within 12 hours</span>
+    <strong>{{ first_look_count }}</strong>
+  </a>
+  <a class="queue-chip{% if fast_track_filter %} is-active{% endif %}"
+     href="{{ url_for('index', queue=selected_queue or 'actionable', fast_track=('' if fast_track_filter else '1'), sort='newest', page_size=page_size) }}"
+     aria-current="{% if fast_track_filter %}true{% else %}false{% endif %}">
+    <span>Fast Track · verified strong matches posted within 24 hours</span>
+    <strong>{{ fast_track_count }}</strong>
+  </a>
+</nav>
+{% if selected_queue %}
+<p class="queue-description">{% for q in queue_definitions %}{% if q.key == selected_queue %}<b>{{ q.label }}:</b> {{ q.description }}{% endif %}{% endfor %}</p>
+{% else %}
+<p class="queue-description">Classic view of every active listing. Choose a queue above for the actionable shortlist.</p>
+{% endif %}
 <div class="dashboard-search-area"><form class="search-form" method="get" action="/">
   {% if selected %}<input type="hidden" name="decision" value="{{selected}}">{% endif %}
-  <input type="hidden" name="lifecycle" value="{{selected_lifecycle}}">
+  {% if selected_lifecycle %}<input type="hidden" name="lifecycle" value="{{selected_lifecycle}}">{% endif %}
+  {% if selected_queue %}<input type="hidden" name="queue" value="{{selected_queue}}">{% endif %}
+  {% if fast_track_filter %}<input type="hidden" name="fast_track" value="1">{% endif %}
+  {% if first_look_filter %}<input type="hidden" name="first_look" value="1">{% endif %}
   {% if saved_filter %}<input type="hidden" name="saved" value="{{saved_filter}}">{% endif %}
   <input type="search" name="q" value="{{search_query}}" placeholder="Search title, company, location, source, or description">
   <button type="submit">Search</button>
@@ -98,7 +171,7 @@
     </select>
   </label>
   {% if search_query %}
-  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page_size=page_size)}}">Clear search</a>
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, page_size=page_size)}}">Clear search</a>
   {% endif %}
 
   <label class="page-size-control">Jobs per page
@@ -161,6 +234,7 @@
   <div>
     <h2 id="job-shortlist">Job shortlist</h2>
 <p class="muted">Ranked by eligibility, location preference, posting recency, then qualification score. Unverified information is flagged for review.</p>
+{% if selected_queue %}<p class="muted queue-record-count">{{ queue_labels[selected_queue] }}: {{ queue_counts[selected_queue] }} records{% if total_jobs != queue_counts[selected_queue] %}; {{ total_jobs }} match the current filters{% endif %}.</p>{% endif %}
   </div>
   <p class="shortlist-result-count">Showing {{ ((page - 1) * page_size) + (1 if total_jobs else 0) }} to {{ [page * page_size, total_jobs]|min }} of {{total_jobs}} jobs</p>
 </div>
@@ -168,15 +242,15 @@
 {% if total_pages > 1 %}
 <div class="pagination">
   {% if page > 1 %}
-  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page=page - 1, page_size=page_size)}}">← Previous</a>
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), first_look=('1' if first_look_filter else None), page=page - 1, page_size=page_size)}}">← Previous</a>
   {% endif %}
   <span class="page-indicator">Page {{page}} of {{total_pages}}</span>
  {% for p in range([1, page - 2]|max, [total_pages, page + 2]|min + 1) %}
    {% if p == page %}<span class="page-current">{{p}}</span>
-   {% else %}<a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page=p, page_size=page_size)}}">{{p}}</a>{% endif %}
+   {% else %}<a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), first_look=('1' if first_look_filter else None), page=p, page_size=page_size)}}">{{p}}</a>{% endif %}
  {% endfor %}
   {% if page < total_pages %}
-  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page=page + 1, page_size=page_size)}}">Next →</a>
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), first_look=('1' if first_look_filter else None), page=page + 1, page_size=page_size)}}">Next →</a>
   {% endif %}
 </div>
 {% endif %}
@@ -198,8 +272,10 @@
       <p class="job-employer-location"><strong>{{j.company}}</strong><span>{{j.location}}</span></p>
       <div class="job-card-context">
         <span class="job-location-priority">{{ j.location_label }} location fit</span>
+        {% if j.is_first_look %}<span class="job-queue-badge queue-actionable">FIRST LOOK · posted within 12h</span>{% endif %}{% if j.is_fast_track %}<span class="job-queue-badge queue-actionable">FAST TRACK · posted within 24h</span>{% endif %}
         <span class="job-freshness"><b>{{ j.posting_recency_label }}</b>{% if j.posting_age_warning %}<em>{{ j.posting_age_warning }}</em>{% endif %}</span>
         {% if j.posted_date %}<span>Posted {{j.posted_date}}</span>{% endif %}
+        {% if j.discovery_recency_label %}<span class="job-discovery-time">{{ j.discovery_recency_label }}</span>{% endif %}
         {% if j.source %}<span>Via {{j.source}}</span>{% endif %}
       </div>
     </div>
@@ -210,6 +286,12 @@
       {% if j.salary_status == 'verify' %}<span class="tag warn">Verify salary</span>{% endif %}
     </div>
   </header>
+
+  <div class="job-card-queue">
+    <span class="job-queue-badge queue-{{ j.queue }}">{{ queue_labels[j.queue] }}</span>
+    <span class="job-queue-reason">{{ j.queue_reason }}</span>
+    <span class="job-board-presence">{{ j.board_presence }}</span>
+  </div>
 
   <div class="job-card-main">
     <div class="job-card-compensation">
@@ -264,32 +346,37 @@
       <details class="job-secondary-details"><summary>More posting details</summary>
         <p><b>Date posted:</b> {{j.posted_date or 'Not provided'}} · <b>Origin:</b> {{j.source or 'Not recorded'}}{% if j.source_type %} ({{j.source_type}}){% endif %}</p>
         {% if j.added_at %}<p class="muted">Added to tracker: {{j.added_at}}</p>{% endif %}
-        {% if j.url %}<a href="{{j.url}}" target="_blank" rel="noopener">Open original posting</a>{% endif %}
+        {% if j.url and (j.url|string|trim).lower().startswith(('http://', 'https://')) %}<a href="{{j.url|string|trim}}" target="_blank" rel="noopener noreferrer">Open original posting</a>{% endif %}
       </details>
     </div>
-    <form class="job-save-form" method="post" action="/job/{{j.id}}/save">
-      <input type="hidden" name="saved" value="{{ 0 if j.is_saved else 1 }}">
-      <button type="submit">{{ 'Remove from saved' if j.is_saved else 'Save job' }}</button>
-    </form>
+    <div class="job-card-primary-actions">
+      {% if j.url and (j.url|string|trim).lower().startswith(('http://', 'https://')) %}
+      <a class="job-open-posting" href="{{j.url|string|trim}}" target="_blank" rel="noopener noreferrer">Open original posting <span aria-hidden="true">↗</span></a>
+      {% endif %}
+      <form class="job-save-form" method="post" action="/job/{{j.id}}/save">
+        <input type="hidden" name="saved" value="{{ 0 if j.is_saved else 1 }}">
+        <button type="submit">{{ 'Remove from saved' if j.is_saved else 'Save job' }}</button>
+      </form>
+    </div>
   </footer>
 </article>
 {% else %}
-<p class="empty-job-state">No jobs match this filter. Import a CSV to build your shortlist.</p>
+{% if selected_queue == 'actionable' %}<p class="empty-job-state">No jobs currently meet every actionable check. Review the verification queues above, or open All records for history.</p>{% else %}<p class="empty-job-state">No jobs match this filter. Import a CSV to build your shortlist.</p>{% endif %}
 {% endfor %}
 </div>
 
 {% if total_pages > 1 %}
 <div class="pagination">
   {% if page > 1 %}
-  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page=page - 1, page_size=page_size)}}">← Previous</a>
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), first_look=('1' if first_look_filter else None), page=page - 1, page_size=page_size)}}">← Previous</a>
   {% endif %}
   <span class="page-indicator">Page {{page}} of {{total_pages}}</span>
  {% for p in range([1, page - 2]|max, [total_pages, page + 2]|min + 1) %}
    {% if p == page %}<span class="page-current">{{p}}</span>
-   {% else %}<a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page=p, page_size=page_size)}}">{{p}}</a>{% endif %}
+   {% else %}<a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), first_look=('1' if first_look_filter else None), page=p, page_size=page_size)}}">{{p}}</a>{% endif %}
  {% endfor %}
   {% if page < total_pages %}
-  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, page=page + 1, page_size=page_size)}}">Next →</a>
+  <a href="{{url_for('index', sort=sort_order,  decision=selected or None, application=selected_application or None, q=search_query or None, lifecycle=selected_lifecycle, saved=saved_filter or None, queue=selected_queue or None, fast_track=('1' if fast_track_filter else None), first_look=('1' if first_look_filter else None), page=page + 1, page_size=page_size)}}">Next →</a>
   {% endif %}
 </div>
 {% endif %}
@@ -496,6 +583,75 @@ required>
 <button type="submit">Add employer board</button>
 </form>
 
+{% if latest_scan %}
+<div class="source" id="latest-scan-summary">
+<b>Latest scan summary</b>
+<small>Scan {{ latest_scan.scan_id }} · {{ latest_scan.state_label }} · Started {{ latest_scan.started_at or 'Unknown' }}{% if latest_scan.finished_at %} · Finished {{ latest_scan.finished_at }}{% endif %} · Duration {% if latest_scan.duration_ms is not none %}{{ latest_scan.duration_ms }} ms{% else %}Unknown{% endif %}</small>
+{% if latest_scan.state == 'success' %}
+<p><span class="tag good">Success</span> All attempted employer boards completed successfully.</p>
+{% elif latest_scan.state == 'partial_failure' %}
+<p><span class="tag bad">Partial failure</span> Some employer boards failed or were skipped. This scan is not a full success.</p>
+{% elif latest_scan.state == 'failure' %}
+<p><span class="tag bad">Failure</span> No attempted employer board completed successfully.</p>
+{% else %}
+<p><span class="tag bad">Unknown</span> The scan state is unknown or was not recorded. Do not treat this scan as a full success.</p>
+{% endif %}
+<p class="muted"><b>Source activity:</b>
+Boards configured {{ latest_scan.boards_configured }} ·
+Attempted {{ latest_scan.boards_attempted }} ·
+Succeeded {{ latest_scan.boards_succeeded }} ·
+Empty {{ latest_scan.boards_empty }} ·
+Failed {{ latest_scan.boards_failed }} ·
+Skipped {{ latest_scan.boards_skipped }}
+</p>
+<p class="muted"><b>Listings received from sources:</b>
+{% if latest_scan.listings_received is not none %}{{ latest_scan.listings_received }}{% else %}Unknown (no successful board response){% endif %}
+</p>
+<p class="muted"><b>Eligibility processing:</b>
+Eligible after normalization {% if latest_scan.eligible_after_normalization is not none %}{{ latest_scan.eligible_after_normalization }}{% else %}Unknown{% endif %} ·
+Relevance accepted {{ latest_scan.relevance_accepted }} ·
+Relevance rejected {{ latest_scan.rejected_relevance }} ·
+Validation rejected {{ latest_scan.rejected_validation }} ·
+Missing required fields {{ latest_scan.missing_required_fields }}
+</p>
+<p class="muted"><b>Changes saved to job tracker:</b>
+New jobs added {{ latest_scan.inserted_new }} ·
+Existing jobs updated {{ latest_scan.updated_existing }} ·
+Duplicates skipped {{ latest_scan.unchanged_duplicate }} ·
+Listings deactivated by lifecycle reconciliation {{ latest_scan.lifecycle_deactivated }}
+</p>
+<p class="muted">Source listing totals are not newly saved jobs. Only the job tracker changes line counts listings added or updated.</p>
+{% if latest_scan.error_code %}
+<p class="muted"><span class="tag bad">{{ latest_scan.error_code }}</span> {{ latest_scan.error_detail or '' }}</p>
+{% endif %}
+<h3>Latest scan per-board health</h3>
+{% for board in latest_scan.board_results %}
+<div class="source">
+<b>{{ board.company or board.token }}</b>
+<small>{{ board.platform }} · {{ board.token }}</small>
+<small>Status:
+{% if board.status == 'success' %}<span class="tag good">Success</span>
+{% elif board.status == 'empty' %}<span class="tag bad">Empty</span>
+{% elif board.status == 'partial_failure' %}<span class="tag bad">Partial failure</span>
+{% elif board.status == 'failure' %}<span class="tag bad">Failure</span>
+{% elif board.status == 'skipped' %}<span class="tag bad">Skipped</span>
+{% else %}<span class="tag bad">Unknown</span>{% endif %}
+</small>
+<small>Listings received: {% if board.listings_received is not none %}{{ board.listings_received }}{% else %}Unknown{% endif %} ·
+Eligible after normalization: {% if board.eligible_after_normalization is not none %}{{ board.eligible_after_normalization }}{% else %}Unknown{% endif %} ·
+Relevance accepted: {{ board.relevance_accepted }}</small>
+<small>Tracker changes: {{ board.inserted_new }} new · {{ board.updated_existing }} updated · {{ board.unchanged_duplicate }} duplicates</small>
+<small>Rejected: {{ board.rejected_relevance }} relevance · {{ board.rejected_validation }} validation · {{ board.missing_required_fields }} missing required fields</small>
+{% if board.lifecycle_deactivated is not none %}<small>Lifecycle deactivations: {{ board.lifecycle_deactivated }}</small>{% endif %}
+{% if board.error_code %}<small><span class="tag bad">{{ board.error_code }}</span> {{ board.error_detail or '' }}</small>{% endif %}
+<small>Last attempt: {{ board.last_attempt_at or 'Unknown' }} · Last success: {{ board.last_success_at or 'Never' }}</small>
+</div>
+{% else %}
+<p class="muted">No per-board results were recorded for this scan.</p>
+{% endfor %}
+</div>
+{% endif %}
+
 {% if employer_boards %}
 <div class="source">
 <b>Scan diagnostics</b>
@@ -523,6 +679,15 @@ Never scanned: {{scan_diagnostics.never}}
 <small>{{board.platform|capitalize}} · {{board.token}}</small>
 {% if board.last_checked %}
 <small>Last checked: {{board.last_checked}}</small>
+{% if board.latest_scan_status %}
+<small>Latest scan: {{board.latest_scan_status|replace('_', ' ')|title }}
+{% if board.latest_listings_received is not none %} · {{board.latest_listings_received}} received{% endif %}
+{% if board.latest_relevance_accepted is not none %} · {{board.latest_relevance_accepted}} relevance accepted{% endif %}
+</small>
+{% if board.latest_inserted_new is not none or board.latest_updated_existing is not none %}
+<small><span class="tag good">{{board.latest_inserted_new or 0}} new · {{board.latest_updated_existing or 0}} updated</span> · {{board.latest_duplicates or 0}} unchanged duplicates</small>
+{% endif %}
+{% endif %}
 {% if board.scan_issue_type == 'drop' %}
 <small><span class="tag bad">Major decline</span> {{board.scan_diagnostic}}</small>
 {% elif board.scan_status == 'success' and board.listings_found == 0 %}

@@ -7,7 +7,7 @@ import uuid
 import zipfile
 import csv
 import re
-from flask import Flask, render_template, request, redirect, url_for, flash
+from flask import Flask, render_template, request, redirect, url_for, flash, g
 import sqlite3, csv, io, json
 from contextlib import contextmanager
 from pathlib import Path
@@ -21,12 +21,22 @@ from qualification import (
 )
 from sources import SOURCE_CATALOG, BLOCKED_DOMAINS, ROLE_SEARCHES
 from discovery import load_boards, scan_boards, is_relevant_job
+from listing_validation import normalized_listing_fields, is_valid_http_url
+from dashboard_queues import (
+    ALL_QUEUE_KEYS, board_presence_label, calendar_age_days, classify_job,
+    queue_definitions, queue_labels, reconcile_queue_with_stage,
+)
+from job_lifecycle import reconcile_successful_board_scan
+from scan_accounting import (
+    determine_scan_state, init_scan_accounting_schema, save_scan_accounting,
+    bounded_error_code, bounded_error_detail,
+)
 from expansion_intelligence import expansion_bp, init_expansion_schema
 from pypdf import PdfReader
 from docx import Document
 
 BASE = Path(__file__).resolve().parent
-DB = BASE / 'jobs.db'
+DB = Path(os.environ.get('HR_JOB_HUNTER_DB_PATH') or (BASE / 'jobs.db'))
 RESUME_STORAGE = BASE / 'private_resumes'
 app = Flask(__name__)
 app.register_blueprint(expansion_bp)
@@ -104,9 +114,9 @@ def record_application_event(
 def canonical_job_url(url):
     """Remove tracking noise while preserving meaningful job identifiers."""
     try:
-        parsed = urlparse(str(url or "").strip())
-        if not parsed.hostname:
+        if not is_valid_http_url(url):
             return ""
+        parsed = urlparse(str(url or "").strip())
 
         host = parsed.hostname.lower()
         if host.startswith("www."):
@@ -498,6 +508,8 @@ def init_db():
             error TEXT
         )""")
 
+        init_scan_accounting_schema(c)
+
         existing = {r['name'] for r in c.execute("PRAGMA table_info(jobs)")}
         for name, definition in [
             ('is_saved', 'INTEGER NOT NULL DEFAULT 0'),
@@ -507,6 +519,8 @@ def init_db():
             ('application_notes', 'TEXT'),
 
             ('posted_date', 'TEXT'),
+            ('posted_at', 'TEXT'),
+            ('discovered_at', 'TEXT'),
             ('source_type', 'TEXT'),
             ('relocation_status', 'TEXT'),
             ('relocation_evidence', 'TEXT'),
@@ -847,10 +861,76 @@ def posting_age_minutes(value, now=None):
     return max(0, age)
 
 
+def is_fast_track_job(job):
+    """Strong, actionable posting discovered within the last 24 hours.
+
+    Requires a trustworthy publication timestamp and a secure employer link;
+    recent discovery alone never makes a job Fast Track.
+    """
+    # Only an exact, timezone-aware source timestamp qualifies. A date-only
+    # value must never be treated as midnight and mistaken for a fresh post.
+    posted_at = job.get('posted_at')
+    age = posting_age_minutes(posted_at) if posted_at else None
+    if age is None or age > 24 * 60:
+        return False
+    if job.get('is_active') != 1 or job.get('queue') != 'actionable':
+        return False
+    if job.get('decision') not in {'strong_match', 'qualified'}:
+        return False
+    parsed = urlparse(str(job.get('url') or '').strip())
+    return (
+        parsed.scheme == 'https'
+        and bool(parsed.hostname)
+        and not parsed.username
+        and not parsed.password
+    )
+
+
+def is_first_look_job(job):
+    """A Fast Track job published within the first 12 hours."""
+    if not is_fast_track_job(job):
+        return False
+    posted_at = job.get('posted_at')
+    age = posting_age_minutes(posted_at) if posted_at else None
+    return age is not None and age <= 12 * 60
+
+
 def posted_sort_value(value):
     age = posting_age_minutes(value)
     return date.min if age is None else date.today()
 
+
+
+def _dashboard_now():
+    # Single clock for dashboard classification; tests replace this hook.
+    return _posting_now()
+
+
+def dashboard_age_days(value, now):
+    # Whole calendar days since the posting date, or None when unverifiable.
+    posted = _parse_posting_datetime(value, now)
+    if posted is None:
+        return None
+    return calendar_age_days(posted, now)
+
+
+@app.url_defaults
+def preserve_dashboard_queue(endpoint, values):
+    # Carry the selected queue through queue navigation, but never let it
+    # override an explicit classic listing filter such as Inactive or Stale.
+    classic_filter_names = ('lifecycle', 'decision', 'application', 'saved')
+    classic_filter_requested = any(
+        values.get(name) or request.args.get(name)
+        for name in classic_filter_names
+    )
+    if (
+        endpoint == 'index'
+        and 'queue' not in values
+        and not classic_filter_requested
+    ):
+        queue = getattr(g, 'dashboard_queue', '')
+        if queue:
+            values['queue'] = queue
 
 
 def contract_estimates(job):
@@ -1008,8 +1088,14 @@ def contract_estimates(job):
     }
 
 def save_job(job):
+    title, url = normalized_listing_fields(job)
+    if not title or not is_valid_http_url(url):
+        return 'invalid'
+
+    job = dict(job)
+    job['title'] = title
+    job['url'] = url
     source = job.get('source', 'CSV import')
-    url = job.get('url', '')
 
     if blocked_source(source, url):
         return 'blocked'
@@ -1078,7 +1164,7 @@ def save_job(job):
 
                 for field in (
                     'description', 'salary', 'employment_type',
-                    'posted_date', 'location', 'work_location',
+                    'posted_date', 'posted_at', 'location', 'work_location',
                     'weekly_hours'
                 ):
                     incoming = str(job.get(field) or '').strip()
@@ -1110,7 +1196,10 @@ def save_job(job):
 
                 c.execute("""UPDATE jobs SET
                     description=?, salary=?, employment_type=?,
-                    posted_date=?, location=?, work_location=?,
+                    posted_date=?,
+                    posted_at=COALESCE(NULLIF(?, ''), posted_at),
+                    location=?, work_location=?,
+                    discovered_at=COALESCE(NULLIF(discovered_at, ''), ?),
                     score=?, decision=?, salary_status=?,
                     reasons=?, gaps=?,
                     contract_duration_weeks=?, weekly_hours=?,
@@ -1121,8 +1210,10 @@ def save_job(job):
                     merged.get('salary', ''),
                     merged.get('employment_type', ''),
                     merged.get('posted_date', ''),
+                    merged.get('posted_at', ''),
                     merged.get('location', ''),
                     merged.get('work_location', ''),
+                    job.get('_discovered_at') or None,
                     updated_ev.score,
                     updated_ev.decision,
                     updated_ev.salary_status,
@@ -1141,11 +1232,11 @@ def save_job(job):
 
         insert_result = c.execute("""INSERT OR IGNORE INTO jobs
         (title,company,location,salary,employment_type,source,url,canonical_url,description,
-         score,decision,salary_status,reasons,gaps,posted_date,source_type,
+         score,decision,salary_status,reasons,gaps,posted_date,posted_at,discovered_at,source_type,
          relocation_status,relocation_evidence,visa_sponsorship_status,
          visa_evidence,work_location,contract_duration_weeks,weekly_hours,
          annualized_min,annualized_max,contract_total_min,contract_total_max)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
             job.get('title',''), job.get('company',''),
             job.get('location',''), job.get('salary',''),
             job.get('employment_type',''), source, url, normalized_url,
@@ -1153,6 +1244,8 @@ def save_job(job):
             ev.salary_status, json.dumps(ev.reasons),
             json.dumps(ev.missing_or_unclear),
             job.get('posted_date',''),
+            job.get('posted_at',''),
+            job.get('_discovered_at',''),
             job.get('source_type',''),
             job.get('relocation_status',''),
             job.get('relocation_evidence',''),
@@ -1212,6 +1305,27 @@ def index():
     if lifecycle_filter not in {'active', 'missing', 'inactive', 'stale', 'all'}:
         lifecycle_filter = 'active'
 
+    # No explicit queue and no classic filter: show the actionable shortlist.
+    # Any classic filter keeps the previous listing behavior unchanged.
+    requested_queue = request.args.get('queue', '')
+    if requested_queue not in ALL_QUEUE_KEYS:
+        requested_queue = ''
+    classic_filters_requested = any(
+        request.args.get(name)
+        for name in ('lifecycle', 'decision', 'application', 'saved', 'q')
+    )
+    if requested_queue:
+        selected_queue = requested_queue
+    elif classic_filters_requested:
+        selected_queue = ''
+    else:
+        selected_queue = 'actionable'
+    selected_queue = reconcile_queue_with_stage(
+        selected_queue, application_filter
+    )
+    g.dashboard_queue = selected_queue
+    dashboard_now = _dashboard_now()
+
     try:
         page = max(1, int(request.args.get('page', 1)))
     except (TypeError, ValueError):
@@ -1239,6 +1353,9 @@ def index():
             ).fetchall()
         else:
             rows = c.execute('SELECT * FROM jobs').fetchall()
+        # Unfiltered record set captured before any in-memory filter rebinds
+        # rows; without a decision filter it also serves the queue counts.
+        full_rows = None if decision else rows
 
         lifecycle_counts = {
             'active': 0,
@@ -1260,18 +1377,21 @@ def index():
             lifecycle_counts[key] = lifecycle_rows[key] or 0
 
         stale_posting_rows = c.execute(
-            "SELECT posted_date FROM jobs WHERE is_active=1"
+            "SELECT posted_date, posted_at FROM jobs WHERE is_active=1"
         ).fetchall()
 
         lifecycle_counts['stale'] = sum(
             1 for row in stale_posting_rows
             if (
-                (age := posting_age_minutes(row['posted_date'])) is not None
+                (age := posting_age_minutes(row['posted_at'] or row['posted_date'])) is not None
                 and age > 45 * 1440
             )
         )
 
-        if lifecycle_filter == 'active':
+        if selected_queue:
+            # Queue views classify every record, listing state included.
+            pass
+        elif lifecycle_filter == 'active':
             rows = [r for r in rows if r['is_active'] == 1]
         elif lifecycle_filter == 'missing':
             rows = [
@@ -1301,6 +1421,17 @@ def index():
         saved_count = c.execute(
             'SELECT COUNT(*) FROM jobs WHERE is_saved=1'
         ).fetchone()[0]
+        if full_rows is not None:
+            classified_rows = full_rows
+        else:
+            # A decision filter narrows the display only. Queue counts stay
+            # global, so read just the columns classification needs.
+            classified_rows = c.execute(
+                'SELECT id, is_saved, application_status, is_active, '
+                'decision, salary_status, gaps, posted_date, location, '
+                'work_location, visa_sponsorship_status, visa_evidence, '
+                'relocation_status, relocation_evidence FROM jobs'
+            ).fetchall()
 
         application_counts = {
             r['application_status']: r['n']
@@ -1515,15 +1646,76 @@ def index():
     for group in follow_up_groups.values():
         group.sort(key=lambda job: job['follow_up_date'])
 
+    queue_counts = {key: 0 for key in ALL_QUEUE_KEYS}
+    # One classification and at most one location ranking per job and
+    # request, keyed by id and reused when the displayed cards are built.
+    placements = {}
+    location_memo = []
+
+    def memoized_location_label(item):
+        if not location_memo:
+            location_memo.append(location_priority(item))
+        return location_memo[0][1]
+
+    for record in classified_rows:
+        record_fields = dict(record)
+        location_memo.clear()
+        record_placement = classify_job(
+            record_fields, dashboard_now, dashboard_age_days,
+            memoized_location_label
+        )
+        placements[record_fields['id']] = (
+            location_memo[0] if location_memo else None, record_placement
+        )
+        queue_counts[record_placement['queue']] += 1
+        queue_counts['all'] += 1
+        if record_fields.get('is_saved') == 1:
+            queue_counts['saved'] += 1
+
     # Eligibility first, then exact posting age, qualification, and location.
     jobs = []
     for row in rows:
         job = dict(row)
         job['gaps_parsed'] = json.loads(job.get('gaps') or '[]')
-        job['location_rank'], job['location_label'] = location_priority(job)
+        cached = placements.get(job['id'])
+        if cached is not None and cached[0] is not None:
+            job['location_rank'], job['location_label'] = cached[0]
+        else:
+            job['location_rank'], job['location_label'] = (
+                location_priority(job)
+            )
         job['posting_age_minutes'] = posting_age_minutes(
-            job.get('posted_date')
+            job.get('posted_at') or job.get('posted_date')
         )
+        job['posting_time_verified'] = (
+            bool(job.get('posted_at'))
+            and posting_age_minutes(job.get('posted_at')) is not None
+        )
+        discovered_age = posting_age_minutes(job.get('discovered_at'))
+        if discovered_age is None:
+            job['discovery_recency_label'] = ''
+        elif discovered_age < 60:
+            job['discovery_recency_label'] = (
+                f"First found {int(discovered_age)} minutes ago"
+            )
+        elif discovered_age < 1440:
+            job['discovery_recency_label'] = (
+                f"First found {int(discovered_age // 60)} hours ago"
+            )
+        else:
+            job['discovery_recency_label'] = (
+                f"First found {int(discovered_age // 1440)} days ago"
+            )
+        if cached is not None:
+            placement = cached[1]
+        else:
+            placement = classify_job(
+                job, dashboard_now, dashboard_age_days,
+                lambda item: item['location_label']
+            )
+        job['queue'] = placement['queue']
+        job['queue_reason'] = placement['reason']
+        job['board_presence'] = board_presence_label(job)
 
         age = job['posting_age_minutes']
         job['posting_age_warning'] = ''
@@ -1541,6 +1733,14 @@ def index():
 
         if age is None:
             job['posting_recency_label'] = "Posting date unverified"
+        elif not job['posting_time_verified']:
+            age_days = int(age // 1440)
+            if age_days == 0:
+                job['posting_recency_label'] = "Posted today · time unverified"
+            else:
+                job['posting_recency_label'] = (
+                    f"Posted {age_days} days ago · time unverified"
+                )
         elif age < 60:
             job['posting_recency_label'] = f"Posted {int(age)} minutes ago"
         elif age < 1440:
@@ -1569,7 +1769,25 @@ def index():
 
         jobs.append(job)
 
-    if lifecycle_filter == 'stale':
+    for job in jobs:
+        job['is_fast_track'] = is_fast_track_job(job)
+        job['is_first_look'] = is_first_look_job(job)
+    fast_track_count = sum(1 for job in jobs if job['is_fast_track'])
+    first_look_count = sum(1 for job in jobs if job['is_first_look'])
+    fast_track_filter = request.args.get('fast_track') == '1'
+    first_look_filter = request.args.get('first_look') == '1'
+
+    if selected_queue == 'saved':
+        jobs = [job for job in jobs if job.get('is_saved') == 1]
+    elif selected_queue and selected_queue != 'all':
+        jobs = [job for job in jobs if job['queue'] == selected_queue]
+
+    if first_look_filter:
+        jobs = [job for job in jobs if job['is_first_look']]
+    elif fast_track_filter:
+        jobs = [job for job in jobs if job['is_fast_track']]
+
+    if not selected_queue and lifecycle_filter == 'stale':
         jobs = [
             job for job in jobs
             if job['posting_age_minutes'] is not None
@@ -1640,11 +1858,50 @@ def index():
         history_rows = c.execute(
             'SELECT * FROM employer_scan_history'
         ).fetchall()
+        latest_scan_row = None
+        latest_scan_board_rows = []
+        try:
+            latest_scan_row = c.execute(
+                'SELECT * FROM scan_runs ORDER BY id DESC LIMIT 1'
+            ).fetchone()
+            if latest_scan_row:
+                latest_scan_board_rows = c.execute(
+                    """SELECT * FROM scan_board_results
+                       WHERE scan_id=?
+                       ORDER BY company COLLATE NOCASE, platform, token, id""",
+                    (latest_scan_row['scan_id'],)
+                ).fetchall()
+        except sqlite3.OperationalError:
+            latest_scan_row = None
+            latest_scan_board_rows = []
 
     history = {
-        (row['platform'], row['token']): dict(row)
+        (
+            str(row['platform']).strip().lower(),
+            str(row['token']).strip(),
+        ): dict(row)
         for row in history_rows
     }
+
+    latest_scan = None
+    latest_scan_boards = {}
+    if latest_scan_row:
+        latest_scan = dict(latest_scan_row)
+        latest_scan["board_results"] = [
+            dict(row) for row in latest_scan_board_rows
+        ]
+        latest_scan["state_label"] = {
+            "success": "Success",
+            "partial_failure": "Partial failure",
+            "failure": "Failure",
+        }.get(latest_scan.get("state"), "Unknown")
+        latest_scan_boards = {
+            (
+                str(row["platform"]).strip().lower(),
+                str(row["token"]).strip(),
+            ): row
+            for row in latest_scan["board_results"]
+        }
 
     with db() as c:
         successful_rows = c.execute(
@@ -1656,21 +1913,45 @@ def index():
 
     recent_successes = {}
     for row in successful_rows:
-        key = (str(row['platform']).lower(), str(row['token']))
+        key = (
+            str(row['platform']).strip().lower(),
+            str(row['token']).strip(),
+        )
         values = recent_successes.setdefault(key, [])
         if len(values) < 2:
             values.append(int(row['listings_found'] or 0))
 
     for board in employer_boards:
-        record = history.get((
-            str(board.get('platform', '')).lower(),
-            str(board.get('token', ''))
-        ), {})
+        board_platform = str(board.get('platform', '')).strip().lower()
+        board_token = str(board.get('token', '')).strip()
+        record = history.get((board_platform, board_token), {})
 
         board['last_checked'] = record.get('last_checked')
         board['scan_status'] = record.get('status')
         board['listings_found'] = record.get('listings_found', 0)
         board['scan_error'] = record.get('error')
+        latest_board = latest_scan_boards.get((board_platform, board_token))
+        board['latest_scan_status'] = (
+            latest_board.get('status') if latest_board else None
+        )
+        board['latest_listings_received'] = (
+            latest_board.get('listings_received') if latest_board else None
+        )
+        board['latest_eligible'] = (
+            latest_board.get('eligible_after_normalization') if latest_board else None
+        )
+        board['latest_relevance_accepted'] = (
+            int(latest_board.get('relevance_accepted') or 0) if latest_board else None
+        )
+        board['latest_inserted_new'] = (
+            int(latest_board.get('inserted_new') or 0) if latest_board else None
+        )
+        board['latest_updated_existing'] = (
+            int(latest_board.get('updated_existing') or 0) if latest_board else None
+        )
+        board['latest_duplicates'] = (
+            int(latest_board.get('unchanged_duplicate') or 0) if latest_board else None
+        )
 
         error_text = str(board.get('scan_error') or '').lower()
 
@@ -1692,10 +1973,7 @@ def index():
 
         board['scan_drop_percent'] = None
         board['previous_listings_found'] = None
-        key = (
-            str(board.get('platform', '')).lower(),
-            str(board.get('token', ''))
-        )
+        key = (board_platform, board_token)
         previous = recent_successes.get(key, [])
 
         if board['scan_status'] == 'success' and len(previous) >= 2:
@@ -1731,6 +2009,17 @@ def index():
         'never': sum(1 for b in employer_boards if b['scan_issue_type'] == 'never')
     }
 
+    # Put actionable problems first, then boards that produced tracker value.
+    # Keep this presentation-only: scan diagnostics above still count every board.
+    issue_rank = {'error': 0, 'timeout': 0, 'never': 1, 'empty': 2, 'drop': 3, 'success': 4}
+    employer_boards.sort(key=lambda board: (
+        issue_rank.get(board.get('scan_issue_type'), 5),
+        -(int(board.get('latest_inserted_new') or 0) +
+          int(board.get('latest_updated_existing') or 0)),
+        -(int(board.get('latest_listings_received') or 0)),
+        str(board.get('company') or '').casefold(),
+    ))
+
     return render_template(
         'index.html', jobs=jobs, counts=counts,
         salary_counts=salary_counts, selected=decision,
@@ -1748,13 +2037,22 @@ def index():
         total_jobs=total_jobs,
         total_pages=total_pages,
         lifecycle_counts=lifecycle_counts,
-        selected_lifecycle=lifecycle_filter,
+        selected_lifecycle=None if selected_queue else lifecycle_filter,
+        selected_queue=selected_queue,
+        queue_counts=queue_counts,
+        queue_definitions=queue_definitions(),
+        queue_labels=queue_labels(),
+        fast_track_filter=fast_track_filter,
+        fast_track_count=fast_track_count,
+        first_look_filter=first_look_filter,
+        first_look_count=first_look_count,
         saved_filter=saved_filter,
         saved_count=saved_count,
         sources=SOURCE_CATALOG,
         role_searches=ROLE_SEARCHES,
         employer_boards=employer_boards,
-        scan_diagnostics=scan_diagnostics
+        scan_diagnostics=scan_diagnostics,
+        latest_scan=latest_scan
     )
 
 
@@ -2556,25 +2854,307 @@ def remove_discovery_board():
     return redirect(url_for('index'))
 
 
+def _scan_board_key(platform, token):
+    return (
+        str(platform or "").strip().lower(),
+        str(token or "").strip(),
+    )
+
+
+def _board_outcome(board_result):
+    board_result = board_result or {}
+    outcome = str(board_result.get("outcome") or "").strip().lower()
+    if outcome in {
+        "success", "empty", "partial_failure", "failure", "skipped"
+    }:
+        return outcome
+
+    status = str(board_result.get("status") or "").strip().lower()
+    if status == "skipped":
+        return "skipped"
+    if status == "success":
+        return "success" if int(board_result.get("listings_found") or 0) else "empty"
+    if status == "empty":
+        return "empty"
+    if status == "partial_failure":
+        return "partial_failure"
+    return "failure"
+
+
+def _legacy_board_status(board_result, outcome):
+    if outcome in {"success", "empty"}:
+        return "success"
+    if outcome == "skipped":
+        return "skipped"
+    if outcome in {"failure", "partial_failure"}:
+        return "error"
+    status = str((board_result or {}).get("status") or "").strip().lower()
+    if status in {"success", "error"}:
+        return status
+    return "error"
+
+
+def _previous_board_scan_facts(connection, board_results):
+    facts = {}
+    for board_result in board_results:
+        platform, token = _scan_board_key(
+            board_result.get("platform"), board_result.get("token")
+        )
+        if (platform, token) in facts:
+            continue
+        accounting_row = connection.execute(
+            """SELECT COALESCE(b.finished_at, s.finished_at) AS last_success
+               FROM scan_board_results b
+               JOIN scan_runs s ON s.scan_id=b.scan_id
+               WHERE lower(trim(b.platform))=? AND trim(b.token)=?
+                 AND b.status IN ('success', 'empty')
+               ORDER BY b.id DESC LIMIT 1""",
+            (platform, token),
+        ).fetchone()
+        last_success = accounting_row["last_success"] if accounting_row else None
+        if not last_success:
+            success_row = connection.execute(
+                """SELECT checked_at FROM employer_scan_runs
+                   WHERE lower(trim(platform))=? AND trim(token)=?
+                     AND status='success'
+                   ORDER BY id DESC LIMIT 1""",
+                (platform, token),
+            ).fetchone()
+            last_success = success_row["checked_at"] if success_row else None
+
+        attempt_row = connection.execute(
+            """SELECT COALESCE(last_attempt_at, finished_at, started_at)
+                      AS last_attempt
+               FROM scan_board_results
+               WHERE lower(trim(platform))=? AND trim(token)=?
+                 AND attempted=1
+               ORDER BY id DESC LIMIT 1""",
+            (platform, token),
+        ).fetchone()
+        last_attempt = attempt_row["last_attempt"] if attempt_row else None
+        if not last_attempt:
+            history_row = connection.execute(
+                """SELECT last_checked FROM employer_scan_history
+                   WHERE lower(trim(platform))=? AND trim(token)=?
+                   LIMIT 1""",
+                (platform, token),
+            ).fetchone()
+            last_attempt = (
+                history_row["last_checked"] if history_row else None
+            )
+        facts[(platform, token)] = {
+            "last_success_at": last_success,
+            "last_attempt_at": last_attempt,
+        }
+    return facts
+
+
 @app.route('/discover/scan', methods=['POST'])
 def run_live_discovery():
-    result = scan_boards()
+    result = scan_boards() or {}
     checked_at = datetime.now().astimezone().isoformat(timespec='seconds')
+    scan_id = str(result.get("scan_id") or ("scan-" + uuid.uuid4().hex))
+    board_results = []
+    seen_board_keys = set()
+    for item in (result.get("board_results") or []):
+        if not isinstance(item, dict):
+            continue
+        key = _scan_board_key(item.get("platform"), item.get("token"))
+        if key in seen_board_keys:
+            continue
+        seen_board_keys.add(key)
+        board_results.append(dict(item))
 
     with db() as c:
-        for board_result in result.get('board_results', []):
+        previous_facts = _previous_board_scan_facts(c, board_results)
+
+    if (
+        not board_results
+        and not result.get("errors")
+        and not any(int(result.get(field) or 0) for field in (
+            "boards_configured", "boards_attempted", "boards_checked",
+            "boards_skipped",
+        ))
+    ):
+        flash('No active employer boards are configured. Add a supported Greenhouse, Lever, Ashby, or SmartRecruiters careers-page URL first.')
+        return redirect(url_for('index'))
+
+    counts = {
+        'saved': 0,
+        'updated': 0,
+        'duplicate': 0,
+        'blocked': 0,
+        'internship': 0,
+        'other': 0,
+        'irrelevant': 0
+    }
+
+    board_rows = []
+    board_row_by_key = {}
+    for board_result in board_results:
+        outcome = _board_outcome(board_result)
+        platform, token = _scan_board_key(
+            board_result.get("platform"), board_result.get("token")
+        )
+        previous = previous_facts.get((platform, token), {})
+
+        listings_received = board_result.get("listings_received")
+        if listings_received is None and outcome in {"success", "empty"}:
+            listings_received = int(board_result.get("listings_found") or 0)
+        if listings_received is not None:
+            listings_received = max(0, int(listings_received))
+
+        attempted = 0 if outcome == "skipped" else 1
+        finished_at = board_result.get("finished_at")
+        if finished_at is None and attempted:
+            finished_at = checked_at
+
+        if outcome in {"success", "empty"}:
+            last_success_at = board_result.get("finished_at") or checked_at
+        else:
+            last_success_at = previous.get("last_success_at")
+
+        error_code = board_result.get("error_code")
+        error_detail = board_result.get("error_detail")
+        if outcome in {"failure", "partial_failure"}:
+            error_code = bounded_error_code(error_code)
+            error_detail = bounded_error_detail(error_detail)
+            if not error_code:
+                error_code = "BOARD_ERROR"
+            if not error_detail:
+                error_detail = bounded_error_detail(
+                    board_result.get("error")
+                ) or None
+        else:
+            error_code = None
+            error_detail = None
+
+        row = {
+            "scan_id": scan_id,
+            "platform": platform,
+            "token": token,
+            "company": board_result.get("company"),
+            "status": outcome,
+            "attempted": attempted,
+            "started_at": board_result.get("started_at"),
+            "finished_at": finished_at,
+            "duration_ms": board_result.get("duration_ms"),
+            "listings_received": listings_received,
+            "eligible_after_normalization": (
+                0 if outcome in {"success", "empty"} else None
+            ),
+            "relevance_accepted": 0,
+            "rejected_relevance": 0,
+            "rejected_validation": 0,
+            "missing_required_fields": 0,
+            "inserted_new": 0,
+            "updated_existing": 0,
+            "unchanged_duplicate": 0,
+            "lifecycle_deactivated": None,
+            "error_code": error_code,
+            "error_detail": error_detail,
+            "last_success_at": last_success_at,
+            "last_attempt_at": (
+                finished_at if attempted else previous.get("last_attempt_at")
+            ),
+        }
+        board_rows.append(row)
+        board_row_by_key.setdefault((platform, token), row)
+
+    scan_totals = {
+        "eligible_after_normalization": 0,
+        "relevance_accepted": 0,
+        "rejected_relevance": 0,
+        "rejected_validation": 0,
+        "missing_required_fields": 0,
+        "inserted_new": 0,
+        "updated_existing": 0,
+        "unchanged_duplicate": 0,
+    }
+
+    for job in result.get('jobs', []):
+        platform = str(job.get("_discovery_platform") or "").strip().lower()
+        token = str(job.get("_discovery_token") or "").strip()
+        row = board_row_by_key.get((platform, token))
+        if (
+            row is None
+            and len(board_rows) == 1
+            and board_rows[0].get("attempted")
+        ):
+            row = board_rows[0]
+
+        def record(field):
+            scan_totals[field] += 1
+            if row is not None:
+                if field == "eligible_after_normalization" and row.get(field) is None:
+                    row[field] = 0
+                row[field] = int(row.get(field) or 0) + 1
+
+        title, url = normalized_listing_fields(job)
+        if not title or not url:
+            counts['other'] += 1
+            record("missing_required_fields")
+            continue
+
+        job = dict(job)
+        job['title'] = title
+        job['url'] = url
+        if not is_valid_http_url(url):
+            counts['other'] += 1
+            record("rejected_validation")
+            continue
+
+        # Count structurally valid normalized listings before relevance and
+        # persistence gates; this is a funnel stage, not a save outcome.
+        record("eligible_after_normalization")
+
+        if not is_relevant_job(job):
+            counts['irrelevant'] += 1
+            record("rejected_relevance")
+            continue
+
+        record("relevance_accepted")
+        outcome = save_job(job)
+
+        if outcome in counts:
+            counts[outcome] += 1
+        else:
+            counts['other'] += 1
+
+        if outcome == "saved":
+            record("inserted_new")
+        elif outcome == "updated":
+            record("updated_existing")
+        elif outcome == "duplicate":
+            record("unchanged_duplicate")
+        elif outcome in {"blocked", "internship"}:
+            record("rejected_validation")
+
+    lifecycle_deactivated = 0
+    lifecycle_boards_checked = 0
+    lifecycle_checked_at = datetime.now().astimezone().isoformat(timespec='seconds')
+
+    with db() as c:
+        for board_result in board_results:
+            outcome = _board_outcome(board_result)
+            if outcome == "skipped":
+                continue
+            platform, token = _scan_board_key(
+                board_result.get("platform"), board_result.get("token")
+            )
+            legacy_status = _legacy_board_status(board_result, outcome)
+            listings_found = max(
+                0, int(board_result.get("listings_found") or 0)
+            )
+            error = bounded_error_detail(board_result.get("error")) or ""
+            company = board_result.get("company")
             c.execute(
                 """INSERT INTO employer_scan_runs
                    (platform, token, company, checked_at, status, listings_found, error)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (
-                    board_result['platform'],
-                    board_result['token'],
-                    board_result['company'],
-                    checked_at,
-                    board_result['status'],
-                    board_result['listings_found'],
-                    board_result['error']
+                    platform, token, company, checked_at,
+                    legacy_status, listings_found, error
                 )
             )
             c.execute(
@@ -2589,100 +3169,189 @@ def run_live_discovery():
                        listings_found=excluded.listings_found,
                        error=excluded.error""",
                 (
-                    board_result['platform'],
-                    board_result['token'],
-                    board_result['company'],
-                    checked_at,
-                    board_result['status'],
-                    board_result['listings_found'],
-                    board_result['error']
+                    platform, token, company, checked_at,
+                    legacy_status, listings_found, error
                 )
             )
 
-    if result['boards_checked'] == 0 and not result['errors']:
-        flash('No active employer boards are configured. Add a supported Greenhouse, Lever, Ashby, or SmartRecruiters careers-page URL first.')
-        return redirect(url_for('index'))
-
-    counts = {
-        'saved': 0,
-        'updated': 0,
-        'duplicate': 0,
-        'blocked': 0,
-        'internship': 0,
-        'other': 0,
-        'irrelevant': 0
-    }
-
-    for job in result['jobs']:
-        if not job.get('title') or not job.get('url'):
-            counts['other'] += 1
-            continue
-
-        if not is_relevant_job(job):
-            counts['irrelevant'] += 1
-            continue
-
-        outcome = save_job(job)
-
-        if outcome in counts:
-            counts[outcome] += 1
-        else:
-            counts['other'] += 1
-
-    checked_at = datetime.now().astimezone().isoformat(timespec='seconds')
-
-    with db() as c:
-        for board_result in result.get('board_results', []):
-            if board_result.get('status') != 'success':
+        for board_result in board_results:
+            outcome = _board_outcome(board_result)
+            if outcome != 'success':
                 continue
 
             # An empty response is not reliable evidence that all jobs closed.
-            if not board_result.get('listings_found'):
+            if not int(board_result.get('listings_found') or 0):
                 continue
 
-            platform = board_result['platform']
-            token = board_result['token']
+            platform, token = _scan_board_key(
+                board_result.get("platform"), board_result.get("token")
+            )
 
             seen_urls = {
                 canonical_job_url(job.get('url'))
-                for job in result['jobs']
-                if job.get('_discovery_platform') == platform
-                and job.get('_discovery_token') == token
+                for job in result.get('jobs', [])
+                if str(job.get('_discovery_platform') or '').strip().lower() == platform
+                and str(job.get('_discovery_token') or '').strip() == token
                 and canonical_job_url(job.get('url'))
             }
 
-            tracked = c.execute(
-                """SELECT id, canonical_url, missing_scan_count
-                   FROM jobs
-                   WHERE discovery_platform=? AND discovery_token=?""",
-                (platform, token)
-            ).fetchall()
+            lifecycle = reconcile_successful_board_scan(
+                c, platform, token, seen_urls, lifecycle_checked_at
+            )
+            newly_inactive = int(lifecycle.get("newly_inactive") or 0)
+            lifecycle_deactivated += newly_inactive
+            lifecycle_boards_checked += 1
+            row = board_row_by_key.get((platform, token))
+            if row is not None:
+                row["lifecycle_deactivated"] = newly_inactive
 
-            for listing in tracked:
-                if listing['canonical_url'] in seen_urls:
-                    c.execute(
-                        """UPDATE jobs SET
-                           missing_scan_count=0, is_active=1, last_seen_at=?
-                           WHERE id=?""",
-                        (checked_at, listing['id'])
-                    )
-                else:
-                    missing = (listing['missing_scan_count'] or 0) + 1
-                    c.execute(
-                        """UPDATE jobs SET
-                           missing_scan_count=?,
-                           is_active=CASE WHEN ? >= 2 THEN 0 ELSE 1 END
-                           WHERE id=?""",
-                        (missing, missing, listing['id'])
-                    )
+        boards_configured = int(result.get("boards_configured") or 0)
+        if not boards_configured:
+            boards_configured = len(board_rows)
+        if not board_rows:
+            boards_configured = max(
+                boards_configured,
+                int(result.get("boards_attempted")
+                    or result.get("boards_checked") or 0),
+            )
 
+        boards_attempted = sum(
+            1 for row in board_rows if row.get("attempted")
+        )
+        boards_succeeded = sum(
+            1 for row in board_rows if row.get("status") == "success"
+        )
+        boards_empty = sum(
+            1 for row in board_rows if row.get("status") == "empty"
+        )
+        boards_failed = sum(
+            1 for row in board_rows
+            if row.get("status") in {"failure", "partial_failure"}
+        )
+        boards_skipped = sum(
+            1 for row in board_rows if row.get("status") == "skipped"
+        )
+        if not board_rows:
+            boards_attempted = int(
+                result.get("boards_attempted")
+                or result.get("boards_checked") or 0
+            )
+            boards_succeeded = int(result.get("boards_succeeded") or 0)
+            boards_empty = int(result.get("boards_empty") or 0)
+            boards_failed = int(
+                result.get("boards_failed")
+                or len(result.get("errors") or []) or 0
+            )
+            boards_skipped = int(result.get("boards_skipped") or 0)
+            boards_configured = max(
+                boards_configured, boards_attempted + boards_skipped
+            )
+
+        state = determine_scan_state(
+            boards_configured, boards_attempted, boards_failed, boards_skipped
+        )
+
+        if board_rows:
+            completed_rows = [
+                row for row in board_rows
+                if row.get("status") in {"success", "empty"}
+            ]
+            if completed_rows and all(
+                row.get("listings_received") is not None
+                for row in completed_rows
+            ):
+                listings_received = sum(
+                    int(row.get("listings_received") or 0)
+                    for row in completed_rows
+                )
+            else:
+                listings_received = None
+        else:
+            listings_received = result.get("listings_received")
+
+        eligible_total = (
+            None if listings_received is None
+            else scan_totals["eligible_after_normalization"]
+        )
+
+        error_code = None
+        error_detail = None
+        if state == "partial_failure":
+            error_code = "PARTIAL_FAILURE"
+            error_detail = (
+                f"{boards_failed} of {boards_attempted} attempted boards failed; "
+                f"{boards_skipped} skipped."
+            )[:200]
+        elif state == "failure":
+            failed_rows = [
+                row for row in board_rows
+                if row.get("status") in {"failure", "partial_failure"}
+                and row.get("error_code")
+            ]
+            if failed_rows:
+                error_code = failed_rows[0]["error_code"]
+                error_detail = failed_rows[0].get("error_detail")
+            else:
+                error_code = "SCAN_FAILURE"
+                error_detail = (
+                    f"{boards_failed} of {boards_attempted} attempted boards failed."
+                )[:200]
+
+        started_at = result.get("started_at")
+        if started_at is None:
+            starts = [
+                row.get("started_at") for row in board_rows
+                if row.get("started_at")
+            ]
+            started_at = min(starts) if starts else None
+
+        scan_summary = {
+            "scan_id": scan_id,
+            "started_at": started_at,
+            "finished_at": result.get("finished_at") or checked_at,
+            "duration_ms": result.get("duration_ms"),
+            "state": state,
+            "boards_configured": boards_configured,
+            "boards_attempted": boards_attempted,
+            "boards_succeeded": boards_succeeded,
+            "boards_empty": boards_empty,
+            "boards_failed": boards_failed,
+            "boards_skipped": boards_skipped,
+            "listings_received": listings_received,
+            "eligible_after_normalization": eligible_total,
+            "relevance_accepted": scan_totals["relevance_accepted"],
+            "rejected_relevance": scan_totals["rejected_relevance"],
+            "rejected_validation": scan_totals["rejected_validation"],
+            "missing_required_fields": scan_totals["missing_required_fields"],
+            "inserted_new": scan_totals["inserted_new"],
+            "updated_existing": scan_totals["updated_existing"],
+            "unchanged_duplicate": scan_totals["unchanged_duplicate"],
+            "lifecycle_deactivated": lifecycle_deactivated,
+            "lifecycle_boards_checked": lifecycle_boards_checked,
+            "error_code": error_code,
+            "error_detail": error_detail,
+        }
+        save_scan_accounting(c, scan_summary, board_rows)
+
+    if state == "partial_failure":
+        prefix = "Live scan completed with partial failures."
+    elif state == "failure":
+        prefix = "Live scan failed for all attempted boards."
+    else:
+        prefix = "Live scan complete."
+
+    listings_found_text = (
+        str(result.get('listings_found', 0))
+        if scan_summary.get("listings_received") is not None
+        else "Unknown"
+    )
     flash(
-        'Live scan complete. Boards checked: '
-        + str(result['boards_checked'])
+        prefix + ' Boards checked: '
+        + str(result.get('boards_checked', 0))
         + '. Total listings found: '
-        + str(result['listings_found'])
+        + listings_found_text
         + '. Relevant HR listings: '
-        + str(len(result['jobs']) - counts['irrelevant'] - counts['other'])
+        + str(len(result.get('jobs', [])) - counts['irrelevant'] - counts['other'])
         + '. Irrelevant listings skipped: '
         + str(counts['irrelevant'])
         + '. New jobs saved: '
@@ -2696,8 +3365,8 @@ def run_live_discovery():
         + '.'
     )
 
-    for error in result['errors'][:3]:
-        flash('Discovery issue: ' + error)
+    for error in result.get('errors', [])[:3]:
+        flash('Discovery issue: ' + (bounded_error_detail(error) or ''))
 
     return redirect(url_for('index'))
 
