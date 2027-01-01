@@ -514,7 +514,31 @@ def evaluate_job(job):
         ),
     ]
 
+    # HRIS roles are relevant when the title and duties show actual HR
+    # systems ownership. Generic IT help-desk work must not qualify by title.
+    hris_title_terms = (
+        'hris specialist', 'hris senior specialist', 'hris analyst',
+        'hris manager', 'hr technology specialist', 'hr technology analyst',
+        'human resources information systems specialist',
+        'human resources information systems analyst',
+        'hr systems specialist', 'hr systems analyst', 'hr systems manager',
+    )
+    hris_duty_signals = (
+        'hris implementation', 'hris configuration', 'hris administration',
+        'hr systems administration', 'human resources systems administration',
+        'employee data integrity', 'hr data integrity', 'hr data governance',
+        'hr reporting', 'hr analytics', 'hr system integrations',
+        'hr systems integrations', 'workday configuration',
+        'adp workforce now administration', 'applicant tracking system administration',
+    )
+    hris_duty_count = sum(term in text for term in hris_duty_signals)
     title_matched = False
+    if has_any(title, hris_title_terms) and hris_duty_count >= 2:
+        score += 18
+        reasons.append(
+            f'HRIS role with {hris_duty_count} concrete HR systems responsibilities (18 points)'
+        )
+        title_matched = True
 
     for terms, points, label in title_groups:
         if has_any(title, terms):
