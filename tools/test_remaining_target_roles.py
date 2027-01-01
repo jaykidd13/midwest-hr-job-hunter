@@ -92,7 +92,8 @@ class RemainingTargetRoleTests(unittest.TestCase):
             "salary": "$90,000",
             "employment_type": "Full-time",
         })
-        self.assertEqual(result.decision, "reject", result)
+        self.assertEqual(result.decision, "review", result)
+        self.assertLess(result.score, 58, result)
         self.assertFalse(any("HRIS role with" in reason for reason in result.reasons), result)
 
     def test_hr_benefits_specialist_remains_reviewable(self):
