@@ -1,6 +1,8 @@
 import io
 import json
 import unittest
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 import sys
 from pathlib import Path
 
@@ -45,6 +47,59 @@ class FetchResilienceTests(unittest.TestCase):
                     discovery.fetch_json("https://example.com"), {"ok": True}
                 )
             self.assertEqual(fetch.call_count, 2)
+
+    def test_retries_rate_limit_using_retry_after_seconds(self):
+        headers = Message()
+        headers["Retry-After"] = "4"
+        error = HTTPError(
+            "https://example.com", 429, "Too Many Requests", headers, io.BytesIO()
+        )
+
+        with patch(
+            "discovery.urlopen", side_effect=[error, FakeResponse()]
+        ) as fetch:
+            with patch("time.sleep") as sleep:
+                self.assertEqual(
+                    discovery.fetch_json("https://example.com"), {"ok": True}
+                )
+            self.assertEqual(fetch.call_count, 2)
+            sleep.assert_called_once_with(4.0)
+
+    def test_caps_retry_after_seconds_at_fifteen_seconds(self):
+        headers = Message()
+        headers["Retry-After"] = "120"
+        error = HTTPError(
+            "https://example.com", 429, "Too Many Requests", headers, io.BytesIO()
+        )
+
+        with patch(
+            "discovery.urlopen", side_effect=[error, FakeResponse()]
+        ) as fetch:
+            with patch("time.sleep") as sleep:
+                self.assertEqual(
+                    discovery.fetch_json("https://example.com"), {"ok": True}
+                )
+            self.assertEqual(fetch.call_count, 2)
+            sleep.assert_called_once_with(15.0)
+
+    def test_accepts_http_date_retry_after_that_has_elapsed(self):
+        headers = Message()
+        headers["Retry-After"] = format_datetime(
+            datetime.now(timezone.utc) - timedelta(seconds=30)
+        )
+        error = HTTPError(
+            "https://example.com", 429, "Too Many Requests", headers, io.BytesIO()
+        )
+
+        with patch(
+            "discovery.urlopen", side_effect=[error, FakeResponse()]
+        ) as fetch:
+            with patch("time.sleep") as sleep:
+                self.assertEqual(
+                    discovery.fetch_json("https://example.com"), {"ok": True}
+                )
+            self.assertEqual(fetch.call_count, 2)
+            sleep.assert_called_once_with(0.0)
 
     def test_does_not_retry_permanent_client_error(self):
         error = HTTPError(
